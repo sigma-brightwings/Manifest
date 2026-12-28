@@ -1885,6 +1885,25 @@
    * against free fall — and it was right to five places: a small moon's pad
    * read 0.036 G and a non-spinning station 0. Right and not the game.) */
   var DECK_G = 1;
+  /* ...with one station where it is not the same all over (2026-12-26). A
+   * microchip fab has its berths at one end and its hub, where the chips
+   * are made and must weigh nothing, at the other, and a ship rides the
+   * shaft between them. Its decks' weight thins from a whole g at the
+   * berths to none at the hub, in step with the distance, as a turning
+   * station's would; it does not turn, so nothing pushes anybody sideways
+   * (fabfloor.js has the sums). In g, at a place in the world; 1 at every
+   * other port. The two ends are the port's own lowest and highest berths,
+   * so there is no second idea of where either is. */
+  function stationWeight(port, sys, t, pos) {
+    var Gen = global.Gen;
+    if (!port || !port.market || port.market.role !== 'fab' || !Gen || !Gen.berthOffset || !pos) return DECK_G;
+    var n = Math.max(1, Gen.bayGeometry(port).berths || 1), hub = -Infinity, foot = Infinity;
+    for (var i = 0; i < n; i++) { var z = Gen.berthOffset(port, i).z; hub = Math.max(hub, z); foot = Math.min(foot, z); }
+    var basis = hub - foot > 0.1 ? portBasis(port, sys, t) : null;
+    if (!basis) return DECK_G;
+    var h = V.dot(V.sub(pos, basis.entrance.pos), basis.up) / (port.radius || 1) - (Gen.bayGeometry(port).lift || 0);
+    return DECK_G * Math.max(0, Math.min(1, (hub - h) / (hub - foot)));
+  }
   function feltAccel(ship, sys, t) {
     /* On the arrival rail too, once past its lead-in: the lift and the
      * traverser run through the same pressurised bays as the berth. The
@@ -1905,7 +1924,7 @@
         var away = host ? V.sub(ship.pos, bodyPosition(host, sys, t)) : null;
         up = away && V.len(away) > 1e-9 ? V.norm(away) : localVertical(ship.pos, sys, t).up;
       }
-      return V.scale(up, DECK_G * G0);
+      return V.scale(up, stationWeight(target, sys, t, ship.pos) * G0);
     }
     var th = ship.thrust || ZERO_ACC;
     var atmo = ship.noDrag ? null : atmosphereContext(ship.pos, sys, t);
@@ -4001,6 +4020,26 @@
    * POLICE_GUN): handed over at 200 km, the attack law parked her 47 km off
    * near a world, the spring too weak against the difference in gravity
    * between her and you. */
+  /* THE LONGEST STEP A SHIP IN FORMATION IS FLOWN OVER, seconds of
+   * simulated time in one frame (2026-12-23, tools/measure-wing.js table
+   * b: a Talon behind a Talon at 2.0 km, steady flight 5 AU out, 600
+   * frames at each warp step, 20 frames a second):
+   *
+   *        warp     step    worst error
+   *          1x   0.05 s        0 m
+   *          5x   0.25 s        1 m
+   *         25x   1.25 s       17 m
+   *        100x      5 s      271 m
+   *        500x     25 s      6.8 km
+   *       2500x    125 s      169 km
+   *      10000x    500 s    2,707 km
+   *
+   * The rule was set before the table was run: the largest measured step
+   * at which the error stays under 1 km (half the default keep-off).
+   * That is 5 s. Above it she is held in her slot (steerNpc). At 60
+   * frames a second 100x is a 1.7 s step and flown; 500x is 8.3 s and
+   * held. */
+  var FORMATION_SNAP_DT = 5;
   var HUNTER_NEAR_KM = 12;
 
   /* ---- WHAT IS AHEAD (2026-11-01) ----------------------------------------
@@ -4112,7 +4151,18 @@
      * target that keeps accelerating by accel/w^2 - about 250 km for a
      * pirate's drive - so a cutter on it never came within gun range;
      * flying the approach, a faster drive closes. */
-    if (ordered || spec.mode === 'alongside' || spec.mode === 'chase') {
+    /* FORMATION (2026-12-23, wing.js): a ship of yours holding a place in
+     * your frame, kept however you manoeuvre (Astra's request). The same
+     * flown approach,
+     * since holding a slot is coming alongside one that keeps moving, with
+     * three differences, each marked below: she falls as a chase does
+     * (her slot may be tens of km from you, and over a world that is a
+     * different pull); her thrust is her own with no floor under it, so a
+     * heavy hull is left behind by a light one's burn; and her closing
+     * speed is whatever she can still brake from, with no docking cap,
+     * because she may have a thousand km to make up. */
+    if (ordered || spec.mode === 'alongside' || spec.mode === 'chase' || spec.mode === 'formation') {
+      var formation = spec.mode === 'formation';
       /* HER CLOCK FIRST (2026-10-29). This runs after your ship has taken
        * this frame's step, so her position is a frame older than yours.
        * Steering from that and stepping afterwards settled her exactly one
@@ -4137,7 +4187,20 @@
       }
       /* A chase falls as well: near a world, the ship she is after is
        * pulled faster than her drive could make up per step. */
-      if (spec.mode === 'chase') live.vel = V.addScaled(live.vel, acceleration(live.pos, sys, t), dtA);
+      /* HELD IN HER SLOT AT HIGH WARP (FORMATION_SNAP_DT, measured). One
+       * step of this law is one coast and one burn; over a long step that
+       * is no longer flying, so above the measured step she is put in her
+       * place at your velocity and attitude, and flown again below it. */
+      if (formation && slot && dtSim > FORMATION_SNAP_DT) {
+        live.pos = V.add(ship.pos, V.add(V.add(V.scale(ship.right, slot.off[0]), V.scale(ship.up, slot.off[1])),
+                                         V.scale(ship.fwd, slot.off[2])));
+        live.vel = V.clone(ship.vel);
+        slotAttitude(live, ship, slot, 1);
+        live.mode = spec.mode; live.throttle = 0;
+        spec.slotErr = 0;
+        return V.dist(ship.pos, live.pos);
+      }
+      if (spec.mode === 'chase' || formation) live.vel = V.addScaled(live.vel, acceleration(live.pos, sys, t), dtA);
       live.pos = V.addScaled(live.pos, live.vel, dtA);
       /* And a ship she is chasing may not have taken this step yet (she
        * comes later in the list): aim where she will be, not where she
@@ -4162,9 +4225,17 @@
         aimA = V.addScaled(tgtPos, brg, standoff);
       }
       var offA = V.sub(aimA, live.pos), dA = V.len(offA);
-      var aMax = Math.max(accelOf(spec) || 0, 0.03);
-      /* 0.4 km/s is a docking approach; a chase closes at up to 1.5. */
-      var vClose = Math.min(spec.mode === 'chase' ? 1.5 : 0.4, Math.sqrt(2 * aMax * dA));
+      /* How far out of her place she is, with both of you at this instant:
+       * wing.js reads it to say "falling behind". */
+      if (formation) spec.slotErr = dA;
+      /* The 0.03 floor is for a hauler asked alongside, who must be able to
+       * get there; a follower flies on what her hull gives her. */
+      var aMax = formation ? Math.max(accelOf(spec) || 0, 1e-4) : Math.max(accelOf(spec) || 0, 0.03);
+      /* 0.4 km/s is a docking approach; a chase closes at up to 1.5. In
+       * formation, the speed she can stop from, with the hunter law's 0.8
+       * in hand for the size of a step (see HUNTER_NEAR_KM's law below). */
+      var vClose = formation ? Math.sqrt(2 * aMax * dA * 0.8)
+                 : Math.min(spec.mode === 'chase' ? 1.5 : 0.4, Math.sqrt(2 * aMax * dA));
       var wantV = dA > 1e-9 ? V.addScaled(ship.vel, offA, vClose / dA) : V.clone(ship.vel);
       var dvA = V.sub(wantV, live.vel), dvL = V.len(dvA), lim = aMax * Math.max(dtSim, 1e-6);
       if (dvL > lim) dvA = V.scale(dvA, lim / dvL);
@@ -4322,6 +4393,18 @@
 
     for (var i = 0; i < patrols.length; i++) {
       var spec = patrols[i];
+      /* A SHIP OF YOURS ON YOUR WING (wing.js, 2026-12-23) is steered to
+       * her slot and is nothing else to this loop: not woken or slept by
+       * range or by your docking (wing.js puts her away), not an
+       * encounter, not the "closest" anything. Astra's design: "A follower
+       * does not count toward the 500x cap." */
+      if (spec.follower) {
+        /* Put in the sky this frame, she is already at this instant
+         * (wing.js lift): her first step is no step. */
+        if (spec.fresh) { delete spec.fresh; if (spec.live) spec.live._stepT = t; continue; }
+        if (spec.live) { steerNpc(spec, sys, t, dtSim, ship); spec.live._stepT = t; spec.modeSince += dtSim; }
+        continue;
+      }
       var state = patrolState(spec, sys, t);
       if (!state) continue;              // a lifted trader between sleep and reap
       var range = V.dist(state.pos, ship.pos);
@@ -13271,7 +13354,7 @@
     attitudeAngles: attitudeAngles,
     bodyPole: bodyPole,
     headingAngles: headingAngles,
-    feltAccel: feltAccel,
+    feltAccel: feltAccel, stationWeight: stationWeight,
     DRAG_SCALE: DRAG_SCALE,
     airDensityAt: airDensity,
     G0: G0,
@@ -13420,7 +13503,7 @@
     SINK_LIFE: SINK_LIFE, SINK_HALFLIFE: SINK_HALFLIFE,
     DEBRIS_LIFE: DEBRIS_LIFE, DEBRIS_MAX: DEBRIS_MAX,
     CANISTER_LIFE: CANISTER_LIFE,
-    WAKE_RANGE: WAKE_RANGE,
+    WAKE_RANGE: WAKE_RANGE, FORMATION_SNAP_DT: FORMATION_SNAP_DT,
     SLEEP_RANGE: SLEEP_RANGE,
     CLOSE_RANGE: CLOSE_RANGE
   };

@@ -52,25 +52,235 @@ before they update.
 - **Tests:** `test/ridetimetable.test.js`, in the berths group.
 - **Saves:** unaffected; the timetable was never saved.
 
-### Changed (2026-12-27, shorter pauses in the ride through a station)
+### Added (2026-12-23, Follow me: a ship of yours on your wing)
 
-Astra's decision: shorter pauses on the way in and out of a berth, with the
-lifts at the speed they have.
+Astra asked for a way to give orders to fleet ships without being aboard
+them, and for this order in particular: a ship that flies beside, above or
+behind you in a formation she keeps however you manoeuvre. This is the
+first of five stages of that design (`docs/superpowers/specs/2026-12-23-fleet-follow-me-design.md`): a
+ship that is already near you follows you.
 
-- **A small ship stands still for about 4 seconds of the ride instead of 10,**
-  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
-  (85 to 78 over 20 station designs).
-- **At the doors she waits for the doors.** A gate runs in a second and she was
-  held for two and a half or three. The gates run as fast as they did, and the
-  outer doors are still shut before the inner gate starts.
-- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
-- **A lift stays where she got off it,** and is there when she leaves. It used to
-  go home empty, and where that took longer than her drive to the berth she was
-  held on her stand for it, both ways: up to 11 s at a medium cylinder.
+- **The Fleet tab sends orders.** F5, FLEET. Up and Down choose one of your
+  ships. Under the chosen one is her own report and the one thing you can
+  tell her: **Enter** sends Follow me, **Backspace** sends Hold.
+  A ship that may not follow says why in the place the key would be, before
+  you press anything: nobody aboard, nobody who can helm her, held for
+  berthing owed, on another order, at another star, or too far off. Up to
+  three ships follow at once. Every action is also a click on its words.
+- **Formations.** A FORMATIONS frame on the same tab: Astern, Abeam to
+  starboard, Abeam to port, Above and Echelon. Left and Right choose one.
+  Shift with Up or Down moves the keep-off distance a tenth of a kilometre
+  at a time, from the least safe distance up to 20 km; the second ship flies at
+  twice the keep-off and the third at three times. The least is worked out
+  from the hulls (her length and the biggest hull in the formation) and is
+  shown beside the figure; a big ship told to follow raises the keep-off for
+  everyone and says so.
+- **She is a real ship.** A ship berthed with you lifts when you leave the
+  port and takes her place. She flies on her own thrust, her hull's engines
+  over what she weighs loaded: a ship with your thrust or better stays in
+  her slot through your full burn; a Leviathan or a Capital is left behind
+  by a Talon and works back when you ease off. Her slot is in your frame,
+  so it turns when you turn, and she flies round to it. Cruise carries her
+  with you. On F4 she is on the list as "on your wing", and her channel is
+  her own bridge: her report, and Hold.
+- **When you stop.** Dock, and she flies in and berths with you; a hull too
+  big for that port lies off it instead. Land, and she takes up orbit above
+  and comes down to you when you lift. Tell her to hold while she is flying
+  and she takes station off the nearest body. Jump, and she waits where she
+  is, and says so: following a jump comes later.
+- **Falling behind.** When she is further out of place than any turn of
+  yours could put her (twice her slot's distance) for more than five
+  seconds, the tab says "falling behind" and how far. Measured, not chosen:
+  `tools/measure-wing.js` prints the tables, and they are in the comments
+  beside the numbers.
+- **Time warp.** A ship on your wing never holds time warp down and is not
+  an encounter. Above 5 seconds of game time a frame (500x and up) she
+  cannot be flown by thrust and is held in her slot; below it she is flown.
+- **Off a berth she pays none.** A ship flying with you or waiting in orbit
+  is charged no berth rent, and the first dock afterwards does not bill the
+  gap. Whole weeks owed on the clamp she leaves are paid as she lifts (or
+  carried on her record if you cannot pay). Once told to hold, she can be
+  given a port order from the orbit she is in.
 
-**Tests:** `test/ridepauses.test.js`, in the berths group.
+Not here yet, each with a later stage of the same design: calling a ship
+that is not near you (in the same system, or across the stars with a fuel
+stop); following you through a jump; fighting beside you; missiles chosen by
+their seeker. In this stage nothing can hurt a ship on your wing, yours or
+anyone's fire, and nothing aims at her: how she is hit and lost is part of
+the fighting.
 
-**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
+One thing to know: on the Fleet tab in flight the arrow keys also turn your
+ship, as they do on every F5 list.
+
+
+### Changed (2026-12-25, Follow me at the fleet desk)
+
+Every ship got a fleet desk the day after Follow me was built on the F5
+FLEET tab, and in a small ship that tab became the desk, with the arrows
+and Enter its own. The two are joined:
+
+- **At the desk** (the fleet room, the cockpit console, and F5 FLEET in a
+  small ship): FOLLOW ME or HOLD is on the picked ship's list of orders,
+  after the ports and the work, and the FORMATION choices and KEEP OFF
+  WIDER / CLOSER close the list when there is a wing to form. A refusal
+  says why, as every other order there does.
+- **Backspace is still Hold**, for the ship the desk has picked.
+- **From the seat of a ship with a fleet room**, the F5 tab is as it was
+  built: choose a ship, Enter for Follow me, Backspace for Hold, the
+  FORMATIONS frame. It says where the fleet room is for the other orders.
+- A ship that is away, under way, working or on a trading house's book
+  keeps her one line saying why, and is offered nothing else.
+- The chosen ship's chevron is drawn in the margin, so her row begins with
+  her name on both screens.
+- From orbit, the desk can send a ship in to the port she last left.
+
+Found by review of that join, each shown in the running game first:
+
+- **Enter, Enter is Follow me again.** Entering a ship's orders, the
+  cursor starts on FOLLOW ME (or HOLD) when it can be given. It started on
+  the first port, so two Enters sent her there.
+- **A click is one order.** After Follow me or Hold the list changes, and
+  the second click of a double-click landed on whatever row had moved
+  under the pointer: a port 60 hours away, in the reviewer's run. For half
+  a second after such an order a click gives nothing.
+- Backspace Hold goes through the desk: her answer shows there and the
+  cursor returns to the ships. It works at the fleet room's desk too.
+- No Hold is offered to a ship at another star or from slipspace.
+- The formations stay on the list while any ship of yours follows.
+- A big ship that raises the keep-off when she joins says so at the desk.
+- From a big ship's seat, the line that names the fleet room wraps
+  instead of running off the panel.
+- A held Enter or Backspace is one order, not the order and its refusal.
+
+### Changed (2026-12-25, Follow me's keys give way to the missile mounts)
+
+The missile mounts fire from PgUp, PgDn and Delete while you fly, from any
+page. Follow me had used the same three keys on the Fleet tab, so one key
+moved the keep-off on the clamp and fired a missile in flight.
+
+- **The keep-off is Shift with Up (wider) or Down (closer)**, on the
+  Fleet tab from any seat. At the desk it is also the KEEP OFF WIDER and
+  CLOSER orders, as before.
+- **Hold is Backspace only.** Delete on the Fleet tab does nothing; it
+  still cannot reach the hold from there.
+- PgUp, PgDn and Delete are the mounts' everywhere.
+
+### Changed (2026-12-25, Follow me beside "come to me")
+
+"Come to me" and orders by FTL mail were built the same week as Follow me,
+on another branch. Joined here:
+
+- A ship on your wing is not sent for, by a port order or by "come to me":
+  "she is following you - tell her to hold first".
+- A ship Hold left in orbit can be told to come to you, and leaves that
+  orbit when she goes.
+- A ship holding station after "come to me" cannot join your wing from
+  there yet: "she is holding station off X - send her to a port first,
+  then she can follow".
+
+Found by review of that join, each shown in the running game first:
+
+- "Hold" by radio or by letter now ends Follow me. Every refusal told you
+  to "tell her to hold first", and by radio she answered "Holding at" her
+  last port and went on following.
+- A ship in orbit says she is in orbit: on the radio, at the head of her
+  letters, and in the yard's fleet list. She reads you no port's price
+  board from there, the yard no longer quotes her a berth fee she does
+  not pay, and the yard can send her back in to the port she last left.
+- "Come to me" from the port she last berthed at no longer refuses a ship
+  in orbit as "on the clamp with you".
+- Coming to you out of orbit, she is drawn leaving that orbit. She used to
+  appear 32,000 km out and cross the middle of the world.
+- A ship coming to your position no longer promises she "can join you when
+  she is alongside"; she will take station, and says so.
+- Unpaid crew do not walk off a ship that is in orbit or on your wing.
+  They stay, owed, and leave at the first port, as on station. Before, a
+  ship in orbit lost her crew and could never be ordered in again.
+
+### Fixed (2026-12-23, your own ship informed on you)
+
+- A ship on your wing counted as a witness. Far from any other ship or
+  station she was the only one in range, so dumping waste read "ILLEGAL
+  DUMPING reported by Kestrel" and raised a bounty, and a crime offered to
+  buy your own ship's silence. Ships of yours (kind `fleet`) are no longer
+  witnesses (`Combat.witnessNear`).
+- She was also on the roster NPC captains draw friends and rivals from, so
+  those ties changed with whether she was flying. She is off it
+  (`Captains.rosterOf`), as your ships on port orders already were.
+- Known and left alone, found by the same look: on your way in to dock or
+  land she flies straight to her slot and can pass through a station's
+  plating or under the ground, unharmed (no steered ship in the game
+  collides with a port or a world). It waits on a ruling.
+
+### Changed (2026-12-23, lose your ship and the pod boards your wing)
+
+Three rulings from Astra in one evening: "Hold where I died", then "and
+then defend me or let me board", then "Pod boards her".
+
+- **The pod boards her.** If a ship of yours is on your wing when your
+  ship is lost, the pod goes to the first of them and you have her, where
+  it happened, at her speed: her hull and its damage, her fit, her crew,
+  her hold, the contracts she carries. There is no free Talon that time.
+  What was in the lost ship is lost as before; credits and reputation
+  stay. "SHIP DESTROYED — your pod reached the Mule. You have her: ...".
+- **The rest of the wing stays with you** and forms on her; the next in
+  line moves up to first place.
+- **After a crash you respawn from**, the ship that took orbit about that
+  world takes you off the wreck, and you come aboard her in a circular
+  orbit at her height: "The Lark took you off the wreck. You have her:
+  ..., in orbit about ...".
+- **A lethal dose** with a ship on your wing: she takes you off, and the
+  message says she is still in the field and to get clear. (The clinic
+  above your home world took you out of it; she does not.)
+- **Passengers who were in the lost hull did not arrive.** Their passage
+  fails as you board, at the cost a dock charges for people who did not
+  arrive: "PASSAGE FAILED — 3 of 3 were lost with the ship". Freight
+  contracts stand, as they did in the free Talon.
+- **Her crew's wages run from her own clock.** Rent she owed a harbour is
+  let go: there is no clamp to settle it at.
+- With nobody on your wing who can reach you, the old rule stands: a new
+  Talon above your home world. A ship of yours at another star, or waiting
+  out of reach, is not touched.
+- "Hold where I died" (`Wing.onLost` putting the wing in orbit) was built
+  first and is kept for a wing ship that cannot take the pod; today every
+  flying one can, so it is not reached. Before any of this, nothing told
+  the wing: they burned after your new hull from wherever they were (766
+  million km in the probe), and time-warp of 500x or more put them
+  straight into their slots across the system.
+- Defending you is not built: she cannot fight until the fighting stage
+  of Follow me.
+- `Wing.rescuer`, `Wing.onLost`, `Combat.boardFromPod`,
+  `Missions.lostWithHull`; `takeCommand`'s hull lines are now
+  `assumeHull`, shared by both.
+
+Found by the review of the first cut and fixed before it was played:
+boarding from an orbit left you at rest 1,000 km up and on the ground
+again in seven minutes; the lost hull's passage was paid out of the
+rescuer's passengers; and 5 AU out the rest of the wing was sent to an
+orbit 627 million km away with you alive beside them.
+
+### Fixed (2026-12-23, the hand at the outpost was lost with every ship)
+
+- Losing your ship is meant to keep the hands you had set down at an
+  outpost (`Combat.stripForRespawn`, 2026-12-13: "not the ones who were
+  not in it"). It never did: the filter ran on the new ship's empty
+  roster. `spawnShip` now carries them onto the new ship, boarded or not.
+
+### Fixed (2026-12-23)
+
+- **Delete on the Fleet tab threw cargo overboard.** The keys under the
+  Fleet tab were still the cargo list's, on a tab that shows no cargo: the
+  arrows moved a selection you could not see and Delete or Backspace
+  jettisoned a tonne of it. The tab has its own keys now.
+
+### Saves (2026-12-23)
+
+Existing careers load unchanged; the save version is still 6. Three fields
+are new and all are additive: a ship's `follow` and `orbit`, and the
+career's `formation`. A save made here and opened by an older build reads a
+following or orbiting ship as berthed at her last port, with no error; it
+also bills her berth there from her last settling, since it knows nothing of
+orbits.
 
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
@@ -144,6 +354,181 @@ What is new since 1.9.0, in brief:
 
 The full notes follow, as they were written. None of this release has been
 played on the Crawler yet.
+
+### Added (2026-12-27, your suit's jets, on foot)
+
+There is still no jump. Out of the seat, the key that lifts the ship lifts you.
+
+- **Hold R on foot and your spacesuit's jets take you up,** on a station's deck,
+  aboard your ship and on the ground beside her. Let go and you come down. It is
+  the pack you spacewalk with, and a gauge shows what is left in it.
+- **What it costs is what you weigh.** A full pack holds you up for about three
+  seconds at 1 g and about twenty on a small moon. It fills again in six
+  seconds while you stand.
+- **Ceilings and door frames stop you,** so in a ship's low cabin it is only a
+  few centimetres. Crouched in a crawlspace it does nothing, and says why.
+- **In the microchip fab it works at every weight.** In the crew lift R lifts you
+  for less and less gas as you near the hub. Floating there, R and F are up and
+  down.
+- **On a spacewalk R and F are up and down too,** beside Space and Ctrl. Standing
+  on a belt rock R only tells you that your ship's drive is holding you down.
+- **Tests:** `test/suitjets.test.js`, new: the gas, the ceilings, every door on a
+  deck both ways, and the key held in the running game.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, a microchip station's weight comes on little by little)
+
+The sixth step of the fab's interior, and the ships' lift with it.
+
+- **Your weight grows evenly from the hub to the berths,** from none to a whole
+  g, the way it would in a turning station. It is the first place in the game
+  with weight at one end and none at the other.
+- **You feel it in the crew lift.** You have the keys during the ride now, so
+  you can walk about the car, and your feet grip less the less you weigh. The
+  lift's own start presses you down a little, and at the taller stations your
+  feet leave the floor as it brakes at the top. Going down, you are set on your
+  feet from wherever in the car you were floating.
+- **You can see it.** A weight on a spring by the car's door shows what
+  everything in there weighs, and the straps on the rail overhead hang straight
+  at the berths and drift at the hub.
+- **Your ship feels it too.** The G meter climbs from 0 to 1 as the lift takes
+  her down the shaft. A heavy ship stays in the hub, and reads 0 there. Every
+  other port is 1 g all over, as before.
+- **Nothing pushes you sideways.** That push, the Coriolis effect, comes from
+  turning. A station turning fast enough for a g at these berths would push you
+  sideways in its lift by 0.2 to 0.45 g, more than your weight near the top. So
+  this one does not turn: the decks at the berth end make the weight, as decks do
+  everywhere else in the game. Its page in the library said the spin made it,
+  and now says this.
+- **Tests:** `test/fabfloor.test.js` rides the lift both ways at three frame
+  rates with the keys pressed at random, and `test/microchips.test.js` follows a
+  ship down the shaft at each size of station.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: whose it is, and how it sounds)
+
+The fifth step of the fab's interior.
+
+- **A fab is painted like the port it belongs to:** pale and blue for the Navy,
+  near black with gold for the Syndicate, rust for pirates. The workrooms keep
+  half of their own colour, which says what each is for, and the exposing rooms
+  stay amber everywhere, because the wafers cannot see amber.
+- **Every room has its own sound,** the way the rest of the station does: a
+  rush of air in the shower, the chillers' rumble, the etchers' hum, and near
+  silence where the crystals grow.
+- **Tests:** `test/fabfloor.test.js`.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: the people and the work)
+
+The fourth step of the fab's interior: it is a place that is running.
+
+- **Its people** hold on at their machines and float between them, head first
+  along the trunk, each on their own side of the line. You can talk to them.
+  Four at a small fab, six at a large one.
+- **Wafers go about in pods** on a line along the head of the trunk.
+- **The goods lift is the real one.** Through a barred hatch in the packing room
+  you see the car loaded, and see it go, at the moment a ship in the shaft sees
+  it leave. A sign by the hatch says how far down it is.
+- **The control room's board and console** show how full the station's own
+  shelves are of chips and of the metals, chemicals and water it makes them
+  from. It is a way to see what a fab is short of.
+- **Fixed on the way:** looking down while you float no longer shows your legs
+  through a floor that is closer than they are long.
+- **Tests:** `test/fabfloor.test.js` follows every way between two places of work
+  at all three sizes, and half an hour of everybody's shift.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, inside the microchip fab: its rooms)
+
+The third step of the fab's interior: the rooms where chips are made, off the
+lift head, floated through in every direction.
+
+- **In through the clean end:** a gowning room with the suits on their hooks,
+  and an air shower, into **the trunk**, the long passage everything opens off.
+- **Workrooms over, under and to both sides of it,** four to a ring: stores,
+  packing, testing and the control room by the door; then the crystals drawn
+  with nothing but themselves to hold the melt, slicing, the amber exposing
+  rooms, etching, film furnaces, chillers, a lab and a rest room. A small fab
+  has two rings, a medium one three and a large one four.
+- **You can always find your way and always move.** Every hatch has its room's
+  name by it, with an arrow for the ones over and under you. A line runs down
+  the middle of the trunk, so there is something in reach wherever you are in it.
+- **Two ways out of every workroom:** its hatch, and a low service way to the
+  next room of its side.
+- **At the trunk's end** a window looks down an aisle where only machines go.
+- **Triangles:** 16,000 to 29,000 for the whole floor by the size of the fab. A
+  berth deck is about 33,000, and the two are never drawn together.
+- **Tests:** `test/fabfloor.test.js` reaches every room of all three sizes and
+  flies from the lift to the exposing room and back on the keys alone.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, the crew lift up to the microchip fabs, and no weight there)
+
+The second step of the fab's interior. The way up is in the game, and the first
+room at the top of it.
+
+- **A crew lift** in the berths' lift lobby of every microchip fab. Face it and
+  press E.
+- **The ride is 7 seconds, whatever the distance.** The hub is 0.8 to 4 km above
+  the berths, and a real lift at 20 m/s would take one to four minutes. That is
+  too long to stand in a box, so the run is shown speeded up and the car's panel
+  says so, with the true height, the true run and what it would have taken. Your
+  weight goes from 1 g to nothing on the way, as it would.
+- **You float up there.** WASD, Space and Ctrl (or C) push you about, Shift
+  harder, X takes hold and stops you: the spacewalk's keys. Near a wall you push
+  off it; in the middle of a room you can only fan the air, slowly, so you are
+  never stuck. What speed you have, you keep.
+- **The lift head has a window on the dock:** the real station outside, with
+  your own ship in it when she is in the hub, from the row of lit windows a ship
+  sees by the fab's door.
+- **The heavy berth's lock** opens off the lift head, because that berth is up
+  in the hub too.
+- **Tests:** `test/fabfloor.test.js` floats every room at every size, pushes a
+  body about at random for ten minutes to look for a way through a wall, and
+  rides the lift up and down in the game itself.
+- **Saves:** unaffected.
+
+### Added (2026-12-26, the microchip fab opened up, as seen from a ship)
+
+The first step of the fab's interior: everything of it that can be seen from
+the cockpit. The rooms you go into are the next steps.
+
+- **The fab's door stands open** at the back of the hub's dock, on a lit hall
+  with amber glass, a hatch and a crate waiting.
+- **The dock has a crew side:** catwalks with rails down both walls, pipes, an
+  overhead crane, and a row of small lit windows by the door. That row is the
+  crew lift's head, and in the next step it is a window you look out of.
+- **The shaft is marked** level by level, so a ship on the lift can see how far
+  it has come, and the crew's own lift runs beside it.
+- **The gallery at the bottom** has a goods track with a loaded trolley, and
+  the cargo hall behind it is a real room with stacks in it.
+- **Nothing stands in a ship's way.** Each fitting is checked against the space
+  ships pass through in the dock, the shaft, the gallery and every berth's door.
+- **Triangles:** the medium fab went from 17,604 to 18,840 and the largest is
+  21,624, inside the 22,000 a station is allowed on the Crawler's card.
+- **Tests:** `test/microchips.test.js`, "the hub opened up".
+- **Saves:** unaffected.
+
+### Changed (2026-12-27, shorter pauses in the ride through a station)
+
+Astra's decision: shorter pauses on the way in and out of a berth, with the
+lifts at the speed they have.
+
+- **A small ship stands still for about 4 seconds of the ride instead of 10,**
+  and 7 at worst instead of 20. The whole ride is 7 seconds shorter on average
+  (85 to 78 over 20 station designs).
+- **At the doors she waits for the doors.** A gate runs in a second and she was
+  held for two and a half or three. The gates run as fast as they did, and the
+  outer doors are still shut before the inner gate starts.
+- **On a lift** the clamps take 0.8 s to catch her and let her go, from 2 s.
+- **A lift stays where she got off it,** and is there when she leaves. It used to
+  go home empty, and where that took longer than her drive to the berth she was
+  held on her stand for it, both ways: up to 11 s at a medium cylinder.
+
+**Tests:** `test/ridepauses.test.js`, in the berths group.
+
+**Saves:** nothing stored changes. A ship saved in her berth finds the lift there.
 
 ### Added (2026-12-27, Halloway teaches the landing, and a plainer landing guide)
 

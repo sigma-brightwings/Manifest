@@ -314,10 +314,12 @@
               'somebody’s industrial concern rather than a public port.',
     fab:      'A hub laid on its side with the microchip fabs stacked ' +
               'behind the dock, where nothing weighs anything and no dust ' +
-              'settles. The berths hang below it on a shaft, where the spin ' +
-              'gives weight, with the reactor and the water on the mast ' +
-              'above for balance. The yellow car on the open shaft is the ' +
-              'chips going down.',
+              'settles. The berths hang below it on a shaft, and your weight ' +
+              'comes on little by little on the way down, to a full g at ' +
+              'the berths. The decks down there make it. The station itself ' +
+              'does not turn, so nothing pulls you sideways. The reactor ' +
+              'and the water are on the mast above. The yellow car on the ' +
+              'open shaft is the chips going down.',
     farm:     'Growing space in orbit, turned to the light. No berths worth ' +
               'the name - a farm is a thing supplied rather than a thing ' +
               'visited, and the tenders that service it live elsewhere.',
