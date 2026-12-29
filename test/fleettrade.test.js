@@ -731,5 +731,99 @@ if (hpv.ok && hpv.plan.kind === 'empty') {
   check('and the time is the hop and the run together', !!hm && hm[5] === TF.fmtSpan(hsecs), hpv.text + '   ' + TF.fmtSpan(hsecs));
 }
 
+/* ---- booking rules the first review could remove without a test failing ------ */
+console.log('\nbooking rules, one check each');
+/* The hop is measured over the pair with BOTH stops' berth (`e` is the
+ * forced hop of the choosing section, on 20,000 cr). */
+var eSecs = e.turn + e.travel + e.then.turn + e.then.travel;
+var eNet = e.then.profit - TF.berthPerDay(kes) * Math.max(1, e.turn / DAY) - TF.berthPerDay(kes) * Math.max(1, e.then.turn / DAY);
+check('an empty hop is charged its own stop\'s berth as well as the run\'s', Math.abs(e.perDay - eNet / (eSecs / DAY)) < 1e-6, e.perDay + ' ' + eNet / (eSecs / DAY));
+/* The same hop, booked: nothing of the kind was ever taken through step. */
+var wr = world('kawartha'); wr.use(); var hopper = ship(wr, 'hopper', 'talon'); FT.give(wr.G, hopper, 20000, T0);
+var hopBurnt = {}; FT.runsFrom(wr.G, hopper, wr.sys, wr.home.id, wr.port, T0, 20000, {}).forEach(function (x) { hopBurnt[x.to + '|' + x.cid] = T0 + 99 * DAY; });
+hopper.merchant.burnt = hopBurnt;
+var hopPlan = FT.preview(wr.G, hopper, 20000, T0).plan;
+TF.book(wr.G, T0);
+var HL = hopper.merchant.leg;
+check('booked, she casts off empty for the port the plan named', hopPlan.kind === 'empty' && hopper.merchant.phase === 'leg' && !!HL && HL.cid === null && HL.qty === 0 && HL.cost === 0 &&
+  HL.to === hopPlan.to && HL.t0 === T0 + hopPlan.turn && HL.arrive === HL.t0 + hopPlan.travel, JSON.stringify(HL));
+check('with nothing aboard and the hop\'s berth paid', Object.keys(hopper.cargo).length === 0 && HL.berth === berthOf(hopper, HL.local) && hopper.merchant.cash === 20000 - HL.berth);
+check('she says she is running empty', /^trading → .+, running empty, alongside in /.test(FT.phaseOf(hopper, HL.t0)), FT.phaseOf(hopper, HL.t0));
+TF.book(wr.G, HL.arrive);
+var HL2 = hopper.merchant.leg;
+check('an empty arrival is no run and no line on her log', hopper.merchant.runs === 0 && hopper.merchant.log.length === 0 && hopper.port === hopPlan.to);
+check('and the run she was promised is the one she takes', !!HL2 && HL2.cid === hopPlan.then.cid && HL2.to === hopPlan.then.to && HL2.qty === hopPlan.then.qty && HL2.from === hopPlan.to, JSON.stringify(HL2));
+/* Expired entries leave her burnt list when a new one is written. */
+var wx = world('kawartha'); wx.use(); var bx = ship(wx, 'bx', 'talon'); FT.give(wx.G, bx, 20000, T0); TF.book(wx.G, T0);
+var BL = bx.merchant.leg; bx.merchant.burnt['old|water'] = BL.arrive - 1; bx.merchant.burnt['young|water'] = BL.arrive + DAY; BL.cost = 10000000;
+TF.book(wx.G, BL.arrive);
+check('a losing run is written on her list, the forgotten one leaves it, the live one stays', bx.merchant.burnt[BL.to + '|' + BL.cid] === BL.arrive + 7 * DAY &&
+  !('old|water' in bx.merchant.burnt) && bx.merchant.burnt['young|water'] === BL.arrive + DAY, JSON.stringify(bx.merchant.burnt));
+/* What else is aboard is sold only if it is hers to trade: the house's
+ * rule, asked for every good at the arrival and not only for her lot. */
+(function () {
+  var w = world('kawartha'); w.use(); var r = ship(w, 'h', 'talon'); FT.give(w.G, r, 20000, T0); TF.book(w.G, T0);
+  var lg = r.merchant.leg, rows = w.sys.byId[lg.to].market.rows;
+  var x = w.sys.byId[lg.to].market.order.filter(function (c) { return TF.legalGood(c) && c !== lg.cid && c !== Eco.FUEL_ID && !rows[c].exporter; })[0];
+  r.cargo[x] = 3; r.merchant.stop = true;
+  var legal0 = TF.legalGood; TF.legalGood = function (c) { return c !== x && legal0(c); };
+  try { TF.book(w.G, lg.arrive); } finally { TF.legalGood = legal0; }
+  check('a good aboard that is not hers to trade is not sold at an arrival', !r.merchant && r.port === lg.to && r.cargo[x] === 3, JSON.stringify(r.cargo));
+})();
+/* Two sets of orders, each of the four. */
+[['working a site as well', function (r) { r.work = {}; }], ['under an order as well', function (r) { r.order = {}; }], ['on your wing as well', function (r) { r.follow = {}; }]
+].forEach(function (c) {
+  var b = loaded(c[1]), rec = b.G.fleet[0];
+  check(c[0] + ': ended on the load, her cash back', !rec.merchant && b.lines.length === 1 && b.G.ship.credits > 1000 && b.G.ship.credits <= 21000, b.lines[0]);
+});
+/* An unreadable order ended days after it was given: the clock holds what
+ * it held (the berth section pins the same instant; this pins that the
+ * time traded is not billed, and that scrap resumes the clock at all). */
+var bq = ship(wb, 'scrapped2', 'mule'); bq.berthTo = T0 - 4 * WEEK - 3 * DAY; Gb.ship.credits = 100000; FT.give(Gb, bq, 20000, T0);
+bq.merchant.next = null; Gb.t = T0 + 20 * DAY; FT.onLoad(Gb); Gb.t = T0;
+check('an unreadable order ended twenty days on: her clock holds what it held', !bq.merchant && bq.berthTo === T0 + 20 * DAY - (4 * WEEK + 3 * DAY));
+/* Three rules of "the berth is set aside" that the careers above pass by
+ * without: each is asked directly here.
+ * A lot is refused when its SLICED cost is over what she may spend. The
+ * most she is tried at is what her spending buys at the top ask, so with
+ * a shelf made 5 % dearer by the slice the full lot is always over. */
+(function () {
+  var w = world('kawartha'); w.use(); var r = ship(w, 'dear', 'talon'), lot0 = TF.lotValue;
+  TF.lotValue = function (port, cid, st, qty, side, depth, mul) {
+    return side > 0 && depth ? 1.05 * lot0(port, cid, st, qty, side, false, mul) : lot0.apply(this, arguments);
+  };
+  var rs; try { rs = FT.runsFrom(w.G, r, w.sys, w.home.id, w.port, T0, 5000, {}); } finally { TF.lotValue = lot0; }
+  check('a lot whose slices cost more than she may spend is not a run', rs.length > 0 && rs.every(function (x) { return x.cost + berthOf(r, x.leg.local) <= 5000; }),
+    JSON.stringify(rs.map(function (x) { return x.cost; })));
+})();
+/* The run promised after a hop is asked on her cash less the hop's berth.
+ * Looked for on the first stake where that berth changes the answer (a
+ * lot bound by the shelf and not by her cash is the same either way). */
+(function () {
+  var found = null;
+  [5000, 3000, 2000, 1500, 1000, 700].some(function (cash) {
+    var h = FT.best(hopW.G, hp, hopW.sys, hopW.home.id, hopW.port, T0, cash, hb);
+    if (!h || h.kind !== 'empty') return false;
+    var at = JSON.parse(JSON.stringify(hp)); at.port = h.to;
+    var C = hopW.sys.byId[h.to], tC = T0 + h.turn + h.travel;
+    var onLeft = FT.runsFrom(hopW.G, at, hopW.sys, hopW.home.id, C, tC, cash - berthOf(hp, h.leg.local), hb)[0];
+    var onAll = FT.runsFrom(hopW.G, at, hopW.sys, hopW.home.id, C, tC, cash, hb)[0];
+    if (JSON.stringify(onLeft) === JSON.stringify(onAll)) return false;
+    found = { cash: cash, same: JSON.stringify(h.then) === JSON.stringify(onLeft) };
+    return true;
+  });
+  check('there is a stake on which the hop\'s berth changes the run after it', !!found);
+  check('and the run after the hop is the far port\'s best on what that berth leaves', !!found && found.same, JSON.stringify(found));
+})();
+/* And the desk is held to the same sum when she buys. */
+(function () {
+  var w = world('kawartha'); w.use(); var r = ship(w, 'desk', 'talon'); FT.give(w.G, r, 5000, T0);
+  var trade0 = TF.trade, limit = null;
+  TF.trade = function (G, P, starId, port, cid, qty, t, side, maxCr) { if (side > 0) limit = maxCr; return trade0.apply(this, arguments); };
+  try { TF.book(w.G, T0); } finally { TF.trade = trade0; }
+  var lg = r.merchant.leg;
+  check('the desk may take her cash less the stop\'s berth, and no more', !!lg && limit === 5000 - berthOf(r, lg.local), limit);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
