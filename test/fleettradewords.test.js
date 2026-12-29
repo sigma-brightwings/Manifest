@@ -113,5 +113,100 @@ var ls = trader('Loser'); TF.book(G, G.t); var LL = ls.merchant.leg; LL.cost = 1
 var loss = letters('A run lost money', ls)[0];
 check('a losing run: a letter that names it', !!loss && /^\d+ t .+ → .+  -[\d,]+ cr$/.test(loss.body[0]) && loss.body[1] === 'We will leave that run alone for a week.', loss && loss.body[0]);
 
+/* ---- what the first review found unpinned (2026-12-29) -----------------------
+ * The review removed these lines one at a time and no test failed: the
+ * door or the word was there, and nothing held it. One check each. */
+console.log('\nthe doors and words the first review found unpinned');
+G.mail = []; G.journal = []; G.ledgerLog = [];
+var pin = trader('Pinner'); TF.book(G, G.t); var PL = pin.merchant.leg;
+var clamp = trader('Clampet'); waiting(0);
+check('one on a leg, one waiting at her clamp', pin.merchant.phase === 'leg' && clamp.merchant.phase === 'idle');
+check('her time to go is her leg\'s, and nothing at a clamp', Fleet.eta(pin, PL.t0) === PL.arrive - PL.t0 && Fleet.eta(pin, PL.arrive + 5) === 0 && Fleet.eta(clamp, G.t) === 0);
+check('unloading a contract', Missions.unloadRefusal(G, clamp, { carrier: clamp.id }, G.sys.byId[clamp.port]) === BUSY);
+function callRow(rec) {
+  if (!G.radio) Radio.open(G);
+  G.radio.mode = 'list'; G.radio.call = null; G.radio.compose = null; G.radio.letter = null; G.radio.tab = 'calls'; G.radio._c = null;
+  var rs = Radio.rows(G, 'calls');
+  for (var i = 0; i < rs.length; i++) if (rs[i].kind === 'ship' && rs[i].name.indexOf(rec.name) >= 0) { G.radio.sel = i; return rs[i]; }
+  return null;
+}
+var pinRow = callRow(pin), clampRow = callRow(clamp);
+check('the radio\'s call list says where she is bound', !!pinRow && pinRow.where.indexOf('trading → ' + PL.toName) === 0, pinRow && pinRow.where);
+check('and where she lies', !!clampRow && clampRow.where.indexOf('trading at ' + clamp.portName) === 0, clampRow && clampRow.where);
+/* Her port's board by radio: still in front of her while she turns round
+ * at the clamp, gone once she has cast off. */
+function board(rec, t) {
+  G.t = t; callRow(rec);
+  if (!Radio.act(G).ok) return 'no answer';
+  var r = Radio.say(G, 'what are they paying for ' + TF.goodName(G.sys.byId[PL.from].market.order[0]) + '?');
+  return (r.lines || []).join(' ');
+}
+var atClamp = board(pin, PL.t0 - 60), castOff = board(pin, PL.t0 + 60);
+check('asked for the board before she casts off, she reads it', /Board at /.test(atClamp), atClamp);
+check('and once she has: under way, no board', castOff.indexOf('Under way for ' + PL.toName + '. No board till we are alongside.') >= 0, castOff);
+
+console.log('\nher second leg, her last runs, her letters and her days');
+G.mail = []; G.journal = []; G.ledgerLog = [];
+var two = trader('Twice'); TF.book(G, G.t);
+var L1 = two.merchant.leg, sig1 = Fleet.routeFor(two).sig;
+check('no last runs before her first sale', !/last runs: /.test(Fleet.report(G, two, L1.t0)));
+TF.book(G, L1.arrive);
+var L2 = two.merchant.leg;
+check('she sold and is on a second leg', two.merchant.runs === 1 && !!L2 && L2.t0 > L1.t0);
+check('her report has her last runs', /last runs: \d+ t .+ → /.test(Fleet.report(G, two, L1.arrive)), Fleet.report(G, two, L1.arrive));
+var route2 = Fleet.routeFor(two);
+check('the sky draws her second leg, not the first one kept', route2.sig !== sig1 && route2.to === L2.to && /^x\|/.test(route2.sig), sig1 + ' ' + route2.sig);
+Fleet.recall(G, two, G.t); TF.book(G, L2.arrive);
+/* "Nothing pays here" is said once until she next sells, and then may be
+ * said again: a wait, a run, and a wait. */
+G.mail = [];
+var again = trader('Echo'); waiting(0);
+check('first she waits, and says so once', again.merchant.waits === 1 && letters('Nothing pays here', again).length === 1);
+TF.book(G, again.merchant.next);
+var EL = again.merchant.leg;
+check('then something pays and she carries it', !!EL && !!EL.cid);
+var keepFloor = FT.TUNE.floorMin; FT.TUNE.floorMin = 1e9;
+try { TF.book(G, EL.arrive + 3 * DAY); } finally { FT.TUNE.floorMin = keepFloor; }
+check('she sold, waits again, and the letter is written a second time and no more', again.merchant.runs === 1 && again.merchant.waits === 4 &&
+  letters('Nothing pays here', again).length === 2, letters('Nothing pays here', again).length);
+Fleet.recall(G, again, EL.arrive + 3 * DAY);
+/* One journal line for each day she sold on, written when that day is
+ * over; and your trade ledger keeps its six lines. */
+G.journal = []; G.ledgerLog = [];
+var days = trader('Dayling'), t0d = G.t; TF.book(G, t0d + 8 * DAY);
+var dl = lines('Dayling sold'), dset = {};
+dl.forEach(function (e) { dset[Math.floor(e.t / DAY)] = true; });
+check('eight days, and she is still trading with seven sales or more behind her', !!days.merchant && days.merchant.runs >= 7, days.merchant && days.merchant.runs);
+check('a journal line for each selling day that is over, one a day', dl.length >= 3 && Object.keys(dset).length === dl.length &&
+  dl.every(function (e) { return /^Dayling sold \d+ loads? for [+-][\d,]+ cr$/.test(e.text); }), dl.length + ' lines, ' + Object.keys(dset).length + ' days');
+check('the loads on those lines are her runs, less the day not yet closed', dl.reduce(function (n, e) { return n + +/sold (\d+) /.exec(e.text)[1]; }, 0) ===
+  days.merchant.runs - (days.merchant.day ? days.merchant.day.n : 0));
+check('your ledger keeps six lines however many she sells', G.ledgerLog.length === 6 && G.ledgerLog.some(function (e) { return /^Dayling sold /.test(e.text); }), G.ledgerLog.length);
+check('and her log keeps her last five runs', FT.lastRuns(days).length === 5);
+Fleet.recall(G, days, t0d + 8 * DAY);
+
+console.log('\non your wing');
+/* The live wing, last in the file because you have to cast off for it: a record that somehow carries Follow me and the order
+ * together is not flown (wing.js sync). A plain follower beside her is
+ * the control that the frame did lift somebody. */
+(function () {
+  var Wing = global.Wing, Sim = global.Sim, V = global.V, s = G.ship, port = G.sys.byId[s.docked];
+  var plainF = T.park('talon', 'Follower'); plainF.id += '-Follower';
+  var both = T.park('talon', 'Twoheart'); both.id += '-Twoheart'; both.fit.utility1 = 'tradescan';
+  var f1 = Wing.follow(G, plainF, G.sys, G.t), f2 = Wing.follow(G, both, G.sys, G.t);
+  both.merchant = { v: 1, stake: 20000, cash: 20000, paid: 0, basis: 0, since: G.t, next: G.t + 1e9, phase: 'idle', leg: null,
+                    stop: false, runs: 0, waits: 0, burnt: {}, log: [], day: null, told: {} };
+  Sim.undockShip(s, G.sys, G.t, 0.003);
+  var ps = Sim.bodyState(port, G.sys, G.t), hs = Sim.bodyState(port.parentBody, G.sys, G.t);
+  s.pos = V.addScaled(ps.pos, V.norm(V.sub(ps.pos, hs.pos)), port.radius + 5); s.vel = V.clone(ps.vel);
+  s.docked = null; s.landed = false; s.arrival = null; s.departed = null; s.padHold = null;
+  Wing.sync(G, G.sys, G.t);
+  check('both took Follow me, and the plain one lifts', f1.ok && f2.ok && !!Wing.specOf(G.sys, plainF), f1.why || f2.why);
+  check('a record with the order and Follow me together is not flown', !Wing.specOf(G.sys, both) && !both.follow.live);
+  both.merchant = null;
+  Wing.sync(G, G.sys, G.t);
+  check('and is, once the order is off her', !!Wing.specOf(G.sys, both));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
