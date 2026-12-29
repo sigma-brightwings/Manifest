@@ -40,6 +40,35 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
+
+Since every berth was given its stand (2026-12-21), nothing asked whether
+one stood where a ship is carried past: a stand is drawn, and the check
+that keeps a ride off the station's walls reads only the station. Every
+ride at the stations of six systems was walked against every other
+berth's stand, in and out, by each size of hull sent there. Seven went
+through one, at three designs:
+
+- **A medium spine** (Longshore Platform, Driftwood): the wide hulls bound
+  for the berths behind the heavy bay went through the lamp masts at the
+  corners of its stand.
+- **A navy cylinder** (Meridian Platform, Beaverton): a hull leaving berth
+  3 put a wingtip through the head of the next stand's mast as she came
+  round.
+- **A small yard** (Tessellate Depot, Driftwood): the heavy hull lining up
+  for her berth was through the corner of the next berth's plate for
+  eight seconds each way.
+
+The station's ways are now walked once, when every berth's is known, and
+the stands keep out of them. A lamp mast or a number board that would
+stand in one is left off its stand (six masts of 592, no boards), and a
+plate gives up width, then length, where a way passes its corner (one
+plate, 70 m across down to 58). `test/standways.test.js` holds it: 934
+rides at 23 designs, none through a stand, and nearly every mast still
+standing.
+
+**Saves:** untouched. Nothing here is stored.
+
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
 His lessons ended by handing you the Patience and pointing at two tabs.

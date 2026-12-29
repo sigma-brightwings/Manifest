@@ -12805,7 +12805,109 @@
         delete UNPLACED[key];
       } else { UNPLACED[key] = true; all = false; }
     }
-    if (all) LAID[role + rk] = true;
+    if (all) {
+      LAID[role + rk] = true;
+      WAYS[role + rk] = waysOf(port, n);
+    }
+  }
+  /* THE WAYS SHIPS ARE TAKEN THROUGH THIS STATION, for the stands to keep
+   * out of (2026-12-28). Astra: "look for any pad geometry which protrudes
+   * into the hallways between elevator and berths / berths and main
+   * airlock ... the transfer corridors for ships."
+   *
+   * A stand is not in the station's triangles, so nothing that keeps a
+   * ride off the walls (Sim.railClears, outlineHits) has ever asked about
+   * one, and since every berth was given its stand (2026-12-21) there is
+   * one beside most ways through. Measured over 23 station designs, every
+   * berth's ride both ways, each hull that is sent there, against every
+   * other berth's stand sampled to the metre: the plates and kerbs are
+   * clear everywhere, and what is hit is the 20 m lamp masts at the
+   * corners - a medium spine's heavy stand by the wide hulls bound for
+   * berths 4 and 6, a small yard's by an L hull lining up next door, a
+   * navy cylinder's on the way out.
+   *
+   * So the ways are walked once, when every berth's is known, and kept as
+   * points: where the rail is, how wide the widest hull sent along it is,
+   * and how tall. A mast or a number board that would stand in one is
+   * left off its stand (inWay, berthDressing). The stand's own way is not
+   * counted against it: it was laid out round the hull that comes to it.
+   *
+   * COSTED: once a station, in the frame its last berth's way becomes known,
+   * 9 to 73 ms over ten designs with the routes already worked out (which
+   * is what `all` waits for), on two busy cloud cores. Not per frame. */
+  var WAYS = {}, WAY_DT = 0.5;
+  var WAY_HULL = [{ half: 0.0205, tall: 0.020, long: 0.035 }, { half: 0.036, tall: 0.069, long: 0.082 }];   // km, halves but for `tall`: the widest hull sent to an ordinary berth, and to a heavy one
+  var WAY_SPARE = 0.004;                                                           // km of air between a wingtip and a mast
+  function waysOf(port, n) {
+    var S = global.Sim, G2 = global.Gen, out = [];
+    if (!S || !S.railPoint || !S.arrivalPath || !S.legsFor || !S.arrivalTotal || !G2 || !G2.berthOffset) return out;
+    var r = port.radius || 1;
+    for (var b = 0; b < n; b++) {
+      var path = S.arrivalPath(port, b), LEGS = path ? S.legsFor(port, b) : null;
+      if (!path || !LEGS || path.length < LEGS.length) continue;
+      var tot = S.arrivalTotal(port, b), H = WAY_HULL[G2.berthOffset(port, b).large ? 1 : 0], last = null, pts = [];
+      for (var t = 0; t <= tot; t += WAY_DT) {
+        var q = S.railPoint(port, path, LEGS, t).loc;
+        /* Where she waits is one point, not one a tick. */
+        if (last && Math.abs(q.x - last.x) + Math.abs(q.y - last.y) + Math.abs(q.z - last.z) < 0.001 / r) continue;
+        last = q;
+        pts.push([q.x, q.y, q.z, (H.half + WAY_SPARE) / r, H.tall / r, b, (H.half + WAY_SPARE) / r]);
+      }
+      /* WHERE SHE TURNS SHE SWEEPS HER LENGTH, not her beam: a navy
+       * cylinder's berth 3, going out, put a wingtip through the head of
+       * the next stand's mast as she came round, 39 m off a rail her beam
+       * clears by 15. So within half her length of a corner, and of either
+       * end, where she is turned to face the way she will go, the reach
+       * for an upright (w[6]) is her half diagonal. */
+      var run = [0], turn = [], n2 = pts.length, sweep = Math.sqrt(H.half * H.half + H.long * H.long);
+      for (var i = 1; i < n2; i++) {
+        run[i] = run[i - 1] + Math.sqrt(Math.pow(pts[i][0] - pts[i - 1][0], 2) + Math.pow(pts[i][1] - pts[i - 1][1], 2) + Math.pow(pts[i][2] - pts[i - 1][2], 2)) * r;
+      }
+      for (i = 0; i < n2; i++) {
+        var p0 = pts[Math.max(0, i - 2)], p1 = pts[i], p2 = pts[Math.min(n2 - 1, i + 2)];
+        var ax = p1[0] - p0[0], ay = p1[1] - p0[1], bx2 = p2[0] - p1[0], by2 = p2[1] - p1[1];
+        var al = Math.sqrt(ax * ax + ay * ay), bl = Math.sqrt(bx2 * bx2 + by2 * by2);
+        if (i === 0 || i === n2 - 1 || (al > 0 && bl > 0 && (ax * bx2 + ay * by2) / (al * bl) < 0.985)) turn.push(run[i]);
+      }
+      for (i = 0; i < n2; i++) {
+        for (var k = 0; k < turn.length; k++) {
+          if (Math.abs(turn[k] - run[i]) < H.long) { pts[i][6] = (sweep + WAY_SPARE) / r; break; }
+        }
+        out.push(pts[i]);
+      }
+    }
+    return out;
+  }
+  /* The plate's edge, walked: is any of it under a ship bound elsewhere. */
+  function plateInWay(ways, mine, o, f, r, u, padA, padB, top, step) {
+    var na = Math.max(2, Math.ceil(2 * padA / step)), nb = Math.max(2, Math.ceil(2 * padB / step));
+    for (var i = 0; i <= na; i++) {
+      var a = -padA + 2 * padA * i / na;
+      if (inWay(ways, mine, o, f, r, u, a, padB, top, 0, true) || inWay(ways, mine, o, f, r, u, a, -padB, top, 0, true)) return true;
+    }
+    for (var j = 0; j <= nb; j++) {
+      var b = -padB + 2 * padB * j / nb;
+      if (inWay(ways, mine, o, f, r, u, padA, b, top, 0, true) || inWay(ways, mine, o, f, r, u, -padA, b, top, 0, true)) return true;
+    }
+    return false;
+  }
+  /* Is this upright of berth `mine`'s stand - at `a` along and `b` across
+   * from `o`, from the stand up to `top`, `wide` to either side - in the
+   * way of a ship bound for another berth. `flat`: it is the plate, low and
+   * wide, which she is over the corner of only by her beam. */
+  function inWay(ways, mine, o, f, r, u, a, b, top, wide, flat) {
+    if (!ways) return false;
+    var px = o[0] + f[0] * a + r[0] * b, py = o[1] + f[1] * a + r[1] * b, pz = o[2] + f[2] * a + r[2] * b;
+    for (var i = 0; i < ways.length; i++) {
+      var w = ways[i];
+      if (w[5] === mine) continue;
+      var dx = w[0] - px, dy = w[1] - py, dz = w[2] - pz, up = dx * u[0] + dy * u[1] + dz * u[2];
+      /* Her keel is at the rail; she is `tall` over it. */
+      if (up > top || up + w[4] < 0) continue;
+      var side2 = dx * dx + dy * dy + dz * dz - up * up, reach = (flat ? w[3] : w[6]) + wide;
+      if (side2 < reach * reach) return true;
+    }
+    return false;
   }
   /* Whether other berths are reached through this one's bay. */
   function throughBay(port, i, n) {
@@ -12858,7 +12960,10 @@
      * 2026-12-24), so is its stand. In the key, because the answer is not
      * there until somebody has asked for this station's (standsOf). */
     var by = LAID[role + '#' + berth + '#' + radiusKm.toFixed(4)] || null;
-    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '');
+    /* And the ways through the station, once they are known (waysOf): a
+     * stand built before then has all its masts, and is built again. */
+    var ways = WAYS[role + radiusKm.toFixed(4)] || null;
+    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '') + (ways ? '#ways' : '');
     if (DRESS[key] !== undefined) return DRESS[key];
 
     var lib = libPort(role);
@@ -12996,6 +13101,19 @@
         padB = Math.min(padB, thr / 2 - 0.25 * L);
       }
     }
+    /* AND NO WIDER THAN THE WAY PAST IT LEAVES (2026-12-28, waysOf). At a
+     * small yard the heavy berth's hull, lining up next door, was through
+     * the corner of this plate for eight seconds each way: a plate 70 m
+     * across beside a way 72 m wide. It gives up width first, then length,
+     * to not less than six tenths: the hulls that come to it are 41 m
+     * across at most. */
+    if (ways) {
+      var trims = 0;
+      while (trims < 20 && plateInWay(ways, berth, o, f, r, u, padA, padB, 0.12 * L, 0.1 * L)) {
+        if (trims < 10) padB *= 0.95; else padA *= 0.95;
+        trims++;
+      }
+    }
     /* The pad sits ON the deck, not in it: half its thickness up, plus a
      * skin, or it z-fights the plate it is bolted to at every distance. */
     var padC = padT + 0.004 * L;
@@ -13070,13 +13188,17 @@
     /* On a level pad, inside its edge: the hazard rim and lamps are the
      * pad's own, round the plinth. */
     var mastLim = padOf ? padOf.half - 0.04 * L : Infinity;
+    m.masts = 0;
     for (var ma = -1; ma <= 1; ma += 2) {
       for (var mb2 = -1; mb2 <= 1; mb2 += 2) {
         var aa = ma * Math.min(padA + 0.12 * L, mastLim), bb = mb2 * Math.min(padB + 0.12 * L, mastLim);
+        /* Not where a ship bound for another berth goes by (waysOf). */
+        if (inWay(ways, berth, o, f, r, u, aa, bb, mastH + barC + 0.08 * L, 0.075 * L)) continue;
         pushBox(m, o, f, r, u, aa, bb, mastH * 0.5 + barC,
                 0.028 * L, 0.028 * L, mastH * 0.5, POST);
         pushBox(m, o, f, r, u, aa, bb, mastH + barC,
                 0.075 * L, 0.075 * L, 0.04 * L, HEAD);
+        m.masts++;
       }
     }
 
@@ -13091,13 +13213,18 @@
      * about what this berth is called. */
     var bayNo = String(berth + 1);
     var sgA = -Math.min(padA + 0.45 * L, mastLim);
-    pushBox(m, o, f, r, u, sgA, 0, 0.35 * L + barC, 0.025 * L, 0.025 * L, 0.35 * L, POST);
-    pushBox(m, o, f, r, u, sgA, 0, 0.75 * L + barC, 0.02 * L, 0.30 * L, 0.13 * L, SIGN);
-    var boardCell = 0.035 * L;
-    pushText(m, o, f, r, u, sgA - 0.03 * L,
-             -glyphWidth(bayNo, boardCell) / 2,
-             0.75 * L + barC - GLYPH_H * boardCell / 2,
-             bayNo, boardCell, DARK);
+    /* Nor the board, where it would stand in another berth's way: the
+     * number is on the berth's doors and on the sign over its lock too. */
+    if (!inWay(ways, berth, o, f, r, u, sgA, 0, 0.9 * L + barC, 0.30 * L)) {
+      m.board = true;
+      pushBox(m, o, f, r, u, sgA, 0, 0.35 * L + barC, 0.025 * L, 0.025 * L, 0.35 * L, POST);
+      pushBox(m, o, f, r, u, sgA, 0, 0.75 * L + barC, 0.02 * L, 0.30 * L, 0.13 * L, SIGN);
+      var boardCell = 0.035 * L;
+      pushText(m, o, f, r, u, sgA - 0.03 * L,
+               -glyphWidth(bayNo, boardCell) / 2,
+               0.75 * L + barC - GLYPH_H * boardCell / 2,
+               bayNo, boardCell, DARK);
+    }
 
     /* ---- the bay is somewhere people work ---------------------------------
      * Astra: "we need more colored things, concourses, elevator shafts,
