@@ -2026,15 +2026,16 @@ still hers to overrule.
      own seed no war comes within 26 ly of the start in fifteen years
      today; under worth three are fought within 16 ly and fifteen within
      30, the nearest at 7.9 ly, and her own buoy is raided once (40 days
-     with no radio out of the system). On two of eleven other seeds the
-     start itself is besieged, and on one of them taken, in year 18. The
+     with no radio out of the system). On two of the eleven seeds measured
+     the start itself is besieged, and on one of them taken, in year 18. The
      design's answer: no shelter, because the ruling is a general rule. If
      wrong, the cheap answer is that the start is never the contested star
      (it changes nothing on her seed, ontario or manifest); sheltering the
      region for some years is a rule the design has not written.
    - *b. A star once taken mostly stays taken.* In thirty years 34 / 23 /
      20 stars change hands and 4 / 1 / 1 come back; today fewer are taken
-     and more come back. PLAN.md Phase 8 asks for a map that can be flipped
+     (18 / 12 / 10) and on the two-empire seeds about half come back (1 / 5
+     / 6). PLAN.md Phase 8 asks for a map that can be flipped
      back. The design's answer: keep the rule, bounded by the floor, and
      leave taking back to the player's own work in Phase 8. If wrong: a
      star's pull is doubled for the empire that lost it (measured: wars to
