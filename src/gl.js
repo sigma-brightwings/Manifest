@@ -6279,11 +6279,15 @@
    * without this one learning about it. npcgl.js (the people) is the first.
    * A pass that throws is reported and skipped, never allowed to take the
    * rest of the frame with it. */
-  var extraPasses = [];
-  GL.addPass = function (fn) {
-    if (typeof fn === 'function' && extraPasses.indexOf(fn) < 0) extraPasses.push(fn);
+  /* A pass handed in with 'world' runs earlier: over the hulls, the worlds
+   * and the rings, and under the cockpit, whose windows write depth. That is
+   * where a light outside belongs (plasma.js, 2026-12-29). */
+  var extraPasses = [], worldPasses = [];
+  GL.addPass = function (fn, where) {
+    var list = where === 'world' ? worldPasses : extraPasses;
+    if (typeof fn === 'function' && list.indexOf(fn) < 0) list.push(fn);
   };
-  function drawExtraPasses() {
+  function drawExtraPasses(extraPasses) {
     if (!extraPasses.length) return;
     var env = { vw: vw, vh: vh, near: DEPTH_NEAR, invLogRange: INV_LOG_RANGE, link: link, uniforms: uniforms };
     for (var i = 0; i < extraPasses.length; i++) {
@@ -6315,11 +6319,12 @@
     /* After the hulls, before the screens: translucent, so it blends over
      * what is behind it and is hidden by what is in front. */
     drawRings();
+    drawExtraPasses(worldPasses);
     /* The cockpit after everything outside it, because its windows write
      * depth (see drawCockpit), and before the screens mounted in it. */
     drawCockpit();
     /* The people (npcgl.js), standing in the room just drawn. */
-    drawExtraPasses();
+    drawExtraPasses(extraPasses);
     /* What is bolted to the consoles, behind whoever is in front of it. */
     drawFittings();
     /* Last, so the screens are lit over a finished world rather than
