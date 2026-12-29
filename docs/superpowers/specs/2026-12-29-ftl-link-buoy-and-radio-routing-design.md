@@ -1,11 +1,12 @@
 # The FTL link buoy, and radio that routes along the chain: design
 
-Date: 2026-12-29. Status: **design, not yet approved. The five things
-under "What was decided" are the owner's decisions of 2026-12-29. Everything
-else is this design's call, listed under "For the owner to check" for her to
-overrule.** Amended the same day for the fifth, her ruling on where wars are
-fought (section 5a), and mended the same day after two checks of the amended
-rule ("Reviewed").
+Date: 2026-12-29. Status: **approved by the owner on 2026-12-29, as it
+stands.** The five things under "What was decided" are her decisions of that
+day. Every other call is this design's, listed under "For the owner to
+check"; her approval lets them stand and none of them is thereby hers, so
+each stays open for her to overrule. Amended before approval for the fifth
+decision, her ruling on where wars are fought (section 5a), and mended after
+two checks of the amended rule ("Reviewed").
 
 Branch `ftl-link-buoy`, on top of stage 1 of the fleet Trade order.
 
