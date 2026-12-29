@@ -946,6 +946,23 @@
   var HULL_ADRIFT = {
     escape_pod: 'escape_pod-s'
   };
+  /* A ship somebody designed (customhull.js): her model, her cockpit's
+   * place in her and her length, under her own id. Not enumerable, so she
+   * is not one of the fleet that berths, pads and doors are sized by
+   * (HULL_ADRIFT, above, says what goes wrong when a hull is), and not one
+   * of the classes traffic is drawn from. */
+  function addHull(id, src, fit) {
+    function put(t, v) { Object.defineProperty(t, id, { value: v, enumerable: false, configurable: true, writable: true }); }
+    if (!global.HullLib) return false;
+    put(global.HullLib, src); put(HULL_ASSIGN, id);
+    if (global.HullFit) put(global.HullFit, fit);
+    put(TRUE_LEN, fit.len / 1000);
+    delete LIB_CACHE[id]; delete BARE_CACHE[id]; delete LIFTED[id]; delete DIMS[id]; delete FINENESS_CACHE[id];
+    if (SHIP_MESHES) put(SHIP_MESHES, libHull(id));
+    ADDED.push(id);
+    return true;
+  }
+  var ADDED = [];
   function castOf(kind) { return HULL_ASSIGN[kind] || HULL_ADRIFT[kind] || null; }
 
   /* A ship may carry its OWN size letter, and when it does it wins.
@@ -5484,6 +5501,7 @@
       var imported = libHull(HULL_ASSIGN[kind]);
       if (imported) SHIP_MESHES[kind] = imported;
     }
+    ADDED.forEach(function (id) { Object.defineProperty(SHIP_MESHES, id, { value: libHull(id), enumerable: false, configurable: true, writable: true }); });
     /* And what is drawn but never berthed (HULL_ADRIFT, 2026-12-28). */
     for (var adrift in HULL_ADRIFT) {
       var adriftHull = libHull(HULL_ADRIFT[adrift]);
@@ -23238,6 +23256,19 @@
     if (spec._deck && spec._deck.libId === libId && spec._deck.turret === tur && spec._deck.science === sci &&
         spec._deck.loadKey === load.key && spec._deck.bars === bars && spec._deck.blockV === blockV) return spec._deck;
     var g = cockpitGeometry(spec);
+    /* A SHIP YOU DESIGNED (2026-12-28, customdeck.js): the cockpit is laid
+     * out as an S hull's is, and her own rooms go behind it. */
+    if (hull && hull.design && global.CustomDeck) {
+      var base = SD.plan(g, { hullId: ship.hullId, libId: libId, size: 'S', key: spec.key, crew: null, turret: false, load: null,
+                              seatX: spec.seat ? spec.seat.x : 0, raised: null, fleetConsole: true });
+      var own = global.CustomDeck.deckPlan(hull.design, g, base, { hullId: ship.hullId, size: hull.size, load: load.load ? load.load.fill : 0 });
+      if (own) {
+        own.barColour = bars;
+        spec._deck = { spec: spec, geom: g, plan: own, meshes: SD.meshes(g, own, spec), libId: libId, turret: tur, science: sci, loadKey: load.key,
+                       bars: bars, blockV: blockV, holdCap: ship.cargoCap || hull.cargoCap || 0 };
+        return spec._deck;
+      }
+    }
     /* Who works her, with you at the helm (crew.js), off the hull's own
      * default outfit so a refit does not move the furniture. */
     var crew = global.Crew && global.Crew.crewNeeded ? global.Crew.crewNeeded(ship.hullId, true) : null;
@@ -25368,7 +25399,7 @@
     M: M,
     CANOPY_Z: CANOPY_Z,
     APERTURE: APERTURE,
-    cockpitSpec: cockpitSpec, canopySegments: canopySegments,
+    addHull: addHull, cockpitSpec: cockpitSpec, canopySegments: canopySegments,
     cockpitGeometry: cockpitGeometry, shipInterior: shipInterior,
     queueCockpitRoom: queueCockpitRoom, cockpitGpu: cockpitGpu,
     greebleRegions: greebleRegions, greebleSurface: greebleSurface,

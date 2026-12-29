@@ -7201,6 +7201,14 @@
       if (order.length) { G.yardBuild = false; G.yardHull = order[0]; }
       else { G.yardBuild = !!buildable.length; G.yardHull = buildable[0] || null; }
     }
+    /* DESIGN YOUR OWN (2026-12-28): the ship designer, over this career.
+     * First, because the list shows six rows and runs to thirty. */
+    if (yard && global.YardDesign) {
+      var no = global.YardDesign.refusal(G);
+      row('DESIGN YOUR OWN' + (no ? '  —  LOCKED' : ''),
+          no || 'priced as you draw  ·  pay in credits or materials you hold',
+          function () { var r = global.YardDesign.open(G); if (!r.ok) say(r.why, 5); }, !!no);
+    }
     if (order.length) {
       row(yard ? 'ON THE FLOOR  ·  fly her out today' : 'ON THE FLOOR  ·  large hulls sold as they sit',
           yard ? 'as she stands; a large hull keeps the yard\'s own fit'

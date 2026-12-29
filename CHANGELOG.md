@@ -40,6 +40,68 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-28, order a ship you designed)
+
+- **Design your own, at any shipyard.** It is at the top of the yard's HULLS
+  list and opens the ship designer over your career. Draw a ship from nothing,
+  or open a copy of one of the game's and change it. Leaving keeps the drawing.
+- **Everything has a cost.** Every room by its type and size, and every door,
+  lift, ladder and extra deck, each as materials and labour. The price and the
+  full bill are there as you draw, with what she would carry.
+- **Pay with what you have.** At signing, choose how much of each material comes
+  out of your hold; the rest, and the labour, is credits. Tonnes bonded to a
+  contract and stolen goods are not offered.
+- **She is built and handed over** at that yard like any ordered ship: a day for
+  size S, two for M, three for L. She comes with no guns or shield.
+- **Her outside is made from her rooms**, plain and boxy, with landing legs, gun
+  mounts, engines and a way out that suits her. Her inside is the plan you drew,
+  furnished, and you can walk all of it.
+- **Walk it goes to every deck**, by the design's own lifts, stairs and ladders.
+- The designer draws where the glass nose goes, and lists what a yard would
+  refuse beside the other problems.
+- Size XL cannot be ordered yet. A copy of a game ship costs about what ships of
+  her size do, not what that ship does, and has figures for her size and rooms.
+
+**Saves**: careers from before this load unchanged. A designed ship is saved as
+her drawing. If a drawing cannot be read back, that ship returns as a stock hull
+of her size, and the game says so.
+
+### Changed (2026-12-28, the ship and station designer)
+
+The designer was hard to use: rooms that looked joined were not, a hallway
+could not be run to another room, a lift stayed on the deck it was put on, and
+there was no way to start from a ship that already existed.
+
+- **Rooms snap together.** Near a wall, a room goes to it and gets its door.
+  The outline says before you let go what it will join, or what is in the way.
+  Shift turns the snapping off.
+- **Rooms can be changed after they are placed.** Drag one to move it, pull its
+  edges to stretch it, copy it, turn it, name it. Its doors go with it. Undo and
+  redo cover everything, opening another design included.
+- **Hallways lay themselves.** Drag from one room to another and the hallway
+  finds its way round what is between, with a door at each end. If there is no
+  way through, nothing is placed and it says so.
+- **Decks join up.** A lift takes in every deck it can and carries on to a new
+  one; its top and bottom can be set. Ladders go between two rooms, one over the
+  other. The decks are listed at the side, with the whole ship from the side,
+  and the deck below shows faintly.
+- **Open any ship in the game.** All 23 open with every room, door, deck, lift
+  and ladder, as a copy: the game's own ship is never changed. The Carrier's
+  stowage shows as cut off because nobody can walk there in the game either.
+- **A new screen.** Buttons for everything the keys do, parts with pictures, and
+  a list of problems that takes you to each one. Help lists the keys, and the
+  old ones still work.
+- **A design knows its size.** S, M, L or XL, from the floor area that sets the
+  game's own hulls apart, with a note of any room every hull of that size has
+  and the design does not.
+- **Saving asks first** when another design already has that name.
+
+Rooms in a ship plan now start at the sizes the game's ships use, not a
+station's. A design still cannot be flown: the game does not build ships from
+plans yet, and Walk it covers one deck at a time.
+
+**Saves:** unaffected. Designs saved before this open as they did.
+
 ### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
 
 Since every berth was given its stand (2026-12-21), nothing asked whether

@@ -3565,7 +3565,9 @@
         return;
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
-      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') {
+        if (G.walk.plan.deckId) global.Designer.toDeck(G, G.walk.plan.deckId);
+        G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -11411,6 +11413,10 @@
     /* AND THE ONES ON THE SLIPS. A commissioned hull is handed over at her
      * yard when her build time is up, wherever you are — said, and logged,
      * so a pilot three stars away hears that she is ready. */
+    if (G.designsLost) {
+      say(G.designsLost + (G.designsLost === 1 ? ' ship' : ' ships') + ' of your own design could not be read from the save, and came back as a stock hull of that size', 12);
+      G.designsLost = 0;
+    }
     if (Combat.deliverOrders && G.orders && G.orders.length) {
       var handed = Combat.deliverOrders(G, G.t);
       for (var hi = 0; hi < handed.length; hi++) { logTrade(handed[hi]); say(handed[hi], 9); }
@@ -19847,7 +19853,7 @@
     /* A station's berth lift (startBerthLift): you change ends in the
      * dark, halfway. */
     if (r.kind === 'berthlift') {
-      if (!r.moved && r.t >= r.dur / 2) { w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) { w.plan = r.to.plan; if (w.ship) w.deck = w.plan.deck; } w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
@@ -19926,6 +19932,17 @@
     }
   }
 
+  /* A lift, stair or ladder between a design's decks, aboard her or in the
+   * designer's Walk it: dark for as long as it takes, and out on the other
+   * deck where you went in. */
+  function rideDeckway(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive.plan) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
+               to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
+    w.near = null;
+  }
+
   /* The doorway the cockpit is seen through from where you stand, as it is
    * open right now, on screen: from the bridge deck the helm's arch; from
    * the passage the bridge door; from anywhere else, none of it. */
@@ -19957,7 +19974,7 @@
     var here = global.Walk.roomAt(p, w.x, w.z);
     var d = null;
     if (here && here.kind === 'bridgedeck') d = byId('helm');
-    else if (here && here.kind === 'passage') d = byId('bridge');
+    else if (here && (here.kind === 'passage' || here.nose)) d = byId('bridge');   // `nose`: the room behind a designed ship's glass
     else if (!here) d = byId('helm') && w.z > byId('helm').wall[0] - 0.01 ? byId('helm') : byId('bridge');
     if (!d) return [];
     var gap = d.arch ? SD.DOOR_HW : (SD ? SD.leafTravel(d.open) : 0);
@@ -21574,7 +21591,8 @@
     if (conc.detain) { stepDetain(C, port, w, dt); return; }
     if (conc.appr && stepApproach(C, port, w, dt, busy)) return;
     conc.paAt -= dt;
-    if (conc.paAt <= 0 && !busy && !conc.argue) {
+    /* Nor is there a PA aboard a ship you are only drawing. */
+    if (conc.paAt <= 0 && !busy && !conc.argue && !(w.design && G.designer && G.designer.mode === 'ship')) {
       var line = null;
       try { line = C.paLine(G, port, G.sys, G.t, conc.said); } catch (e) { line = null; }
       conc.n++;
@@ -22323,6 +22341,7 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
@@ -22423,6 +22442,7 @@
       /* The airlock's controls, the ramp in its floor, and the post at the
        * ramp's foot (2026-10-26). */
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
@@ -22435,6 +22455,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A design's own lift, stair or ladder (stationplans.js walkAll). */
+    if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }
@@ -32992,7 +33014,7 @@
       try {
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
-        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         /* So does the star view (starviewer.js): it draws the star itself,
          * through the world layer, and the world is paused behind it. */
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
@@ -33130,6 +33152,7 @@
    * insides is lent out. The launcher (devlaunch.js) also needs the chase
    * camera's distance for the hull it has just built, as showcaseStart
    * does. */
+  if (global.YardDesign) global.YardDesign.signed = function (t) { say(t, 9); };
   global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -2066,6 +2066,7 @@
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
       if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'deckway') deckwayQuads(it, r, quads);
     });
     if (plan.dress) Object.keys(show).forEach(function (id) {
       var dq = plan.dress[id];
@@ -2232,6 +2233,7 @@
        * the room (and who that is changes; this mesh is built once). */
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
       if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'deckway') deckwayQuads(it, r, quads);
     });
     var bayIds = {};
     if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; });
@@ -2542,6 +2544,29 @@
    * frame, the colour of the way it goes (green up to the hub, red down
    * to a berth - the deck lifts' own rule). Not a way through; E at the
    * panel is the ride (main.js berthLift). */
+  /* A design's way to another deck (stationplans.js walkAll): a ladder's
+   * rails and rungs going up, the hatch it comes out of going down, and in
+   * a lift or a stair a lit button on the wall for each way. */
+  function deckwayQuads(it, room, out) {
+    var x = it.x, z = it.z, col = it.up ? '#4dff7a' : '#ffb24a';
+    if (it.via === 'ladder' && !it.wall) {
+      if (it.up) {
+        boxQuads([x - 0.3, z - 0.03, x - 0.24, z + 0.03], 0, room.y1, '#8a94a0', out);
+        boxQuads([x + 0.24, z - 0.03, x + 0.3, z + 0.03], 0, room.y1, '#8a94a0', out);
+        for (var y = 0.3; y < room.y1 - 0.1; y += 0.3) boxQuads([x - 0.24, z - 0.02, x + 0.24, z + 0.02], y, y + 0.03, '#8a94a0', out);
+      } else {
+        out.push({ pts: [[x - 0.45, 0.02, z - 0.45], [x + 0.45, 0.02, z - 0.45], [x + 0.45, 0.02, z + 0.45], [x - 0.45, 0.02, z + 0.45]], col: col, lit: true, bias: -0.02 });
+        out.push({ pts: [[x - 0.38, 0.03, z - 0.38], [x + 0.38, 0.03, z - 0.38], [x + 0.38, 0.03, z + 0.38], [x - 0.38, 0.03, z + 0.38]], col: '#0b0e12', bias: -0.03 });
+      }
+      return;
+    }
+    var ax = it.wall.charAt(0), into = it.wall.charAt(1) === '0' ? 1 : -1, at = room[it.wall] + into * 0.03;
+    function P(u, v) { return ax === 'x' ? [at, v, z + u] : [x + u, v, at]; }
+    out.push({ pts: [P(-0.13, 1.05), P(0.13, 1.05), P(0.13, 1.5), P(-0.13, 1.5)], col: '#14181d', bias: -0.04 });
+    at += into * 0.02;                                 // proud of its plate, or the two flicker
+    var tip = it.up ? 1.4 : 1.15, base = it.up ? 1.18 : 1.37;
+    out.push({ pts: [P(-0.08, base), P(0.08, base), P(0.01, tip), P(-0.01, tip)], col: col, lit: true, bias: -0.06 });
+  }
   function liftQuads(it, out) {
     var up = it.lift === 'hub', col = up ? '#4dff7a' : '#ff5a4a';
     var P = it.wall === 'z1' ? function (u, v, d) { return [it.x + u, v, it.z + 0.7 - d]; }
