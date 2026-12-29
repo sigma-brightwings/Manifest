@@ -40,6 +40,16 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-29, leaving a sea port)
+
+- **The dome over your pad opens once.** Launch clearance opened it, and then
+  the ride out snapped it shut and opened it a second time.
+- **A sea port stays in sight on the way up**, whichever way you are facing,
+  until you are ten kilometres away. From any pad, a ship facing out to sea lost
+  sight of her dome, the deck under her and the whole port.
+- **A new career starts with a clean drawing board.** A design left half drawn at
+  a shipyard used to carry over into the next career.
+
 ### Added (2026-12-28, order a ship you designed)
 
 - **Design your own, at any shipyard.** It is at the top of the yard's HULLS
