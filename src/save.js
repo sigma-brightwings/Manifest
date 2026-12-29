@@ -709,6 +709,8 @@
       /* Drop pips on the survey map (claims.js, 2026-12-12): where a drone
        * pod goes on the next pass over it. Plain records; additive. */
       pips: G.pips || [],
+      /* The re-entry target (reentry.js, 2026-12-29). Additive. */
+      reentry: G.reentry || null,
       /* Outposts the drones built (outposts.js): plain records on the rails. */
       outposts: G.outposts || [],
       /* The two who came with a ship and are not signed yet (crew.js
@@ -1365,6 +1367,7 @@
     G.claims = (data.claims && typeof data.claims === 'object') ? data.claims : {};
     G.drones = Array.isArray(data.drones) ? data.drones : [];
     G.pips = Array.isArray(data.pips) ? data.pips : [];
+    G.reentry = global.Reentry ? global.Reentry.clean(data.reentry) : null;
     /* The pass in hand is this sitting's, not the save's (claims.js). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     G.outposts = Array.isArray(data.outposts) ? data.outposts : [];
