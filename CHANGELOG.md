@@ -157,8 +157,14 @@ The order by radio is stage 2 and is not in this build.
 - **What you see.** Her row on the Fleet tab, the desk and the yard:
   "trading → Aubade Array, 7 t of medical supplies, alongside in 9 h" or
   "trading at Aubade Array, next run in 3 h", then "made 12,400 cr in 6
-  runs in 9.0 d · stake 20,000 cr". Her last runs are in her report by
-  radio and under HER RUNS at the yard. While you are in her system she
+  runs in 9.0 d · stake 20,000 cr". Until her first run is finished that
+  reads "no run finished yet · stake 20,000 cr": the first stop's berth
+  is charged when she casts off, and a loss shown before any run read as
+  a fault. An order that ends with no run behind it says what the berth
+  came to. Every time of the order is said one way, on her row, in her
+  answers at the desk and by radio and from the yard ("alongside in
+  4.5 d" everywhere, where the desk said 108 h and the yard 1d). Her
+  last runs are in her report by radio and under HER RUNS at the yard. While you are in her system she
   is in the sky on her leg, and each sale is a line in the six-line trade
   ledger. The journal has one line for each day she sold and one when she
   stands down, not a line a sale.

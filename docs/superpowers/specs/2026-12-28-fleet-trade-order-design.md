@@ -409,7 +409,9 @@ there, with a letter, and any cargo stays aboard at what it cost.
 - Her row on the Fleet tab, the desk and the yard: "trading → Carrow
   Ring, 64 t of alloys, alongside in 9 h" or "trading at Carrow Ring,
   next run in 3 h", then "made 12,400 cr in 6 runs since 3 Mar · stake
-  20,000 cr".
+  20,000 cr". (As built the time is a span, and until her first run is
+  finished the sentence is "no run finished yet · stake 20,000 cr": see
+  decision 11 under "Stage 1 as built".)
 - Her last few runs, on her row's detail and in her report.
 - The six-line trade ledger, per sale, when you are in her system.
 - The journal: one line per ship per day she sold, and one when she
@@ -591,7 +593,9 @@ each make about 44 % of one alone. Nothing was tuned in answer.
     so. An arrival that sells anything counts as one load on that line,
     also an empty leg that sold cargo she already had.
 11. **"Since" is a span, not a date.** Built so: "made 12,400 cr in 6
-    runs in 9.0 d  ·  stake 20,000 cr"; a loss reads "lost".
+    runs in 9.0 d  ·  stake 20,000 cr"; a loss reads "lost". Until her
+    first run is finished it reads "no run finished yet  ·  stake 20,000
+    cr" (2026-12-29, see "What a look at the running game found").
 12. **Bounds for an untrusted record.** Built, and wider than the plan's
     list: every sum she keeps must be a whole number of credits; an idle
     order has no leg; a leg names its ports in words; a record that also
@@ -689,6 +693,37 @@ was silent or wrong against the source.
   restore and system lookup; and the review's removals were each tried
   and each now fails a named check. Not pinned, and said so: the journal
   wording of an unreadable order ended at a booking rather than on a load.
+
+### What a look at the running game found (2026-12-29)
+
+Three faults of wording; nothing she does changed, and no save is
+touched.
+
+- **A loss before any run.** The first stop's berth is charged when she
+  casts off, so a minute into the order her row and the yard's HER RUNS
+  read "lost 214 cr in 0 runs in 1 min". While no run is finished she
+  now says "no run finished yet  ·  stake 20,000 cr". The sum underneath
+  is the same and the berth is charged as before; from her first sale
+  "made/lost N cr in R runs in T" stands. The journal line and the
+  letter written when an order ends with no run behind it say "no run
+  finished, 642 cr of berth paid in 2.0 d  ·  stake 20,000 cr", or only
+  "no run finished  ·  stake 20,000 cr" where nothing was charged.
+- **One arrival, three ways of saying when.** Her row used the house's
+  span ("alongside in 4.5 d"), her answer and the desk's NO ORDERS line
+  the fleet's ("108 h"), her answer by radio the same, and the yard's
+  click the message log's age ("in 1d" under a row that said "41 h").
+  All of them now ask `FleetTrade.span`, the one her row used: minutes,
+  then hours, then days with one decimal past two days.
+- **Her answer to TRADE a credit off the row it was pressed from**
+  ("4,690 cr" under "4,689 cr", seen once). Not two roundings: the row
+  is up to a second old when pressed, the order is given at the press,
+  and the forecast of the far shelf had moved one credit of proceeds in
+  between (measured on a Talon at 20,000 cr: 858 of 20,000 pairs of
+  previews one second apart differ, each by a credit). Her answer is
+  the run as the booking asks it at the instant the stake is taken,
+  which is the run she flies, so it is left as the later figure and
+  not forced to the row's. Pressed at the row's own instant the two
+  agree to the credit, and a test holds both.
 
 ### The three limits, and the measurement
 
