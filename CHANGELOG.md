@@ -60,6 +60,14 @@ before they update.
   memory fits: each run records what every file cost on that machine, the
   next run reads it, and a file with no record is taken to be as big as the
   biggest. The slowest files start first. `--mem 12` sets the budget in GB.
+- **Two corrections after its first whole run** (the Crawler, four at a
+  time, 329 of 331 files in two hours, one red). A file that fails beside
+  other files is now run once more alone before it is called red: the one
+  red was a speed check, 154 microseconds against a limit of 150, and it
+  passed alone. And the record of what each file cost is saved after every
+  file, not once at the end, where a run stopped early lost all of it. On
+  four cores each file runs about half as slow again beside three others,
+  so expect roughly twice the pace, not four times.
 - **Saves:** unaffected. Nothing in the game's rules or a save's contents
   changed, and the save version is still 6.
 
