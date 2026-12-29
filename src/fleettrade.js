@@ -6,9 +6,13 @@
  * stood down, and what she makes is yours. This module is the rules of
  * that order. Its global is `FleetTrade`.
  *
- * THE REQUEST AND THE RULING (both 2026-12-28). The owner asked for a way
- * to send her own ships trading on her own money, without handing them to
- * a trading house and its commission. The design was approved the same
+ * THE REQUEST AND THE RULING (both 2026-12-28). The owner asked for the
+ * ships of her fleet that she is not flying to be able to trade on their
+ * own, for the best return to be had in the system they are in, as the
+ * basis of a fleet Trade order. (That it is her own money and no trading
+ * house's commission is the design's reading of why, put to her to
+ * correct; an earlier wording of this header stated it as her request.)
+ * The design was approved the same
  * day on one condition, which is the ruling this file is built on: she
  * trades on the trading house's own terms. Its hours at a clamp (twelve
  * between two ports of one world, a day and a half across the system),
@@ -306,12 +310,18 @@
    * percentage is that per day against the whole stake, which is how the
    * desk states the measure she chooses by. Whole, or one decimal when it
    * is under one, where a whole number would read as nothing. */
-  function carryText(rec, run, stake) {
+  function carryText(rec, run, stake, hop) {
     var T = TFm();
-    var net = run.profit - berthFor(rec, run.turn);
-    var pct = stake > 0 ? run.perDay / stake * 100 : 0;
+    var net = run.profit - berthFor(rec, run.turn), secs = run.turn + run.travel, perDay = run.perDay;
+    /* After an empty hop the line states the PAIR, hop and run together
+     * with both berths, because that is what she chose the hop by
+     * (best, plan.perDay). HISTORY: until the first review (2026-12-29)
+     * it gave the second leg's own figures after "she runs empty ...
+     * first", about twice the return the choice was made on. */
+    if (hop) { net -= berthFor(rec, hop.turn); secs += hop.turn + hop.travel; perDay = hop.perDay; }
+    var pct = stake > 0 ? perDay / stake * 100 : 0;
     return run.qty + ' t of ' + T.goodName(run.cid) + ' to ' + run.toName + ': ' + thousands(net) + ' cr in ' +
-           T.fmtSpan(run.turn + run.travel) + '  \u00b7  ' + (pct < 1 ? pct.toFixed(1) : String(Math.round(pct))) +
+           T.fmtSpan(secs) + '  \u00b7  ' + (pct < 1 ? pct.toFixed(1) : String(Math.round(pct))) +
            ' % of the stake a day';
   }
 
@@ -342,7 +352,7 @@
     }
     if (plan.kind === 'stuck') return { ok: false, why: 'her clock stopped' };
     var text = plan.kind === 'carry' ? carryText(rec, plan.run, stake)
-      : 'she runs empty to ' + plan.toName + ' first, then ' + carryText(rec, plan.then, stake);
+      : 'she runs empty to ' + plan.toName + ' first, then ' + carryText(rec, plan.then, stake, plan);
     return { ok: true, plan: plan, text: text };
   }
 
@@ -1020,9 +1030,12 @@
    *
    * WHY THE PROFIT IS PAID SALE BY SALE. Anything she holds above her
    * stake after a sale goes to your purse at that instant, and she starts
-   * the next run on the stake and no more. The owner's fourth point of
-   * 2026-12-28 was that what the ship makes is the player's, and the
-   * design settled how: paid as it is made, not kept aboard to compound.
+   * the next run on the stake and no more. This is the design's own call, the
+   * fourth of the items it put to the owner on 2026-12-28, and it stands
+   * until she rules otherwise: the stake leaves your purse, and profit is
+   * paid as it is made, not kept aboard to compound. (An earlier wording
+   * of this comment gave the point as hers; she has ruled only on the
+   * house's terms.)
    * A stake that grew with every run would be an account, and the house
    * already is one; it would also make the order a faster way to money
    * with every week it ran, which the ruling on the house's terms exists

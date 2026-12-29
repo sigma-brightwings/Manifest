@@ -2,9 +2,10 @@
  *
  *     node test/fleettrade.test.js
  *
- * The owner asked on 2026-12-28 for a way to tell a ship of her own fleet
- * to go and trade on a stake, and approved the design the same day on the
- * trading house's terms (its hours at a clamp, its depth, its memory).
+ * The owner asked on 2026-12-28 for the ships of her fleet that she is not
+ * flying to be able to trade on their own, and approved the design (which
+ * gives such a ship a stake) the same day on the trading house's terms
+ * (its hours at a clamp, its depth, its memory).
  *
  * This file grows with the order, a section a task. What it pins down so
  * far is the CHOOSING alone (stage 1, task 2):
@@ -708,6 +709,27 @@ check('and no shelf was handed more than a hold', Object.keys(hq.G.firms.foot).e
 var wsx = world('kawartha'); wsx.use(); var sx = ship(wsx, 'word', 'talon'), sxRun = FT.preview(wsx.G, sx, 20000, T0).plan.run;
 FT.give(wsx.G, sx, 20000, T0); sx.cargo[sxRun.cid] = '3'; TF.book(wsx.G, T0);
 check('a lot bought on top of cargo saved as a word is a number of tonnes', !sx.merchant || !sx.merchant.leg || typeof sx.cargo[sx.merchant.leg.cid] === 'number', JSON.stringify(sx.cargo));
+
+/* THE HOP'S PREVIEW STATES THE HOP. She chooses an empty hop on the pair,
+ * hop and run together with both berths (plan.perDay), and the desk shows
+ * the measure she chooses by. Until the first review the line gave the
+ * second leg's figures alone: "10,845 cr in 14 h, 96 % of the stake a
+ * day" for a pair that made 47 % over 27 hours. */
+console.log('\nan empty hop, previewed');
+var wh = world('kawartha'); wh.use(); var hk = ship(wh, 'hk', 'talon'), hbn = {};
+FT.runsFrom(wh.G, hk, wh.sys, wh.home.id, wh.port, T0, 20000, {}).forEach(function (x) { hbn[x.to + '|' + x.cid] = T0 + 99 * DAY; });
+hk.merchant = { burnt: hbn };
+var hpv = FT.preview(wh.G, hk, 20000, T0); hk.merchant = null;
+check('with every run from here burnt the preview is a hop', hpv.ok && hpv.plan.kind === 'empty', JSON.stringify(hpv.why));
+if (hpv.ok && hpv.plan.kind === 'empty') {
+  var hpl = hpv.plan, hm = /^she runs empty to (.+) first, then (\d+) t of [a-z ]+ to (.+): ([\d,]+) cr in ([\d.]+ (?:min|h|d))  ·  ([\d.]+) % of the stake a day$/.exec(hpv.text);
+  check('it reads as the design has it', !!hm && hm[1] === hpl.toName && +hm[2] === hpl.then.qty && hm[3] === hpl.then.toName, hpv.text);
+  var hpct = hpl.perDay / 20000 * 100;
+  check('the percentage is the pair\'s, the one she chose by', !!hm && hm[6] === (hpct < 1 ? hpct.toFixed(1) : String(Math.round(hpct))), hpv.text + '   ' + hpct);
+  var hsecs = hpl.turn + hpl.travel + hpl.then.turn + hpl.then.travel, hnet = hpl.perDay * hsecs / DAY;
+  check('the credits are the run\'s less both berths', !!hm && hm[4] === Math.round(hnet).toLocaleString('en-US'), hpv.text + '   ' + hnet);
+  check('and the time is the hop and the run together', !!hm && hm[5] === TF.fmtSpan(hsecs), hpv.text + '   ' + TF.fmtSpan(hsecs));
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
