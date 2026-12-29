@@ -16,7 +16,7 @@ Decided by the owner on 2026-12-29, in plain words:
 1. Stage 2 of the fleet Trade order goes ahead: the order can be given by FTL
    radio, to one ship or to several
    (`docs/superpowers/specs/2026-12-28-fleet-trade-order-design.md`, section 7).
-2. Every star system that is worth developing is to have its own FTL relay, a
+2. Every star system that merits building up is to have its own FTL relay, a
    communications satellite or link buoy, designed as a kind of station. Her
    observation with it: the system-wide channel can be raised today, but what
    is said on it is carried no further.
@@ -822,7 +822,7 @@ ship as last heard, with the day; goal 4 amended. Owner item 6.
 
 **Ruled 2026-12-29.** The owner ruled, after this design was drafted, that
 what a system holds decides where the fighting gathers, and that this is the
-general rule for where wars are fought, not a rule for buoys. So the rule
+rule that decides where every war is fought, not a rule for buoys. So the rule
 lives in `src/wars.js`, it moves the wars themselves, and section 6 only
 follows it. Everything in this section is the design's call on how to carry
 the ruling out; the calls are listed for her under owner item 5.
@@ -1988,7 +1988,7 @@ not hers, until she rules.
 **Decided since the first draft.** On 2026-12-29 the owner ruled on what was
 item 5: what a system holds (fissiles, AI cores, a part of an economy that
 supports taking more) makes it a focal point of conflict, and that is the
-general rule for where wars are fought, not only for which buoys are cut.
+rule that decides where every war is fought, not only for which buoys are cut.
 It is recorded as decision 5 at the head of this document and carried out
 in section 5a. It is no longer a question. What follows under item 5 is
 what the design had to decide in order to carry it out, and each of those is
@@ -2006,7 +2006,7 @@ still hers to overrule.
    let a come-to-me order alone go from a star with no buoy to a ship within
    one link, or let a fitted set be a link end, which lets ships talk past
    a cut.
-3. **"Worth developing" is read as "claimed by a power", and the station type
+3. **A system that merits a relay is read as one claimed by a power, and the station type
    as a generated buoy nobody builds.** Her own part is the com-sat she
    already has; the "Comms relay" station crate is left alone. If wrong: she
    meant the systems the player chooses to build up, and the buoy should be
