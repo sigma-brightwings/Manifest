@@ -635,5 +635,39 @@ TF.book(Gf, T0 + 30 * DAY);
 check('a hold that fills under the order ends it at once, the whole stake back', !fl.merchant && Gf.ship.credits === 100000 && fl.cargo.water === capF, Gf.ship.credits);
 check('and the journal says why', (Gf.journal || []).some(function (e) { return /^filled stands down at .+\(her hold is full\)$/.test(e.text); }), JSON.stringify(Gf.journal));
 
+/* THE STOP'S BERTH IS SET ASIDE BEFORE THE LOT IS BOUGHT. The plan counts
+ * the berth against every run, and the booking takes it from her cash
+ * after the buy, as much as is there. Until the first review the buy
+ * could take all of it: a lot was admitted whenever it cost no more than
+ * her cash, so on a run that used nearly the whole stake the berth the
+ * plan had charged was taken from nobody (kawartha, a Talon on 5,000 cr,
+ * sixty days: 12 of 59 legs short, 1,683 of 13,589 cr never charged). */
+console.log('\nthe berth is set aside before the buy');
+function berthOf(rec, local) { return Math.round(TF.berthPerDay(rec) * Math.max(1, (local ? 12 * 3600 : 1.5 * DAY) / DAY)); }
+var ws = world('kawartha'); ws.use();
+var sm = ship(ws, 'small', 'talon');
+var smRuns = FT.runsFrom(ws.G, sm, ws.sys, ws.home.id, ws.port, T0, 5000, {});
+check('on a small stake every run leaves its berth in her cash', smRuns.length > 0 && smRuns.every(function (x) { return x.cost + berthOf(sm, x.leg.local) <= 5000; }),
+  JSON.stringify(smRuns.map(function (x) { return [x.cost, berthOf(sm, x.leg.local)]; })));
+[['kawartha', 'talon', 5000], ['kawartha', 'mule', 5000], ['mirven', 'mule', 10000]].forEach(function (c) {
+  var w = world(c[0]); w.use(); var r = ship(w, 'a', c[1]); FT.give(w.G, r, c[2], T0);
+  var legs = 0, short = 0, low = Infinity, seen = null, st = FT.step;
+  FT.step = function (G, rec) {
+    var out = st.apply(this, arguments), m = rec.merchant, L = m && m.leg;
+    if (L && L.t0 !== seen) { seen = L.t0; legs++; if (L.berth !== berthOf(rec, L.local)) short++; }
+    if (m) low = Math.min(low, m.cash);
+    return out;
+  };
+  try { TF.book(w.G, T0 + 60 * DAY); } finally { FT.step = st; }
+  check(c.join(' ') + ': sixty days, and every stop paid its whole berth', legs > 10 && short === 0 && low >= 0, legs + ' legs, ' + short + ' short, least cash ' + low);
+});
+/* The empty hop the same: with every run from here burnt, the run she is
+ * promised at the far port is one she can pay for after the hop's berth. */
+var hopW = world('kawartha'); hopW.use(); var hp = ship(hopW, 'hop', 'talon');
+var hb = {}; FT.runsFrom(hopW.G, hp, hopW.sys, hopW.home.id, hopW.port, T0, 5000, {}).forEach(function (x) { hb[x.to + '|' + x.cid] = T0 + 99 * DAY; });
+var hop = FT.best(hopW.G, hp, hopW.sys, hopW.home.id, hopW.port, T0, 5000, hb);
+check('a hop\'s promised run fits what the hop\'s berth leaves', !!hop && hop.kind === 'empty' &&
+  hop.then.cost + berthOf(hp, hop.then.leg.local) + berthOf(hp, hop.leg.local) <= 5000, JSON.stringify(hop && [hop.kind, hop.then && hop.then.cost]));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

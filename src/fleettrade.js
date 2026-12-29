@@ -190,15 +190,24 @@
       /* The top of the book: one tonne unsliced. */
       var ask = T.lotValue(A, cid, stA, 1, +1, false, P.mul);
       if (!(ask > 0)) continue;
-      /* The most she could take: her free hold, the shelf less a tonne,
-       * and what her cash buys at the top ask. */
-      var qmax = Math.floor(Math.min(free, stA - 1, cash / ask));
-      if (qmax < 1) continue;
       for (var pi = 0; pi < ports.length; pi++) {
         var B = ports[pi], leg0 = base[pi];
         if (!leg0 || !B.market.rows[cid]) continue;
         if (burnt[B.id + '|' + cid] > t) continue;
         var turn = T.turnFor({ kind: 'local', leg: leg0 }, P.pace), berth = perBerth * Math.max(T.TUNE.berthMinDays, turn / DAY);
+        /* THE STOP'S BERTH IS SET ASIDE FIRST: what she may spend on the
+         * lot is her cash less the berth this stop will take when she
+         * casts off (castOff, in whole credits). HISTORY: until the first
+         * review (2026-12-29) the lot could take all her cash. The berth
+         * was counted in `net` all the same and then taken as "whatever
+         * is left", which on a run that used the whole stake was nothing:
+         * about a tenth of the berth on small stakes was charged to
+         * nobody, and the run read better on her log than it was. */
+        var spend = cash - Math.round(berth);
+        /* The most she could take: her free hold, the shelf less a tonne,
+         * and what that buys at the top ask. */
+        var qmax = Math.floor(Math.min(free, stA - 1, spend / ask));
+        if (!(qmax >= 1)) continue;
         var best = null, last = 0;
         for (var k = 1; k <= EIGHTHS; k++) {
           var qty = Math.floor(qmax * k / EIGHTHS);
@@ -211,8 +220,8 @@
           var cost = Math.round(buyV);
           /* A lot that costs nothing or less is never a run (a shelf
            * that pays her to take it is a fault, not a trade), and she
-           * spends only what she holds. */
-          if (!(cost > 0) || cost > cash) continue;
+           * spends only what she holds once the berth is set aside. */
+          if (!(cost > 0) || cost > spend) continue;
           var stB = T.stockAt(G, starId, B, cid, t + turn + travel, 1, P);
           if (stB === null) continue;
           var sellV = T.lotValue(B, cid, stB, qty, -1, true, P.mul);
@@ -269,7 +278,12 @@
       var leg = F.planLeg(ghostOf(rec, A.id), sys, C.id);
       if (!leg || !timed(leg.cruise)) { stuck = true; continue; }
       var turn = T.turnFor({ kind: 'local', leg: leg }, P.pace), travel = leg.cruise;
-      var then = runsFrom(G, rec, sys, starId, C, t + turn + travel, cash, burnt);
+      /* The hop's own berth is gone from her cash by the time she asks
+       * at the far port (castOff takes it here), so the run she is
+       * promised is asked on what is left. */
+      var left = cash - Math.round(berthFor(rec, turn));
+      if (!(left > 0)) continue;
+      var then = runsFrom(G, rec, sys, starId, C, t + turn + travel, left, burnt);
       if (then.stuck) stuck = true;
       if (!then.length) continue;
       var run = then[0];
@@ -934,7 +948,9 @@
     if (plan && plan.kind === 'stuck') return endFor(G, rec, t, 'her clock stopped');
     if (plan && plan.kind === 'carry') {
       var run = plan.run;
-      var got = T.trade(G, T.orderTerms(), starId, A, run.cid, run.qty, t, +1, m.cash);
+      /* Never past her cash less this stop's berth, which castOff takes
+       * next (runsFrom planned it so; the desk is held to the same). */
+      var got = T.trade(G, T.orderTerms(), starId, A, run.cid, run.qty, t, +1, m.cash - Math.round(berthFor(rec, run.turn)));
       /* A buy the desk would not fill (the shelf moved under her in this
        * same instant, or the lot would not fit her cash once sliced) is
        * a day's wait, as it is for the house. */
