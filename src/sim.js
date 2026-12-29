@@ -8049,6 +8049,7 @@
   var RUN_IN_DUR = [3.0, 12.0];   // seconds, floor and ceiling
   var THREAD_DUR = [5.0, 20.0];
   var LEGS_CACHE = {};
+  function legsKey(port, berth, role) { return port.id + '#' + berth + '@' + role + '|' + port.radius; }
 
   /* The lift is slower than a hull threading a throat — it is a platform
    * with a ship on it — and the transfer across the spoke deck is a
@@ -8929,7 +8930,7 @@
   function forgetRail(port, i, role) {
     var mine = port.id + '|' + role + '|' + port.radius + '|' + i + '|';
     [RAIL_PLANS, RAIL_CLEAR].forEach(function (C) { for (var k in C) if (k.indexOf(mine) === 0) delete C[k]; });
-    delete LEGS_CACHE[port.id + '#' + i + '@' + role];
+    delete LEGS_CACHE[legsKey(port, i, role)];
   }
   /* A slice at a time, for warmTransfers: a place tried, and a pause. LAY
    * holds a place being tried only inside a slice, so nobody else sees one. */
@@ -9089,7 +9090,14 @@
     var key = port.id;
     if (key === undefined || key === null) return scaledLegs(port, b);
     var R = global.Render;
-    key = key + '#' + b + '@' + ((R && R.portModelFor) ? R.portModelFor(port) : '');
+    /* AND THE STATION'S SIZE (2026-12-28), which is what tells one system's
+     * 'b27' from the next one's. Port ids are only unique inside a system, so
+     * without it the first ring she docked at kept its timetable for the ring
+     * of that id and design in every system after it: legs cut for another
+     * station's distances, crawling (51 s for a drive of 10 at a small ring)
+     * or hurried, on one ride in ten of a trip through a dozen systems. The
+     * rail's own plans have had the size in their key all along. */
+    key = legsKey(port, b, (R && R.portModelFor) ? R.portModelFor(port) : '');
     if (LEGS_CACHE[key]) return LEGS_CACHE[key];
     LEGS_CACHE[key] = scaledLegs(port, b);
     return LEGS_CACHE[key];

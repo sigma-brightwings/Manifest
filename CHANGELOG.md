@@ -672,6 +672,18 @@ following or orbiting ship as berthed at her last port, with no error; it
 also bills her berth there from her last settling, since it knows nothing of
 orbits.
 
+### Fixed (2026-12-28, a ride through a station timed for another one)
+
+- **Every station keeps its own timetable for the ride in and out.** A port's id
+  is only unique in its own system, and the timetable was kept by id, berth and
+  design. So a station in a later system could be ridden through at the pace of
+  one docked at earlier: crawling round the corner under a small ring's lift, up
+  to 57 s longer than it should be, or hurried, up to 48 s shorter. On six trips
+  through twelve neighbouring systems, docking everywhere, one ride in ten was
+  more than 3 s out. Starting the game again put it right until the next jump.
+- **Tests:** `test/ridetimetable.test.js`, in the berths group.
+- **Saves:** unaffected; the timetable was never saved.
+
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
 This is the build of 1.9.1 for playing before it is tagged, so it carries the
