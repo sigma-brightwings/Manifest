@@ -6,6 +6,11 @@ items under "For the owner" stand as this design's calls until she rules
 otherwise. Stage 1's plan is
 `docs/superpowers/plans/2026-12-28-fleet-trade-order-stage-1.md`.**
 
+**Stage 1 was built and measured on 2026-12-28 and 29: see "Stage 1 as
+built" at the end. The measurement corrected some figures below; each is
+marked where it stands, with the old figure kept. The least stake, and
+whether she stays on the terms she trades on, wait for the owner.**
+
 Checked the same day by three independent readers against the code (a
 builder's read, a balance and exploit read with a 90-day simulation over
 20 systems, and a read for saves and determinism). What they found is in
@@ -93,25 +98,61 @@ the shelf, and her own trades remembered. No wages or fees charged.
 | Longhaul (315,000) | 5,209 | 60 days |
 | Leviathan (975,000) | 4,905 | 199 days |
 
+> **Found 2026-12-29 (stage 1's measurement, `tools/measure-trade.cjs`,
+> 20 careers, 91 days).** The table above was not taken on the terms the
+> owner ruled for on 2026-12-28. On the house's terms, with berth paid,
+> the same four hulls on 20,000 cr make a median of:
+>
+> | Hull (price) | cr a day on a 20,000 stake | Hull price earned back in |
+> |---|---|---|
+> | Talon (40,000) | 2,219 | 18 days |
+> | Mule (169,000) | 2,478 | 68 days |
+> | Longhaul (315,000) | 2,577 | 122 days |
+> | Leviathan (975,000) | 2,187 | 446 days |
+>
+> That is about half the table. With the house's depth and memory put
+> back to the counter's, the same tool gives a Talon 5,298 cr a day on
+> 50,000 cr and four ships 60 % each, which is where the old table and
+> its 65 % sit: they are read as taken on the counter's terms, and the
+> 265,000 cr a quarter below as taken on the house's. The old table is
+> kept above as it was written.
+
 What that says:
 
 - **Income follows the stake, not the hull.** On 20,000 cr all four hulls
   earn the same, and a Leviathan sails 4 to 13 % full. On 50,000 cr they
   earn about 6,300 to 7,700 cr a day.
+  *(Found 2026-12-29: income still follows the stake and not the hull,
+  but on the house's terms the hulls make 2,187 to 2,577 cr a day on
+  20,000 cr and 2,836 to 3,369 on 50,000, not 6,300 to 7,700.)*
 - **This is not new to the game.** A Talon handed to a house with 50,000
   cr already makes a median 505,000 cr a quarter at rating 3 and 710,000
   at rating 5 before commission (`tools/measure-firms.cjs`, run today),
   which is about 440,000 and 554,000 after it. Flying the same runs
   yourself every hour of the quarter makes about 5.9 million.
+  *(Found 2026-12-29: those are houses free to trade between stars.
+  Kept to one system, as she is, the same Talon and 50,000 cr make a
+  median 165,421 cr at rating 3 and 323,410 at rating 5 before
+  commission, 143,916 and 252,260 after it, and 6,773 after it at rating
+  2; the same runs flown by hand in one system make about 3.0 million.)*
 - **The terms she trades on decide where she lands.** For a Talon on
   50,000 cr over a quarter: priced as you are at the counter, 569,000 cr
   (a rating-5 house, with none of its conditions); priced as the house
   prices its own trades, 265,000 cr (between a rating-2 house at about
   105,000 and a rating-3 house).
+  *(Found 2026-12-29: her figure holds, 262,028 cr measured with berth
+  paid. The houses it was set between were not confined to one system.
+  Beside houses that are, at 6,773, 143,916 and 252,260 cr after
+  commission for ratings 2, 3 and 5, she is above the rating-3 house and
+  level with the rating-5 one.)*
 - **Turn times alone do not change the picture.** At four times the
   house's turns a Talon still earns its price back in 24 days.
 - **Several ships.** Four Talons in one system each make about 65 % of
   what one makes alone.
+  *(Found 2026-12-29: on the house's terms it is about 44 % each, and
+  the four lose money on about 9 % of their runs where one alone loses
+  on none. The 65 % is read as a counter-terms figure; see the note
+  under the table.)*
 
 ## Goals
 
@@ -266,6 +307,13 @@ more than a poor house, less than a sound one, with the stake back in
 your hands the moment you stand her down. *This is "For the owner" 2,
 and the one decision that moves her income most.*
 
+> **Found 2026-12-29.** Measured, she makes 262,028 cr a quarter after
+> berth, so the figure stands. "More than a poor house, less than a
+> sound one" does not: beside houses kept to one system she is above the
+> rating-3 house (143,916 cr after commission) and level with the
+> rating-5 one (252,260). Whether she stays on these terms is with the
+> owner; nothing was tuned.
+
 Reaction mass is not charged, as the house does not charge it.
 
 ### 5. On rails
@@ -311,6 +359,13 @@ first ship's purchase is in the footprint before the second looks, so two
 ships do not both fill up on the same thin shelf. No fleet-level planner
 is needed. Measured: four Talons in one system each make about 65 % of
 one alone.
+
+> **Found 2026-12-29.** On the house's terms, four Talons on 50,000 cr
+> each make about 44 % of one alone (four Mules 45 %), and lose money on
+> 9 to 12 % of their runs where a ship alone loses on none. The 65 % was
+> not taken on these terms; with depth and memory put back to the
+> counter's the same tool gives 60 %. The mechanism above is as built:
+> no planner, each ship in the loop's order.
 
 ### 7. Giving the order
 
@@ -378,6 +433,13 @@ than a rating-2 house and less than a rating-3 house after its
 commission. The least stake and the floor are set from the measurement
 and written down with it.
 
+> **Found 2026-12-29.** The target was not met: she is above it (255,840
+> cr a quarter after berth and her pilot's wages, against 6,773 at
+> rating 2 and 143,916 at rating 3). The plan's answer to a measurement
+> outside the target is to tune nothing and put it to the owner, which
+> is what was done. The floor was set (150 cr and 4 %); the least stake
+> was not, and stays provisional at 5,000 cr until she has ruled.
+
 ### 10. Saves
 
 Additive; the save version stays at 6. The order lives on the ship's
@@ -443,6 +505,9 @@ Each is a plan of its own and ends with working, tested software.
    390,000 cr and, on the terms above, would bring in roughly 700,000 cr
    a quarter between them with no risk (four times 265,000 at 65 %). The brakes available are the terms in 2, a
    limit on ships trading in one system, or danger (5).
+   *(Found 2026-12-29: at the measured 44 % and not 65 %, four Talons
+   on 50,000 cr bring in about 456,000 cr a quarter between them, 1,253
+   cr a day a ship, not 700,000.)*
 
 ## Left to the builder
 
@@ -451,3 +516,358 @@ is the house's); how the shared loop is lifted out of the house; the
 exact strings, within the examples here; the stake steps; where the group
 rows sit in the call list; who is in "All your ships" (every ship the
 call list would let you write to).
+
+## Stage 1 as built (2026-12-28 and 29)
+
+Stage 1 was built from its plan on 2026-12-28 and 29, reviewed once on
+the 29th, and measured the same day. This section is what was actually
+built, where it differs from the design or the plan, and what waits for
+the owner. Rulings are restated in plain prose; the code and its tests
+are the authority where this section and the plan differ.
+
+**Two things are not settled and wait for the owner: the least stake,
+and whether she stays on the terms she trades on.** The measurement puts
+a Talon on 50,000 cr at 262,028 cr a quarter after berth (255,840 after
+her pilot's wages) against houses kept to one system at 6,773, 143,916
+and 252,260 cr after commission (ratings 2, 3 and 5). The target in
+section 9 was between the rating-2 and rating-3 houses; she is above the
+rating-3 house and level with the rating-5 one. Four ships in one system
+each make about 44 % of one alone. Nothing was tuned in answer.
+
+### The plan's sixteen decisions, as built
+
+1. **No desk edge.** Built so: her terms carry edge 0
+   (`TradingFirm.orderTerms`). She also reads no stale board and no
+   clerk's error, as the design has it.
+2. **No insurance.** Built so. Berth is her only cost out of the stake.
+3. **Berth out of the cash she holds.** Built, and tightened by the
+   review: the stop's berth is set aside before the lot is bought, so the
+   most she is tried at for each far port is worked out from her cash
+   less that stop's berth, and the whole berth is always there to take.
+   (As first built the lot could take all her cash and about a tenth of
+   the berth on small stakes was charged to nobody.) A waiting day's
+   berth takes what she holds and never more. The weekly bill passes her
+   over while she trades, and when the order ends her berth clock comes
+   back holding what it held when the order was given, so no berth owed
+   before the order is forgiven by giving it and standing her down.
+4. **A worn-down stake ends the order** as the plan has it: no run clears
+   on what she holds and either one would on the whole stake, or she
+   cannot pay a day's berth. Otherwise she waits. Two additions: a buy
+   the desk will not fill is a plain day's wait, with the worn-stake
+   question asked at the next decision and not at that instant; and a
+   hold with no free tonne ends the order with what she holds paid back
+   (see 7).
+5. **Tonnage on eighths.** Built so, ties to the smaller lot and the
+   earlier good and port. Each candidate lot is timed over the distance
+   of one planned leg a port at its own mass, and only the kept run gets
+   a planned leg of its own; the times are the same as eight plans a
+   pair. Where the desk cuts the lot she bought, the leg is timed again
+   with what she carries.
+6. **What she has made is one sum**: paid to you, plus what she holds,
+   plus the cargo aboard at cost, less the stake. Built so.
+7. **Legal cargo already aboard has no cost basis** and is sold at every
+   arrival where the port lists it, in the port's own listing order,
+   after her own lot. One arrival sells at most one hold's worth in all,
+   and only a tonnage that is a finite number, so an edited cargo cannot
+   pay out. A ship whose hold has no free tonne is refused the order
+   ("her hold is full - unload her first"): she buys only into free hold,
+   so she would have no first run on which to sell what is aboard.
+8. **A sale completes even if her crew left during the leg**, and the
+   order ends at the decision that follows, with a letter from the deck
+   that says what is still aboard. Built so.
+9. **Booking returns no lines.** Built so: she writes her own journal
+   lines, ledger lines and letters inside the booking.
+10. **The journal's daily line is written when the day is over.** Built
+    so. An arrival that sells anything counts as one load on that line,
+    also an empty leg that sold cargo she already had.
+11. **"Since" is a span, not a date.** Built so: "made 12,400 cr in 6
+    runs in 9.0 d  ·  stake 20,000 cr"; a loss reads "lost".
+12. **Bounds for an untrusted record.** Built, and wider than the plan's
+    list: every sum she keeps must be a whole number of credits; an idle
+    order has no leg; a leg names its ports in words; a record that also
+    carries a house's, a work, a port or a follow order "has two sets of
+    orders". An order that cannot be read at all is ended by a separate,
+    narrower ending that believes only her stake and her cash, each by
+    its own test, writes one journal line and no letter. On a load only
+    shapes are asked; her ports and her good are asked before each
+    booking.
+13. **Stake steps.** Built as planned. One case the plan did not cover:
+    where her best start is an empty hop, the run after the hop gives
+    the most she could use; with no run and no hop only the least stake
+    is offered, and its row says nothing pays.
+14. **Standing down an idle ship ends the order at once**; on a leg she
+    finishes it. Built so. A leg with no arrival time is read as idle.
+15. **Shortfalls are not pruned on a load.** Built so, with the residue
+    the plan names. The attaching now also survives a saved list that is
+    not a list.
+16. **The ledger line is a record, never an input.** Built so. The line
+    for her own lot shows its proceeds less its cost and the stop's
+    berth; any other good sold at the same arrival has its own line at
+    what it fetched, so one arrival's lines add up to the run's line in
+    her log.
+
+### Rulings made while building, beyond the sixteen
+
+Each was the smallest change that satisfied this design where the plan
+was silent or wrong against the source.
+
+- **The loop's two questions came a task early.** `any` and `nextAt`
+  were exported with the choosing, since the house's loop asks them from
+  the moment the file is loaded.
+- **A preview with no market port** answers "she is not berthed at a port
+  with a market". The chooser returns one run for each good and port.
+- **An ending pays only a real sum.** A holding that is not a finite sum
+  of zero or more is not paid and the order still ends.
+- **Refusal wording for cases the plan gave none**: a ship on station
+  with no meeting named reads "where you called her"; a purse that is not
+  a number reads as nothing; the clauses for a leg that cannot be
+  believed ("her clamp is not in this system", "her leg ends at a port
+  that is not there", "her lot is not hers to trade" and the like).
+- **Her system** is found from her own star where her record names one,
+  and from where you are only where it does not.
+- **The burnt list and the log** take only a run with cargo. An arrival
+  at a port that is gone or has no market sells nothing and does not
+  throw.
+- **The letters.** The ending letter is written for every ending, also
+  one you ordered at the desk a moment ago and "she left your fleet";
+  "stood down" is left unsaid as a reason. The "nothing pays" letter is
+  written only when nothing pays, not for a buy the desk would not fill,
+  and may be written again only after she has sold something.
+- **One sentence from one place.** `Fleet.tradeWhy` answers the sentence
+  for a trading ship and the wing's four doors ask it. A trading ship at
+  a clamp has no time to arrival (`Fleet.eta` answers 0). Two doors keep the shape of
+  their house sibling and name her: taking command and handing her to a
+  house say "the *Name* is trading on your account — stand her down
+  first".
+- **The radio** adds her star's name to her row in the call list, and
+  answers "stand down" with her own two sentences in place of the
+  miner's.
+- **Her prices and the unsaved ledger** (the review's one critical
+  finding). The house's closed form read the market's unsaved ledger for
+  the pace of chip-fed factories, so her price for computers, robotics
+  and AI cores changed after a reload. Her terms are now marked so that
+  the closed form is asked without that ledger. A house's own hulls are
+  not marked and still read it.
+- **The hop's preview** states the pair, hop and run together with both
+  berths, since that is what she chose the hop by. As first built it gave
+  the second leg alone, about twice the return.
+- **The desk.** The row for a refusal no stake would change (NOT YET)
+  stands last in her list, under the wing order and the formations, not
+  with the stake rows: placed as planned it pushed FOLLOW ME off the foot
+  of the desk for every ship without an array. A TRADE row asks both the
+  refusals and the preview again when pressed. Her answer is the run
+  without its percentage. The desk's answer line is drawn on up to four
+  lines, where it was cut at two.
+- **The yard** uses a short form for a free ship's TRADE ON row ("6 t
+  medical supplies → Aubade Array  ·  30 % a day"), a shorter line under
+  STAND HER DOWN than the desk's, one disabled row "cannot trade on your
+  account" with the reason, and HER RUNS with her last three runs. Its
+  rows are worked out once a second for each ship and at once when the
+  purse, her clamp, fittings, hold or crew change.
+- **The measuring tool.** Where a home system has no civilian port (3 of
+  the 20 careers) she is parked at its most developed market of any kind,
+  and `beside` leaves those careers out of every row, since a house needs
+  a civilian port. "Idle" counts waiting days and every day after an
+  order ended by itself. `least` judges her median against what the
+  harbour bills the same hull parked, plus wages. The skimmer row is a
+  Talon with the skimmer alone at the best site of those she may work.
+  The tool counts ships whose runs, hops and waits do not add up to what
+  she made: 0 of 977.
+- **Tests.** The words file loads the radio itself; each test ship has
+  her name in her id (see "For the owner to check" 20); the load's
+  wiring has a file of its own that goes through the game's own save,
+  restore and system lookup; and the review's removals were each tried
+  and each now fails a named check. Not pinned, and said so: the journal
+  wording of an unreadable order ended at a booking rather than on a load.
+
+### The three limits, and the measurement
+
+Measured 2026-12-29 with `node tools/measure-trade.cjs`: 20 careers
+(seed0 to seed19), 91 days, a rating-3 pilot, the home system's most
+developed civilian port, on the house's terms as ruled on 2026-12-28.
+
+- **The floor's least sum: 150 cr. Final.** The house's own.
+- **The floor's share: 4 % of what the lot cost. Final.** The rule: the
+  house's own stands if fewer than 5 % of runs lose money at 4 %. The row
+  that chose it (`floor`, one ship alone on 20,000 cr): at 4 % a Talon
+  lost on 0 of 1,201 runs and a Mule on 0 of 1,218; none lost at 2, 6 or
+  8 % either.
+- **The least stake: 5,000 cr. NOT final; it waits for the owner.** The
+  rule: the smallest listed stake at which a Talon's median income a day
+  is more than parked berth and wages together (282 cr) and she is idle
+  on under a quarter of days in at least nine careers of ten. By the
+  `least` table that is 2,000 cr (299 cr a day, 20 of 20 careers; at
+  1,000 cr the median is -4 and 17 of 20 orders ended by themselves).
+  It was not set, because 2,000 cr clears its line by 17 cr a day on
+  terms that are themselves in question, and any term changed in reply
+  moves that row first. 5,000 cr (1,038 cr a day) meets the rule with
+  room. The code marks it provisional and two checks hold that mark
+  until it is fixed.
+
+Headline figures:
+
+- **`order`** (one ship alone). A Talon's median a day after berth:
+  1,038 on 5,000 cr, 1,557 on 10,000, 2,219 on 20,000, 2,879 on 50,000,
+  3,250 on 100,000. On 50,000 cr the five merchant hulls make 2,836 to
+  3,369. No order ended by itself, no day was waited and no run lost
+  money at 5,000 cr and up.
+- **`beside`** (a Talon, 50,000 cr, a quarter, 17 careers, each kept to
+  one system). The Trade order 262,028 cr after berth at the median
+  (60,226 at the tenth percentile, 398,645 at the ninetieth), 255,840
+  after her pilot's wages. Houses after commission: rating 2, 6,773; rating 3,
+  143,916; rating 5, 252,260. The same runs flown by hand every hour,
+  3,006,711. A Talon skimming, 28,165. **The target was not met: she is
+  above it.**
+- **`four`** (four ships, 50,000 cr each, one port, one instant). Four
+  Talons each make 44 % of one alone and lose money on 9.2 % of runs;
+  four Mules 45 % and 12 %. One alone loses on none.
+- **`cost`** (a cloud machine, linux, node 22; **not** the machine the
+  game is played on). One decision 3.17 to 3.34 ms at the median, 4.89
+  to 7.06 at worst, against a limit of 5. A desk refresh of five previews
+  15.23 ms at the median, 35.88 at worst, against 16. The first building
+  of a far system 10.43 ms, 24.12 at worst. The medians are inside both
+  limits and the worst calls are not.
+
+### Every way out of the fleet
+
+The design counts five places that remove a ship. The source has **six**
+callers of `Fleet.remove`: sold at the yard, taken as your own, boarded
+from a pod, lost in a wing fight, handed to a partner, and foreclosed. The ending is hooked inside `Fleet.remove` itself, not at
+the callers, so a seventh cannot forget it.
+
+### Deferred, and known
+
+- The order by radio, the read-back and the group rows are stage 2.
+- A trading ship under way is still drawn in the bay she left (item 12
+  below).
+- The shortfall residue of decision 15 (item 13).
+- A house's hull still reads the unsaved ledger for chip-fed factories
+  (item 19).
+- The cost has not been read on the target machine (item 14).
+- Whether a higher floor would help four ships in one system was not
+  measured (item 3).
+
+### For the owner to check
+
+Each item says what was built, what the other reading is, and what it
+would take to change.
+
+1. **No desk edge and no insurance** (decisions 1 and 2). Built: she
+   gets neither a house's better price at the desk nor its premiums. The
+   other reading gives her both, as the house's terms in full. They pull
+   opposite ways: the edge is a better price (0.8 % each way for a
+   rating-3 house) and would raise her income a little, the premiums (on
+   the hull by the day out of port, and 2 % of each lot) would lower it.
+   The plan's note that both would lower it is wrong about the edge. To
+   change: one field of her terms for the edge, a charge at each run
+   beside the berth for the premiums, then the tables again.
+2. **Where she lands beside the houses.** Built on the house's turn,
+   depth and memory, unchanged. Measured, each kept to one system: she
+   262,028 cr a quarter after berth and 255,840 after wages; a rating-2
+   house 6,773, a rating-3 house 143,916, a rating-5 house 252,260. That
+   is about 1.8 times the rating-3 house, with no office, no commission
+   and no minimum. **Whether she stays on these terms is the owner's
+   call and has not been made.** The other readings this design already
+   names: harder terms (a cut, a shallower market, a longer turn), a
+   limit on ships trading in one system, or danger. To change: a term in
+   one place (`TradingFirm.orderTerms`) or a new rule, then the tables
+   again; the least stake is fixed only after that.
+3. **The least stake and the floor.** The floor is fixed at 150 cr and
+   4 % from the `floor` row above. **The least stake is provisional at
+   5,000 cr and waits for the owner**; its rule gives 2,000 cr on today's
+   table. To fix it: rule on item 2, run `least` on the terms as ruled,
+   set the figure and replace the two holding checks with the plan's
+   two. Also to know: four ships in one system lose money on about one
+   run in ten, which the floor's rule (a ship alone) does not read; a
+   higher floor for crowded systems was not measured.
+4. **A worn-down stake** (decision 4). Built: the order ends when a run
+   would clear on the whole stake but not on what is left, or when she
+   cannot pay a day's berth; a ship with nothing to carry otherwise
+   waits, at a day's berth a day, for as long as her stake lasts. The
+   other reading ends her below the least stake, which ends a ship staked
+   at the least stake after one idle day. To change: one test in her
+   decision.
+5. **Standing down an idle ship is immediate** (decision 14). The other
+   reading has her finish a turn first. To change: one branch.
+6. **A sale completes after her crew have left mid-leg** (decision 8).
+   The other reading leaves the lot aboard at cost. To change: a test at
+   the arrival.
+7. **Her row says a span, not a date** (decision 11): "in 9.0 d", where
+   section 8 has "since 3 Mar". The game has no calendar of months. To
+   change: a calendar, which is not this order's.
+8. **The stake steps** (decision 13): the least stake, then 10,000,
+   20,000, 50,000, 100,000 and 200,000 cr where your purse covers them
+   and she could use them, five rows at most. The other reading is a
+   typed sum. To change: the list, or a field at the desk.
+9. **The yard is the short form.** A free ship's row there reads "6 t
+   medical supplies → Aubade Array  ·  30 % a day", without the credits
+   and the time, and the line under STAND HER DOWN is shorter than the
+   desk's; the desk's sentences did not fit a yard row at 1100 wide. The
+   other reading wraps the row onto two lines. To change: the yard's row
+   drawing.
+10. **Cargo already aboard is sold as pure profit** (decision 7), and a
+    ship with a full hold is refused until she is unloaded. The other
+    reading for the full hold has her hop to a port that lists what is
+    aboard; that was not built. To change: a new kind of first run.
+11. **Hold over the radio** answers a trading ship "Holding at …" and
+    changes nothing. The other reading refuses it in her one sentence.
+    To change: one line in the radio's hold.
+12. **A trading ship under way is still drawn in the bay she left**, as
+    a house's hull is, at four sites (`main.js` and `render.js`, two
+    each). Older than this order and inherited. To change: the same test
+    at each of the four, for both kinds of hull.
+13. **The shortfall residue** (decision 15): about 0.002 % of one old
+    delivery between a career that entered a system and one that did
+    not. To change: prune by the event's clock and not the caller's.
+14. **The cost figures are from a cloud machine** until they are read on
+    the machine the game is played on, and nothing caches a preview
+    beyond the desk's and the yard's one second. Cloud: one decision
+    3.2 to 3.3 ms (worst 7.1), five previews 15.2 ms (worst 35.9),
+    against 5 and 16. A figure over a limit on the target machine comes
+    to the owner; it is not mended in this stage.
+15. **Her last few runs** are in her report and under the yard's HER
+    RUNS, not on a row's detail at the desk, where section 8 also puts
+    them. To change: a line on the desk's row.
+16. **The saved six-line ledger** holds her sales only for the system
+    you were in when they were booked (decision 16). Nothing reads it.
+17. **`four` measured Talons and Mules together**, not every merchant
+    hull.
+18. **The comparison with the houses takes her crew's wages off her
+    side** (the fifth column of `beside`), since a house pays its hulls'
+    crews from the account and you pay hers.
+19. **A house's hull still prices chip-fed goods from a ledger that is
+    not saved**, so its price for computers, robotics and AI cores can
+    differ a little after a reload. Older than this order; mended for
+    the Trade order only, because mending it for the house changes what
+    a house earns. To change: mark the house's terms the same way, and
+    measure the houses again.
+20. **Two ships of one hull parked in the same instant share a fleet
+    id** (it is made from the clock, the hull and the count of
+    fittings). Older than this order and not fixed here. With two such
+    ships an order, a letter or a row can find the wrong one. To change:
+    a counter in the id, with care for saved ids.
+21. **The ending letter is written every time**, also when you stood her
+    down in person a moment ago. The other reading leaves it out then.
+    To change: a flag from the desk and the yard.
+22. **The desk's NOT YET row is last in her list**, under the wing order
+    and the formations, so a ship without the array has her reason at
+    the foot of her orders. The other reading keeps it with TRADE. To
+    change: one line of the desk's order list (and the room it takes
+    above FOLLOW ME).
+23. **The desk's answer line takes up to four lines**, for every answer
+    and refusal there, not only hers. The orders start lower by that
+    much; nothing overlaps.
+24. **An empty hop's preview states the pair** (hop and run, both
+    berths), which is the measure she chose by; it reads lower than the
+    second leg alone would.
+25. **The sentence is not letter for letter the same at two doors.**
+    Taking command and handing her to a house name her and use a long
+    dash, as their sentences for a house's hull do; the other doors say
+    "she is trading on your account - stand her down first". To change:
+    two strings, and their tests.
+26. **The design's own figures were corrected in place on 2026-12-29**
+    ("The numbers", sections 4, 6 and 9, and item 9 of "For the owner"),
+    each with the old figure kept beside what was found.
+27. **Dates.** The plan heads the changelog entries and this section
+    2026-12-28; the work ran into the 29th, and they are headed with the
+    days it was done.
