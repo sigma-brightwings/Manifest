@@ -13451,6 +13451,7 @@
     wingHow: wingHow, toggleWings: toggleWings, updateWings: updateWings, wingStowOn: wingStowOn, toggleWingStow: toggleWingStow, WING_TRAVEL_TIME: WING_TRAVEL_TIME,
     HEAT_LIMIT: HEAT_LIMIT, ECM_REACH: ECM_REACH, SILENT_WAKE_KM: SILENT_WAKE_KM, SILENT_HEAT: SILENT_HEAT, ECM_CITE_KM: ECM_CITE_KM, ECM_CITE_S: ECM_CITE_S, BASE_HEAT_SHED: BASE_HEAT_SHED, SHIELD_HEAT_DRAIN: SHIELD_HEAT_DRAIN,
     heatLineAlt: heatLineAlt,
+    heatK: heatK, GLOW_REFERENCE: GLOW_REFERENCE,     // the light of a re-entry (plasma.js)
     predictTrajectory: predictTrajectory,
     beginPrediction: beginPrediction,
     stepPrediction: stepPrediction,
