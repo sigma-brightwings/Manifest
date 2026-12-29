@@ -459,8 +459,10 @@
        * her the weekly berth as well would charge the same clamp twice;
        * and passing her here also keeps her out of arrears and out of a
        * foreclosure while your money is aboard. Her wages, above, are
-       * yours to pay as before. Her berth clock restarts when the order
-       * ends (FleetTrade.endFor). */
+       * yours to pay as before. Her berth clock resumes when the order
+       * ends, holding what it held when the order was given, so what
+       * fell due before it is still billed here afterwards
+       * (FleetTrade.endFor, berthResume; 2026-12-29). */
       if (rec.merchant) continue;
 
       var berth = berthDue(rec, t);

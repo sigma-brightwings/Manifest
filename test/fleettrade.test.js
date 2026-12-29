@@ -566,5 +566,48 @@ check('three months with a save and a load in them are the three months without'
 check('and the same with the unsaved ledger simply wiped', digest(fa) === digest(fc), Math.round(fa.G.ship.credits) + ' ' + Math.round(fc.G.ship.credits));
 check('they really traded', fa.G.fleet.every(function (r) { return !r.merchant || r.merchant.runs > 2; }));
 
+/* THE ORDER IS NOT A WAY ROUND THE HARBOUR. Weekly berth is billed in
+ * arrears, in whole weeks, off her berth clock (Fleet.berthDue), and a
+ * trading ship is passed over by that bill. Until this fix every ending
+ * set the clock to the instant of the ending, so giving the order and
+ * standing her down in the same breath forgave whatever was on it: a
+ * Mule parked ten weeks paid no berth at all if that was done before
+ * each docking. Now the clock comes back holding the time it held when
+ * the order was given. */
+console.log('\nthe order forgives no berth');
+var wb = world('kawartha'); wb.use(); var Gb = wb.G, WEEK = 7 * DAY;
+var bm = ship(wb, 'berthed', 'mule'); bm.berthTo = T0 - 4 * WEEK - 3 * DAY;
+var owed0 = Fleet.berthDue(bm, T0);
+check('four whole weeks are owed before the order', owed0.weeks === 4 && owed0.cr > 0, JSON.stringify(owed0));
+Gb.ship.credits = 100000; FT.give(Gb, bm, 20000, T0); FT.standDown(Gb, bm, T0);
+check('given and stood down in the same instant: the same four weeks are owed', !bm.merchant && Gb.ship.credits === 100000 &&
+  JSON.stringify(Fleet.berthDue(bm, T0)) === JSON.stringify(owed0), JSON.stringify(Fleet.berthDue(bm, T0)));
+/* The time she traded is still not billed twice: her clock held 4 weeks
+ * and 3 days when the order was given, and holds that after 20 days of it. */
+FT.give(Gb, bm, 20000, T0); bm.merchant.next = T0 + 99 * DAY; FT.standDown(Gb, bm, T0 + 20 * DAY);
+check('and after twenty days trading her clock holds what it held, no more', bm.berthTo === T0 + 20 * DAY - (4 * WEEK + 3 * DAY) && Fleet.berthDue(bm, T0 + 20 * DAY).weeks === 4);
+/* The whole dodge, as the review ran it: ten weeks parked, docking every
+ * 6.5 days, with and without the order given and recalled before each. */
+function parked(dodge) {
+  var w = world('kawartha'); w.use(); var r = ship(w, 'p', 'mule'); r.crew = []; r.berthTo = T0; r.wagesTo = T0;
+  w.G.ship.credits = 100000;
+  for (var t = T0 + 6.5 * DAY; t <= T0 + 70 * DAY; t += 6.5 * DAY) {
+    if (dodge) { r.crew = [Crew.make('P', 'pilot', 3)]; r.wagesTo = t; FT.give(w.G, r, 5000, t); Fleet.recall(w.G, r, t); r.crew = []; }
+    w.G.t = t; Fleet.settle(w.G, t);
+  }
+  return 100000 - w.G.ship.credits;
+}
+var honest = parked(false), dodged = parked(true);
+check('ten weeks parked cost the same with the order given and recalled before every docking', honest > 0 && dodged === honest, honest + ' ' + dodged);
+/* An order that cannot be read ends the same way. */
+var bs = ship(wb, 'scrapped', 'mule'); bs.berthTo = T0 - 4 * WEEK - 3 * DAY; Gb.ship.credits = 100000; FT.give(Gb, bs, 20000, T0);
+bs.merchant.next = null; Gb.t = T0; FT.onLoad(Gb);
+check('an unreadable order ended on a load forgives none either', !bs.merchant && Fleet.berthDue(bs, T0).weeks === 4);
+var bh = ship(wb, 'hostile', 'mule'); bh.berthTo = T0 - 3 * DAY; Gb.ship.credits = 100000; FT.give(Gb, bh, 20000, T0);
+bh.merchant.since = T0 + 1e9; bh.merchant.next = null; FT.onLoad(Gb);
+check('and a "since" in the future bills her no more than a parked ship would owe', !bh.merchant && bh.berthTo === T0 - 3 * DAY);
+var ba = ship(wb, 'ahead', 'mule'); ba.berthTo = T0 + 2 * DAY; Gb.ship.credits = 100000; FT.give(Gb, ba, 20000, T0); FT.standDown(Gb, ba, T0 + DAY);
+check('a clock already ahead of the ending is left where it was', ba.berthTo === T0 + 2 * DAY);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

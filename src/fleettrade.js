@@ -584,10 +584,34 @@
     m.day.n += 1; m.day.cr += net; m.day.t = t;
   }
 
+  /* HER WEEKLY BERTH CLOCK AT AN ENDING. While she trades the weekly bill
+   * passes her over (fleet.js settle: she pays by the stop, out of the
+   * stake), so the time she traded must not be billed when the order
+   * ends. But the bill is in arrears, in whole weeks, and whatever was on
+   * her clock when the order was GIVEN is still owed: the clock comes
+   * back holding exactly that, as if the order had taken no time.
+   *
+   * HISTORY: until the first review (2026-12-29) every ending set the
+   * clock to the instant of the ending. Giving the order and standing
+   * her down at once then wiped the clock for nothing (the stake comes
+   * straight back), and a Mule parked ten weeks, with that done before
+   * each docking, paid none of her 13,500 cr of berth. A clock already
+   * past the ending (paid ahead) is left alone. `since` comes off a
+   * record nobody can vouch for: later than now it is read as now, so an
+   * edited one can owe at most what a ship that never traded would. */
+  function berthResume(rec, since, t) {
+    var old = rec.berthTo;
+    if (!fin(t)) return old;
+    if (!fin(old) || !fin(since)) return t;
+    since = Math.min(since, t);
+    if (old >= since) return Math.max(old, t);
+    return t - (since - old);
+  }
+
   /* THE ENDING, from any state and for any reason. What she holds is paid
-   * to you, her berth clock restarts (the weekly berth she was spared
-   * while she traded starts again from now, not from when she took the
-   * order), and the order is taken off her record. She stays where she
+   * to you, her berth clock resumes (berthResume, above: the weekly berth
+   * she was spared while she traded is not billed, and what she owed
+   * before the order still is), and the order is taken off her record. She stays where she
    * is with what is aboard, and her wages were never interrupted. Taking
    * `merchant` off is what makes a second call pay nothing: every way out
    * comes here, and whichever comes first is the only one that pays.
@@ -623,7 +647,7 @@
     } else {
       letter(G, rec, 'tradeEnded', { why: said, made: made, returned: thousands(back) }, t);
     }
-    rec.berthTo = t;
+    rec.berthTo = berthResume(rec, m.since, t);
     var F = FleetM();
     if (F && F.forgetRoute) F.forgetRoute(rec.id);
     rec.merchant = null;
@@ -776,12 +800,13 @@
    * plan): an edited `cash` can at most return a stake's worth, and a
    * stake is bounded.
    *
-   * Her berth clock restarts as it does at any ending, or the weekly
-   * berth she was spared while she traded would all fall due at once. */
+   * Her berth clock resumes as it does at any ending (berthResume), or
+   * the weekly berth she was spared while she traded would all fall due
+   * at once; with no readable `since` it restarts from now. */
   function scrap(G, rec, t, fromSave) {
     var m = rec.merchant, back = 0;
     if (plain(m) && stakeOk(m) && cashOk(m) && pay(G, m.cash)) back = m.cash;
-    if (fin(t)) rec.berthTo = t;
+    if (fin(t)) rec.berthTo = berthResume(rec, plain(m) ? m.since : null, t);
     var F = FleetM();
     if (F && F.forgetRoute) F.forgetRoute(rec.id);
     rec.merchant = null;
