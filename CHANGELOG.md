@@ -40,6 +40,35 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-29, re-entry leaves a trail)
+
+- **A ship coming in through air is lit the way a real one is, and leaves a
+  trail that stays in the sky.** The old light was a soft glow and a tail
+  2.6 ship lengths long. Now there is a thin bright layer of gas standing
+  off whichever side of her meets the air, nose, belly or stern; behind her
+  the glow closes to a narrow neck and then spreads slowly; and what she
+  leaves stays where it was made. It fades over up to three quarters of a
+  minute, bending a little in the winds, and can be seen from the ground and
+  from orbit.
+- **Its colour comes from the air and the speed.** Orange, whitening as
+  she goes faster, in nitrogen and oxygen, with the old end of the trail a
+  pale green; blue-violet in carbon dioxide; magenta in the hydrogen of a gas
+  giant. Thin air barely glows, and nothing glows under about a kilometre a
+  second.
+- **Every ship has it**, the timetable's included, up to twelve at once.
+- **Sparks come off a hull that is taking more heat than it can shed**, more
+  of them the worse it gets.
+- **From the seat**, the flames slide past the canopy instead of flickering,
+  in the colour of the air outside, and flying tail-first shows the wake
+  closing behind you.
+- The white vapour trail stops where the glow begins. It used to lie along
+  the fire as a grey bar.
+- It is only light: heating, damage and flight are as they were. The new
+  light is one draw call (`src/plasma.js`), and the canvas version draws the
+  same shape without the graphics card. `test/plasma.test.js`.
+
+**Saves**: unaffected. The trail is never saved.
+
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
