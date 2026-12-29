@@ -382,6 +382,9 @@
      * 2026-12-23). An untouched career has no `formation` at all. */
     delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
+    G.reentry = null; G.reentryLive = null; G.reentryStale = 0;   // where she was to come down (reentry.js)
+    G.reentryUI = { open: false, zoom: 0, sweep: 0 };
+    G.yardDraft = null; G.designsLost = 0;   // the drawing left at a yard (yarddesign.js)
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
     /* Owns no plants, and has changed no system. */
@@ -3568,7 +3571,9 @@
         return;
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
-      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') {
+        if (G.walk.plan.deckId) global.Designer.toDeck(G, G.walk.plan.deckId);
+        G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -5439,6 +5444,7 @@
 
       case 'system':
       case 'node':
+        if (modeId() === 'node' && G.reentryUI.open && global.Screens.reentryKey(key)) return true;
         if (key === 'i') {
           if (e.shiftKey) clearNode();
           else if (!G.node) placeNode();
@@ -5457,7 +5463,12 @@
         if (key === "'" || key === '"') { snapNode('apo'); return true; }
         if (key === '\\' || key === '|') { startNodeBurn(); return true; }
         /* Y: a polar survey orbit, planned for you (see planPolarOrbit). */
-        if (key === 'y') { planPolarOrbit(); return true; }
+        if (key === 'y') {
+          if (e.shiftKey) { if (modeId() === 'node' && G.reentryUI.open) G.reentryUI.open = false; else openReentry(); }
+          else if (modeId() === 'node' && G.reentryUI.open) planReentry();
+          else planPolarOrbit();
+          return true;
+        }
         return false;
     }
     return false;
@@ -7825,6 +7836,110 @@
         (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') +
         (high ? ' - too high for the survey; it maps within ' + Sv.RANGE_R + ' radii' : '') +
         '.  \\ flies it', 9);
+  }
+
+  /* ---- AIMING A RE-ENTRY (2026-12-29; reentry.js) -------------------------
+   * One target on the ground, set from the survey map or the planner's
+   * RE-ENTRY page: picked, typed or a port. Shift+Y opens that page from the
+   * orbit map, the planner and the survey map; on it, Y plans the burn. */
+  function reentryTarget() {
+    var g = G.reentry, here = (G.here && G.here.id) || null;
+    return g && g.star === here && G.sys.byId[g.body] ? g : null;
+  }
+  /* The world the page is of: the one she is orbiting, else the target's,
+   * else the one she has locked. */
+  function reentryBody() {
+    var Re = global.Reentry, near = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    if (Re.hasGround(near)) return near;
+    var tg = reentryTarget(), b = tg && G.sys.byId[tg.body];
+    if (!b && G.navTarget && G.navTarget.kind === 'body') b = G.sys.byId[G.navTarget.id];
+    return Re.hasGround(b) ? b : null;
+  }
+  function setReentry(body, lat, lon, name) {
+    if (!global.Reentry.hasGround(body)) { say((body ? body.name : 'That') + ' has no ground to come down on', 4); return false; }
+    G.reentry = global.Reentry.clean({ star: (G.here && G.here.id) || null, body: body.id, lat: lat, lon: lon, name: name || null });
+    G.reentryStale = 0;
+    if (G.reentry) say('Re-entry target: ' + (name ? name + ', ' : '') + body.name + '   ' + global.Reentry.label(body, lat, lon), 4);
+    return !!G.reentry;
+  }
+  function clearReentry() { G.reentry = null; G.reentryLive = null; say('Re-entry target cleared', 2); }
+  function openReentry() {
+    G.reentryUI.open = true;
+    G.reentryStale = 0;
+    selectPanel(modeIndex('node'));
+  }
+  function planReentry() {
+    var tg = reentryTarget();
+    if (!tg) { say('Pick or type a place to come down first', 4); return; }
+    if (G.ship.docked) { say('Nothing to plan from the clamps - undock first', 3); return; }
+    if (G.ship.landed) { say('Nothing to plan from the ground - lift off first', 3); return; }
+    if (G.nodeBurn) { say('A burn is already armed - \\ stands it down first', 3); return; }
+    var p = global.Reentry.plan(G.ship, G.sys, G.t, tg);
+    if (!p || p.why) { say('No re-entry to plan: ' + (p ? p.why : 'no answer'), 7); return; }
+    clearNode(true);
+    G.node = Sim.makeNode(p.t, p.dv);
+    G.nodeAxis = 0;
+    G.nodeStale = 0;
+    G.reentryStale = 0;
+    var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, Sim.nodePlan(G.ship, G.sys, G.t, G.node, {}));
+    /* Kept short enough for a narrow window; the page has the rest. */
+    say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
+        ', ' + fmtSpeed(p.magnitude) +
+        (!p.burn.feasible ? ' - MORE THAN YOUR REACTION MASS' : out && out.burnt ? '.  Slow down before the air or SHE BURNS UP' :
+         ', down in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off.  \\ flies it'), 9);
+  }
+  /* Where she comes down as things stand. A fall is flown on the integrator,
+   * so it is asked for once a second on the pages that show it, and every
+   * third second elsewhere while there is a target. */
+  function refreshReentry(dtReal) {
+    var page = modeId() === 'node' && G.reentryUI.open || modeId() === 'scanner';
+    var tg = reentryTarget(), body = page || tg ? reentryBody() : null;
+    if (!body || (!page && !tg) || G.ship.docked || G.ship.landed || G.ship.arrival) { G.reentryLive = null; return; }
+    G.reentryStale -= dtReal;
+    if (G.reentryStale > 0) return;
+    G.reentryStale = page ? 1 : 3;
+    var nb = G.nodeBurn, lit = nb && nb.phase === 'burn' && nb.dir && nb.remaining > 0
+      ? { dv: V.scale(nb.dir, nb.remaining), seconds: nb.remaining / Math.max(G.ship.maxAccel, 1e-12) } : null;
+    var plan = G.node && G.nodePlan && !G.nodePlan.truncated ? G.nodePlan : null;
+    var oe = page && Sim.dominantBody(G.ship.pos, G.sys, G.t) === body ? Sim.oscElements(G.ship, G.sys, G.t) : null;
+    var down = global.Reentry.outlook(G.ship, G.sys, G.t, body, plan, lit);
+    G.reentryLive = { body: body.id, down: down, planned: !!(plan && !lit),
+      miss: down && tg && tg.body === body.id ? global.Reentry.apart(body, down, tg) : null,
+      track: oe && oe.body === body && oe.closed && isFinite(oe.period)
+        ? global.Reentry.track(G.ship, G.sys, G.t, body, oe.period) : [] };
+  }
+  /* The target on the world itself, so the orbit line has something to meet:
+   * solid on the near side, dashed when the world is in the way. */
+  function drawReentryMark(ctx, cam) {
+    var tg = reentryTarget();
+    if (!tg || G.ship.docked || G.ship.landed) return;
+    var body = G.sys.byId[tg.body], bp = Sim.bodyPosition(body, G.sys, G.t);
+    var off = Sim.surfaceOffset(body, { lat: tg.lat, lon: tg.lon, elevation: 0 }, G.t).pos, at = V.add(bp, off);
+    var p = cam.project(at);
+    if (!p || !isFinite(p.x) || Math.abs(p.x) > 1e5 || Math.abs(p.y) > 1e5) return;
+    var near = V.dot(V.sub(cam.eye, at), off) > 0;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (!near) ctx.setLineDash([3, 3]);
+    for (var i = 0; i < 2; i++) {
+      ctx.strokeStyle = i ? '#ffd36b' : 'rgba(2,8,12,0.85)';
+      ctx.lineWidth = i ? 2 : 4.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 9, 0, 6.2832);
+      ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x - 5, p.y); ctx.moveTo(p.x + 5, p.y); ctx.lineTo(p.x + 14, p.y);
+      ctx.moveTo(p.x, p.y - 14); ctx.lineTo(p.x, p.y - 5); ctx.moveTo(p.x, p.y + 5); ctx.lineTo(p.x, p.y + 14);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    var live = G.reentryLive;
+    var text = 'RE-ENTRY ' + (tg.name || global.Reentry.label(body, tg.lat, tg.lon)) + (near ? '' : '  (far side)') +
+               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '') + (live && live.down && live.down.burnt ? '   BURNS UP: slow down' : '');
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.strokeStyle = 'rgba(2,8,12,0.9)'; ctx.lineWidth = 3.5;
+    ctx.strokeText(text, p.x + 18, p.y + 4);
+    ctx.fillStyle = '#ffd36b';
+    ctx.fillText(text, p.x + 18, p.y + 4);
+    ctx.restore();
   }
 
   function clearNode(quiet) {
@@ -11426,6 +11541,10 @@
     /* AND THE ONES ON THE SLIPS. A commissioned hull is handed over at her
      * yard when her build time is up, wherever you are — said, and logged,
      * so a pilot three stars away hears that she is ready. */
+    if (G.designsLost) {
+      say(G.designsLost + (G.designsLost === 1 ? ' ship' : ' ships') + ' of your own design could not be read from the save, and came back as a stock hull of that size', 12);
+      G.designsLost = 0;
+    }
     if (Combat.deliverOrders && G.orders && G.orders.length) {
       var handed = Combat.deliverOrders(G, G.t);
       for (var hi = 0; hi < handed.length; hi++) { logTrade(handed[hi]); say(handed[hi], 9); }
@@ -11469,6 +11588,7 @@
       say('Node time passed — plan dropped', 4);
     }
     refreshNodePlan(dtReal);
+    refreshReentry(dtReal);
 
     /* Markets. Ports close to the ship step forward continuously; everything
      * else stays on its closed form and costs nothing. Economy.update is
@@ -14032,7 +14152,14 @@
        * to our station cutaway for ships which are inside stations?"
        * Merged 2026-10-30 with the trial line's reach test (an eye inside
        * the hull's reach also counts). */
-      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home);
+      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home) ||
+                      /* ...and a sea port is drawn whichever way you face
+                       * until the eye is ten kilometres off (2026-12-29,
+                       * Astra's figure). Its pads stand at twice its radius
+                       * or more, so a ship on any of them, nose out to sea,
+                       * had the middle behind the eye and lost the lot: her
+                       * dome, the deck under her and the rig. */
+                      (body.seaPlatform && V.dist(pos, cam.eye) < SEA_PORT_SEEN_KM);
       /* ...AND A WORLD YOU ARE STANDING OVER IS NOT CULLED ON IT EITHER.
        *
        * The same centre-point test, the other way up. Seventy-five km over
@@ -14139,6 +14266,7 @@
     }
 
     drawNodeOverlay(ctx, cam);
+    if (!inside) drawReentryMark(ctx, cam);
 
     /* Wakes BEFORE the traffic, so a freighter climbing out toward its own
      * jump point is drawn in front of the cloud it is about to make rather
@@ -19862,7 +19990,7 @@
     /* A station's berth lift (startBerthLift): you change ends in the
      * dark, halfway. */
     if (r.kind === 'berthlift') {
-      if (!r.moved && r.t >= r.dur / 2) { w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) { w.plan = r.to.plan; if (w.ship) w.deck = w.plan.deck; } w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
@@ -19941,6 +20069,17 @@
     }
   }
 
+  /* A lift, stair or ladder between a design's decks, aboard her or in the
+   * designer's Walk it: dark for as long as it takes, and out on the other
+   * deck where you went in. */
+  function rideDeckway(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive.plan) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
+               to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
+    w.near = null;
+  }
+
   /* The doorway the cockpit is seen through from where you stand, as it is
    * open right now, on screen: from the bridge deck the helm's arch; from
    * the passage the bridge door; from anywhere else, none of it. */
@@ -19972,7 +20111,7 @@
     var here = global.Walk.roomAt(p, w.x, w.z);
     var d = null;
     if (here && here.kind === 'bridgedeck') d = byId('helm');
-    else if (here && here.kind === 'passage') d = byId('bridge');
+    else if (here && (here.kind === 'passage' || here.nose)) d = byId('bridge');   // `nose`: the room behind a designed ship's glass
     else if (!here) d = byId('helm') && w.z > byId('helm').wall[0] - 0.01 ? byId('helm') : byId('bridge');
     if (!d) return [];
     var gap = d.arch ? SD.DOOR_HW : (SD ? SD.leafTravel(d.open) : 0);
@@ -21589,7 +21728,8 @@
     if (conc.detain) { stepDetain(C, port, w, dt); return; }
     if (conc.appr && stepApproach(C, port, w, dt, busy)) return;
     conc.paAt -= dt;
-    if (conc.paAt <= 0 && !busy && !conc.argue) {
+    /* Nor is there a PA aboard a ship you are only drawing. */
+    if (conc.paAt <= 0 && !busy && !conc.argue && !(w.design && G.designer && G.designer.mode === 'ship')) {
       var line = null;
       try { line = C.paLine(G, port, G.sys, G.t, conc.said); } catch (e) { line = null; }
       conc.n++;
@@ -22338,6 +22478,7 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
@@ -22438,6 +22579,7 @@
       /* The airlock's controls, the ramp in its floor, and the post at the
        * ramp's foot (2026-10-26). */
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
@@ -22450,6 +22592,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A design's own lift, stair or ladder (stationplans.js walkAll). */
+    if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }
@@ -23713,7 +23857,7 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     ctx.fillText(clipText(
-      'I node · Y polar orbit · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
+      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
       Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -24923,7 +25067,7 @@
       ctx.fillText('; \'  snap to periapsis / apoapsis', 10, y + 68);
       ctx.fillText('\\    fly it   ·   shift-I clears', 10, y + 82);
       ctx.fillStyle = '#7dffb0';
-      ctx.fillText('Y    plan a polar survey orbit for me', 10, y + 96);
+      ctx.fillText('Y    plan a polar survey orbit   ·   ⇧Y  aim a re-entry', 10, y + 96);
       ctx.fillStyle = MFD_HOT;
       ctx.fillText('on the F2 orbit map  ·  LEFT ALT drags the handles', 10, y + 112);
       return;
@@ -27253,6 +27397,8 @@
              up: cutBasis ? cutBasis.up : null };
   }
 
+  var SEA_PORT_SEEN_KM = 10;
+
   function drawBody(ctx, cam, item, starScreen) {
     /* A barycentre is a point, not a thing (2026-11-03). It is kept out of
      * sys.bodies, so it never reaches here; if one ever did, it is skipped
@@ -27813,9 +27959,8 @@
   /* ---- THE DOMES AT A SEA PLATFORM (2026-11-02) ---------------------------
    * Sim.seaDomeTargets says which should be open and why; the petals run
    * toward that on the WALL clock, as the shed's doors do (doorPhase), so a
-   * time warp does not turn them into a flicker. On the rail the rail's own
-   * value is used as it stands - it is already a smooth function of the
-   * rail's elapsed time, and it is what the hull is choreographed against. */
+   * time warp does not turn them into a flicker. On the rail they follow the
+   * rail's own value, within Sim.easeSeaDomes's two rules. */
   var DOME_SECONDS = 4.0;
   function seaDomes(port) {
     var tg = Sim.seaDomeTargets ? Sim.seaDomeTargets(port, G.sys, G.t, G.ship, {
@@ -27828,12 +27973,7 @@
     if (!st) { st = port._domes = { at: tg.map(function (x) { return x.open; }), t: now }; }
     var step = Math.min(1, Math.max(0, now - st.t)) / DOME_SECONDS;
     st.t = now;
-    for (var k = 0; k < tg.length; k++) {
-      if (typeof tg[k].rail === 'number') { st.at[k] = tg[k].rail; continue; }
-      var want = tg[k].open;
-      if (st.at[k] < want) st.at[k] = Math.min(want, st.at[k] + step);
-      else if (st.at[k] > want) st.at[k] = Math.max(want, st.at[k] - step);
-    }
+    Sim.easeSeaDomes(st.at, tg, step);
     port._domeWhy = tg;
     return st.at;
   }
@@ -32550,6 +32690,13 @@
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
       ['', ''],
+      ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
+      ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
+      ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['', 'the page then shows where she really comes down, and how far off'],
+      ['', 'it is the fall with nobody flying: slow her down before the air, or'],
+      ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
+      ['', ''],
       ['SLIPSPACE', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
@@ -32896,6 +33043,7 @@
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
+      reentry: { target: reentryTarget, body: reentryBody, set: setReentry, clear: clearReentry, open: openReentry, plan: planReentry, fly: startNodeBurn },
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and
@@ -33023,7 +33171,7 @@
       try {
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
-        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         /* So does the star view (starviewer.js): it draws the star itself,
          * through the world layer, and the world is paused behind it. */
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
@@ -33161,6 +33309,7 @@
    * insides is lent out. The launcher (devlaunch.js) also needs the chase
    * camera's distance for the hull it has just built, as showcaseStart
    * does. */
+  if (global.YardDesign) global.YardDesign.signed = function (t) { say(t, 9); };
   global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

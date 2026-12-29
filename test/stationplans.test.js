@@ -138,7 +138,9 @@ console.log('power, from the reactor outward');
  * off its east side, the cockpit, the airlock and a gun off its west. */
 function shipPlan(gunAt) {
   var o = SP.blank('ship', 'boat'), u = {};
-  var P = function (k, id, x, z, size) { var r = SP.place(o, id, x, z, 'd0', 0, size); if (!r.ok) throw new Error(k + ': ' + r.why); u[k] = r.piece.uid; };
+  /* The coordinates below are for the pieces' own sizes; a ship plan starts
+   * its rooms smaller (sizeOf, 2026-12-28), so the sizes are said. */
+  var P = function (k, id, x, z, size) { size = size || { w: SP.PIECES[id].w, d: SP.PIECES[id].d }; var r = SP.place(o, id, x, z, 'd0', 0, size); if (!r.ok) throw new Error(k + ': ' + r.why); u[k] = r.piece.uid; };
   P('hall', 'spine', 0, 0, { w: 4, d: 40 });
   P('reactor', 'reactor', 4, 0);
   P('survey', 'mod:utility/survey', 4, 34);
@@ -170,7 +172,7 @@ var g3 = pw3.carried.filter(function (c) { return c.uid === sp3.u.gun; })[0];
 check('a gun with no mount on the hull edge is powered but carried', pw3.powered[sp3.u.gun] && g3 && /no mount/.test(g3.why), g3 && g3.why);
 
 var sp4 = shipPlan([-6, 10]);
-var r2 = SP.place(sp4.plan, 'reactor', -10, 18, 'd0', 0); SP.addDoor(sp4.plan, sp4.u.hall, r2.piece.uid);
+var r2 = SP.place(sp4.plan, 'reactor', -10, 18, 'd0', 0, { w: 10, d: 8 }); SP.addDoor(sp4.plan, sp4.u.hall, r2.piece.uid);
 var pw4 = SP.power(sp4.plan);
 check('two reactors: each piece counted once', pw4.flow.length === Object.keys(pw4.powered).length - 2, pw4.flow.length + ' vs ' + Object.keys(pw4.powered).length);
 
