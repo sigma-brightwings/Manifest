@@ -3309,7 +3309,7 @@
         /* The rail shuts the dome once she is down and opens it before she
          * lifts; over a hull it would come down on, it never moves. */
         if (!seaDomeFits(ship, ship.arrival.berth)) dv = 1;
-        out[ship.arrival.berth] = { open: dv > 0.5 ? 1 : 0, rail: dv, why: ship.arrival.reverse ? 'you, lifting off' : 'you, landing' };
+        out[ship.arrival.berth] = { open: dv > 0.5 ? 1 : 0, rail: dv, leaving: !!ship.arrival.reverse, why: ship.arrival.reverse ? 'you, lifting off' : 'you, landing' };
       } else if (ship.docked === port.id) {
         var b = ship.dockOffset && typeof ship.dockOffset.berth === 'number' ? ship.dockOffset.berth : mine;
         if (opts.launch) set(b, 'you, cleared to lift');
@@ -3327,6 +3327,25 @@
       }
     }
     return out;
+  }
+
+  /* THE PETALS, ONE FRAME ON: `at` (each pad's openness, 0 to 1) moved
+   * toward `targets` (seaDomeTargets) by no more than `step`, in place.
+   *
+   * A ship of yours on the rail has the rail's own value, because her hull
+   * is choreographed against it. But the rail's clock starts a departure at
+   * shut, and launch clearance has usually opened the dome by then: taken as
+   * it stood, the open dome snapped shut in one frame and opened again
+   * (2026-12-29). So the rail may open a dome and never shuts one over a
+   * ship that is leaving; and over one coming in it shuts no faster than
+   * the petals run. */
+  function easeSeaDomes(at, targets, step) {
+    for (var k = 0; k < targets.length; k++) {
+      var tg = targets[k], rail = typeof tg.rail === 'number', want = rail ? tg.rail : tg.open;
+      if (at[k] < want) at[k] = rail ? want : Math.min(want, at[k] + step);
+      else if (at[k] > want && !(rail && tg.leaving)) at[k] = Math.max(want, at[k] - step);
+    }
+    return at;
   }
 
   /* Where a ship holds over a ground port, waiting to go down: a few
@@ -13392,7 +13411,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,

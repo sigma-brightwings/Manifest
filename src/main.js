@@ -382,6 +382,7 @@
      * 2026-12-23). An untouched career has no `formation` at all. */
     delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
+    G.yardDraft = null; G.designsLost = 0;   // the drawing left at a yard (yarddesign.js)
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
     /* Owns no plants, and has changed no system. */
@@ -14023,7 +14024,14 @@
        * to our station cutaway for ships which are inside stations?"
        * Merged 2026-10-30 with the trial line's reach test (an eye inside
        * the hull's reach also counts). */
-      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home);
+      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home) ||
+                      /* ...and a sea port is drawn whichever way you face
+                       * until the eye is ten kilometres off (2026-12-29,
+                       * Astra's figure). Its pads stand at twice its radius
+                       * or more, so a ship on any of them, nose out to sea,
+                       * had the middle behind the eye and lost the lot: her
+                       * dome, the deck under her and the rig. */
+                      (body.seaPlatform && V.dist(pos, cam.eye) < SEA_PORT_SEEN_KM);
       /* ...AND A WORLD YOU ARE STANDING OVER IS NOT CULLED ON IT EITHER.
        *
        * The same centre-point test, the other way up. Seventy-five km over
@@ -27260,6 +27268,8 @@
              up: cutBasis ? cutBasis.up : null };
   }
 
+  var SEA_PORT_SEEN_KM = 10;
+
   function drawBody(ctx, cam, item, starScreen) {
     /* A barycentre is a point, not a thing (2026-11-03). It is kept out of
      * sys.bodies, so it never reaches here; if one ever did, it is skipped
@@ -27820,9 +27830,8 @@
   /* ---- THE DOMES AT A SEA PLATFORM (2026-11-02) ---------------------------
    * Sim.seaDomeTargets says which should be open and why; the petals run
    * toward that on the WALL clock, as the shed's doors do (doorPhase), so a
-   * time warp does not turn them into a flicker. On the rail the rail's own
-   * value is used as it stands - it is already a smooth function of the
-   * rail's elapsed time, and it is what the hull is choreographed against. */
+   * time warp does not turn them into a flicker. On the rail they follow the
+   * rail's own value, within Sim.easeSeaDomes's two rules. */
   var DOME_SECONDS = 4.0;
   function seaDomes(port) {
     var tg = Sim.seaDomeTargets ? Sim.seaDomeTargets(port, G.sys, G.t, G.ship, {
@@ -27835,12 +27844,7 @@
     if (!st) { st = port._domes = { at: tg.map(function (x) { return x.open; }), t: now }; }
     var step = Math.min(1, Math.max(0, now - st.t)) / DOME_SECONDS;
     st.t = now;
-    for (var k = 0; k < tg.length; k++) {
-      if (typeof tg[k].rail === 'number') { st.at[k] = tg[k].rail; continue; }
-      var want = tg[k].open;
-      if (st.at[k] < want) st.at[k] = Math.min(want, st.at[k] + step);
-      else if (st.at[k] > want) st.at[k] = Math.max(want, st.at[k] - step);
-    }
+    Sim.easeSeaDomes(st.at, tg, step);
     port._domeWhy = tg;
     return st.at;
   }
