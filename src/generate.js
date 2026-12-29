@@ -2987,24 +2987,51 @@
   var SEA_TUBE_KM = 0.120;          // hub wall to dome rim, along the tube
   var SEA_PADS = 8;
   function seaLarge(k) { return k === 0 || k === SEA_PADS / 2; }
+  /* TWO PADS STAND CLOSE IN (2026-12-28). Astra: "The walking distance
+   * between the landing pad and the hub at the sea stations is too long -
+   * bigger ships should have to dock further out". Every pad was on one
+   * ring, so every walk was the long tube and a dome's radius: 170 m from
+   * an ordinary pad's stand to the hub wall, 205 m from a large one's.
+   *
+   * The ring is as wide as it is because eight domes have to stand round
+   * it with room for their petals. Two pads do not: west and east (2 and
+   * 6), each with only the diagonal pads for neighbours, come in to a
+   * short tube and nothing else moves. Their walk is 80 m, and those are
+   * the pads Sim.assignBerth gives a hull that goes on an ordinary pad.
+   *
+   * WHY 30 m AND NOT LESS, measured: an open petal lies out 39 m beyond
+   * its drum with its tip 39 to 50 m over the deck (Render.seaPetalMesh at
+   * SEA_PETAL_OPEN), and the hub's derrick is 60 m tall. At 30 m the east
+   * pad's leaves pass 4.6 m from the derrick's nearest leg and 14 m over
+   * the bar's roof; at 20 m they are in the derrick. WHY THE AXES AND NOT
+   * THE DIAGONALS, which would have given four near pads: the hub is
+   * square, so on a diagonal a tube this short ends in the deck's corner,
+   * and the derrick and the crane both stand on diagonals.
+   * seaplatform.test.js sweeps the petals of every pad against the rig. */
+  var SEA_TUBE_NEAR_KM = 0.030;     // ... of the two near pads
+  function seaNear(k) { return k === SEA_PADS / 4 || k === 3 * SEA_PADS / 4; }
 
   function isSeaPlatform(port) { return !!(port && port.seaPlatform); }
 
   /* Pad k, in KILOMETRES in the port frame (east, north, up off the sea at
    * the port's lat/lon). Berth 0 due north, the rest every forty-five
-   * degrees round from it; 0 and 4, north and south, are the large pads. */
+   * degrees round from it; 0 and 4, north and south, are the large pads,
+   * and 2 and 6, west and east, the near ones (seaNear). */
   function seaPad(k) {
     var n = SEA_PADS, kk = ((k % n) + n) % n;
     var dome = seaLarge(kk) ? SEA_DOME_KM[0] : SEA_DOME_KM[1];
-    var ring = SEA_HUB_KM + SEA_TUBE_KM + dome;
+    var tube = seaNear(kk) ? SEA_TUBE_NEAR_KM : SEA_TUBE_KM;
+    var ring = SEA_HUB_KM + tube + dome;
     var a = Math.PI / 2 + kk * 2 * Math.PI / n;
     return {
       k: kk, a: a, x: Math.cos(a) * ring, y: Math.sin(a) * ring,
       ring: ring, dome: dome, rise: dome * SEA_DOME_RISE, large: seaLarge(kk),
+      near: seaNear(kk), tube: tube,
       deck: SEA_DECK_KM
     };
   }
-  /* The whole rig, for the mesh, the walk and the tests: one table. */
+  /* The whole rig, for the mesh, the walk and the tests: one table. `tube`
+   * is the long one, the ring's; each pad carries its own (pads[k].tube). */
   function seaLayout() {
     var pads = [];
     for (var k = 0; k < SEA_PADS; k++) pads.push(seaPad(k));
@@ -7142,7 +7169,7 @@
     shaftBay: shaftBay,
     stationBay: stationBay,
     seaBay: seaBay, seaPad: seaPad, seaLayout: seaLayout, isSeaPlatform: isSeaPlatform,
-    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge,
+    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge, seaNear: seaNear,
     berthOffset: berthOffset,
     tableBerthOffset: tableBerthOffset,
     modelledBerths: modelledBerths,

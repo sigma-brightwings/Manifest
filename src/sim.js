@@ -606,13 +606,14 @@
   function assignBerth(ship, port) {
     var Gen = global.Gen;
     var boxes = berthBoxes(port);
-    /* A sea platform: a large pad for a large hull, otherwise the port's
-     * own ordinary pad - hashed, as the shed's is, so it is the same pad
+    /* A sea platform: a large pad for a large hull, out on the ring;
+     * otherwise one of the near pads, the short walk to the hub
+     * (seaPlayerPad) - hashed, as the shed's is, so it is the same pad
      * every visit. */
     if (port && port.seaPlatform && Gen && Gen.seaLarge) {
-      var smalls = seaSmallPads(), larges = seaLargePads();
+      var larges = seaLargePads();
       if ((ship && ship.dryMass || 0) > 260) return larges[portHash(port) % larges.length];
-      return smalls[portHash(port) % smalls.length];
+      return seaPlayerPad(port);
     }
     if (!boxes || !boxes.length) {
       var n0 = (Gen && Gen.BERTH_COUNT) || 6;
@@ -3036,7 +3037,7 @@
    * ship of yours coming in finds it free whenever the deck has room. */
   function padOrder(port, route) {
     var smalls = seaSmallPads(), larges = seaLargePads();
-    var playerPad = smalls[portHash(port) % smalls.length];
+    var playerPad = seaPlayerPad(port);
     var h = portHash({ id: String(route.id) + '@pad@' + port.id });
     function rot(list) {
       var o = [];
@@ -5062,6 +5063,19 @@
     var Gen = global.Gen, n = (Gen && Gen.SEA_PADS) || 8, out = [];
     for (var k = 0; k < n; k++) if (!Gen.seaLarge(k)) out.push(k);
     return out;
+  }
+  /* THE PAD AN ORDINARY HULL OF YOURS IS GIVEN (2026-12-28): one of the
+   * near ones (Gen.seaNear, the short tubes), hashed so it is the same pad
+   * every visit. Astra: "get the player as close to the hub as possible in
+   * terms of berth number, as allowed by hull size". One function, because
+   * the traffic leaves this pad to last (padOrder) and has to mean the
+   * same pad assignBerth does. A rig with no near pad gives any ordinary
+   * one, as it did. */
+  function seaPlayerPad(port) {
+    var Gen = global.Gen, smalls = seaSmallPads();
+    var near = Gen.seaNear ? smalls.filter(function (k) { return Gen.seaNear(k); }) : [];
+    if (!near.length) near = smalls;
+    return near[portHash(port) % near.length];
   }
 
   function berthCapacity(port) {
@@ -13392,7 +13406,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaPlayerPad: seaPlayerPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,

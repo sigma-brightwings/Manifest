@@ -40,6 +40,39 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-28, a sea platform's near pads)
+
+Astra: "The walking distance between the landing pad and the hub at the sea
+stations is too long - bigger ships should have to dock further out".
+
+Every pad of a sea platform stood on one ring, at the end of a 120 m tube,
+so the walk from your ship to the hub wall was 170 m from an ordinary pad
+and 205 m from a large one. Two of the ordinary pads, west and east (pads
+3 and 7 on the signs), now stand close in on a 30 m tube, and those are the
+pads an ordinary hull of yours is given: 80 m from her stand to the hub.
+The large pads are where they were, out on the ring, and so are the four
+diagonal ones.
+
+- **Which hulls.** Anything of 260 t dry or less, which is every S, M and L
+  hull and the Meridian. The Leviathan, the Capital, the Crawler and the
+  Carrier take a large pad, as they did.
+- **Why 30 m and not less.** An open dome leaf lies out 39 m beyond its
+  drum with its tip up to 50 m over the deck, and the hub's derrick is
+  60 m tall. At 30 m the east pad's leaves pass 4.6 m from the derrick; at
+  20 m they are in it. The test now sweeps every pad's leaves against the
+  whole rig, and fails if anything stands in their way.
+- **The hub's crane** is slewed to point north. It pointed north-west,
+  into the sweep of the west pad's leaves.
+- **The traffic** still leaves your pad to last, and that is now a near
+  pad. Another captain's ship can be standing on the other one.
+
+Looked at in the game from 750 m over Terminus Hold (kawartha, Taolmai),
+and on foot from pad 3 there: the tube is 30 m.
+
+**Saves:** survive. A career saved on pad 3 or 7 of a platform loads on the
+same pad, which is nearer the hub than it was. One saved on another
+ordinary pad stays on it until she next lands there.
+
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
 His lessons ended by handing you the Patience and pointing at two tabs.

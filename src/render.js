@@ -6275,9 +6275,13 @@
     });
     merge(m, box(0.0012, 0.0012, 0.0012), dx, dy, D + dh + 0.001, 1, '!#ff4a3a'); // air light
     /* The crane on the opposite corner, boom out over the water. */
+    /* SLEWED NORTH (2026-12-28): it pointed north-west, and its tip was 73 m
+     * from where the west pad now stands (Gen.seaNear), inside the sweep of
+     * that dome's petals. Out past the hub's north face it is clear of
+     * every dome's leaves, open or opening; seaplatform.test.js holds it. */
     merge(m, box(0.003, 0.003, 0.008), -H * 0.70, H * 0.62, D + 0.008, 1, PAINT);
-    mergeAxes(m, box(0.028, 0.0012, 0.0012), [-H * 0.70 - 0.020, H * 0.62 + 0.012, D + 0.022],
-              [-0.82, 0.40, 0.41], [0.44, 0.9, 0], [-0.37, 0.18, 0.91], PAINT);
+    mergeAxes(m, box(0.028, 0.0012, 0.0012), [-H * 0.70 - 0.004, H * 0.62 + 0.021, D + 0.022],
+              [-0.17, 0.90, 0.41], [0.98, 0.18, 0], [-0.07, 0.40, -0.91], PAINT);
     /* Deck lights at the hub's corners. */
     [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
       merge(m, box(0.0012, 0.0012, 0.0012), q[0] * H * 0.96, q[1] * H * 0.96, D + 0.0012, 1, '!#fff2c8');
