@@ -215,7 +215,11 @@
    * clerk, the counter's own price, your own footprint on the market's
    * four-day memory, a torch at full burn rather than a hired pilot's
    * throttle, an hour or two at each clamp, no wages to a house, no
-   * commission. No contract the game makes ever sets it.
+   * commission. No contract the game makes ever sets it. `c.hand.jumps`
+   * (2026-12-29) is MEASUREMENT ONLY as well: how many other stars the
+   * baseline may trade into, three when it is not given, as it always
+   * was. tools/measure-trade.cjs gives 0 to keep the hand-flown runs in
+   * one system beside the fleet's Trade order, which never leaves hers.
    *
    * `orderTerms()` is a third profile, and it is LENT OUT: what a fleet
    * ship under the Trade order (fleettrade.js) prices and trades on. The
@@ -232,7 +236,8 @@
   var HAND_PACE = { turnLocal: HOUR, turnSystem: 2 * HOUR, turnJump: 3 * HOUR };
   function prof(c) {
     if (c.hand) {
-      return { stale: 0, noise: 0, edge: 0, footSeen: 1, depth: true, forecast: 0, jumps: 3,
+      return { stale: 0, noise: 0, edge: 0, footSeen: 1, depth: true, forecast: 0,
+               jumps: c.hand.jumps != null ? c.hand.jumps : 3,
                pace: HAND_PACE, speed: c.hand.speed || 1, costs: false,
                hl: (Eco() && Eco().LEDGER_HALFLIFE) || 4 * DAY, mul: 1 };
     }
