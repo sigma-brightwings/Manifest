@@ -1046,6 +1046,10 @@
     if (!rec) return 'no such ship';
     if (rec.partner) return 'the ' + rec.name + ' is ' + rec.partner.name + '\'s ship — not yours to hand to a firm';
     if (rec.trade) return 'the ' + rec.name + ' already trades for ' + ((contractFor(G, rec) || {}).firmShort || 'a firm');
+    /* A ship trading on your own account (fleettrade.js, 2026-12-28) is
+     * refused the same way a hull already on a house's book is: her hold
+     * and her stake are one order's, and a house would be a second. */
+    if (rec.merchant) return 'the ' + rec.name + ' is trading on your account — stand her down first';
     if (rec.order) return 'the ' + rec.name + ' is under way';
     if (rec.work) return 'the ' + rec.name + ' is working ' + rec.work.siteName + ' — recall her first';
     /* A firm takes a hull off a clamp, and one order at a time (wing.js,

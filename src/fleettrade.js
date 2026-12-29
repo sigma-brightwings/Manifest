@@ -61,8 +61,15 @@
  * anybody can have edited: it is read field by field when a save is
  * loaded (onLoad) and again, with her system in hand, before every
  * booking (check), and an order that cannot be what it says is ended in
- * words with only the cash it could really have held paid back. The
- * words she says come in the task after, in this file.
+ * words with only the cash it could really have held paid back. Task 6
+ * (the same day): WHAT SHE SAYS. Her line for the fleet's pages (phaseOf,
+ * madeWords, lastRuns), her leg for the sky (routeLeg), and what she
+ * writes while she is booked: a line in your trade ledger for a sale in
+ * the system you are in, a journal line for each day she sold and one
+ * when the order ends, and four letters, for trouble or an ending only.
+ * Everything else that would take her refuses in one sentence (BUSY);
+ * those tests live where the doors are (fleet.js, wing.js, tradingfirm.js,
+ * combat.js, missions.js, radio.js).
  *
  * It reaches TradingFirm, Fleet and Economy through `global` when it is
  * called, so its place in the load order is not something it depends on,
@@ -458,12 +465,112 @@
     return true;
   }
 
+  /* ---- what she says (task 6) -------------------------------------------------
+   * Her words for the fleet's pages, all off her record: nothing here is
+   * read from the sky or the market, so her row reads the same from any
+   * star and after a load. */
+  function signed(n) { return (n >= 0 ? '+' : '-') + thousands(Math.abs(n)); }
+  function nameOf(rec) { return (typeof rec.name === 'string' && rec.name) || 'A ship'; }
+  function span(s) { return TFm().fmtSpan(fin(s) && s > 0 ? s : 0); }
+
+  /* "trading → Carrow Ring, 64 t of alloys, alongside in 9 h" on a leg,
+   * with ", then standing down" once you have told her to; at a clamp
+   * "trading at Carrow Ring, next run in 3 h". */
+  function phaseOf(rec, t) {
+    var m = rec && rec.merchant, T = TFm();
+    if (!m || !T) return '';
+    if (m.phase === 'leg' && m.leg) {
+      var L = m.leg;
+      return 'trading \u2192 ' + L.toName + ', ' + (L.cid ? L.qty + ' t of ' + T.goodName(L.cid) : 'running empty') +
+             ', alongside in ' + span(L.arrive - t) + (m.stop ? ', then standing down' : '');
+    }
+    return 'trading at ' + (rec.portName || 'her port') + ', next run in ' + span(m.next - t);
+  }
+
+  /* "made 12,400 cr in 6 runs in 9.0 d  ·  stake 20,000 cr". The sum is
+   * madeOf's; a loss reads "lost". The time is a span since the order was
+   * given and not a date: the game has no calendar of months to name one
+   * in (decision 11 of the stage 1 plan, 2026-12-28). */
+  function madeWords(rec, t) {
+    var m = rec && rec.merchant;
+    if (!m || !TFm()) return '';
+    var made = madeOf(rec), runs = m.runs || 0;
+    return (made < 0 ? 'lost ' : 'made ') + thousands(Math.abs(made)) + ' cr in ' + runs + (runs === 1 ? ' run' : ' runs') +
+           ' in ' + span(t - m.since) + '  \u00b7  stake ' + thousands(m.stake) + ' cr';
+  }
+
+  /* Her last runs, newest first: a copy, so a page cannot write to her. */
+  function lastRuns(rec) {
+    var m = rec && rec.merchant;
+    return m && Array.isArray(m.log) ? m.log.slice() : [];
+  }
+
+  /* Her leg for the sky, once she has cast off. Before `t0` she is still
+   * at the clamp, turning round, and the bay has her; the house's hulls
+   * answer the same way (tradingfirm.js routeLeg). */
+  function routeLeg(rec, t) {
+    var m = rec && rec.merchant, L = m && m.phase === 'leg' ? m.leg : null;
+    return L && fin(L.t0) && t >= L.t0 ? L : null;
+  }
+
+  /* Journal lines are stamped with the event's own time and with her star,
+   * not with where you are when the booking happens to run. */
+  function journal(G, rec, text, t) {
+    var J = global.Journal;
+    if (!J || !J.add) return;
+    var o = {};
+    if (fin(t)) o.t = t;
+    if (typeof rec.starName === 'string' && rec.starName) o.at = rec.starName;
+    J.add(G, 'trade', text, o);
+  }
+  /* A letter, when the radio is loaded: it decides the wording (radio.js
+   * noteFleet), this only reports. Posted wherever she is: these are
+   * trouble or an ending, which a ship writes down even when you are in
+   * her system. */
+  function letter(G, rec, what, info, t) {
+    var R = global.Radio;
+    if (R && R.noteFleet) R.noteFleet(G, rec, what, info, t);
+  }
+
+  /* One line in your six-line trade ledger for a sale, and only for a
+   * sale in the system you are in: it is the record of what you could
+   * have seen from where you stood. It is saved, so it differs with where
+   * you were; that is why it is never an input. Nothing in this file
+   * reads it (test/fleettrade.test.js greps for a read), so the same sale
+   * booked from another star writes no line and changes nothing else
+   * (decision 16). */
+  function ledgerSale(G, rec, starId, portName, cid, qty, net, t) {
+    if (!Array.isArray(G.ledgerLog)) return;
+    if (!G.here || G.here.id !== starId) return;
+    G.ledgerLog.unshift({ text: nameOf(rec) + ' sold ' + qty + ' t of ' + TFm().goodName(cid) + ' at ' + portName + ', ' +
+                                signed(net) + ' cr', t: t });
+    if (G.ledgerLog.length > 6) G.ledgerLog.length = 6;
+  }
+
   /* The journal's line for the day she last sold on, written when that
-   * day is over or the order ends. A stub until the task that gives her
-   * her words (stage 1, task 6); the ending calls it already, so that
-   * task changes nothing about when. */
+   * day is over (her first sale on a later day) or the order ends, and
+   * stamped with the time of that day's last sale (decision 10). One line
+   * a day and not one a sale: four ships writing every sale would push
+   * everything else out of the log in a few weeks.
+   *
+   * HISTORY: until task 6 this was a stub that only cleared `day`; the
+   * ending called it from task 3 on, so giving it words changed nothing
+   * about when it runs. */
   function flushDay(G, rec) {
-    if (rec && rec.merchant) rec.merchant.day = null;
+    var m = rec && rec.merchant;
+    if (!m) return;
+    var d = m.day;
+    m.day = null;
+    if (!plain(d) || !(d.n > 0) || !fin(d.cr)) return;
+    journal(G, rec, nameOf(rec) + ' sold ' + d.n + (d.n === 1 ? ' load' : ' loads') + ' for ' + signed(d.cr) + ' cr', d.t);
+  }
+  /* A sale goes on her day's count; a sale on a later day closes the
+   * earlier day first. */
+  function daySale(G, rec, t, net) {
+    var m = rec.merchant, d = Math.floor(t / DAY);
+    if (m.day && m.day.d !== d) flushDay(G, rec);
+    if (!m.day) m.day = { d: d, n: 0, cr: 0, t: t };
+    m.day.n += 1; m.day.cr += net; m.day.t = t;
   }
 
   /* THE ENDING, from any state and for any reason. What she holds is paid
@@ -475,9 +582,19 @@
    * comes here, and whichever comes first is the only one that pays.
    *
    * `why` is a lower-case clause ("stood down", "her port has no market
-   * to trade at"). Nothing reads it yet: it is the reason her letter
-   * will give (task 6), and every caller states it from the start so
-   * that task has no caller to go back to. */
+   * to trade at"). Until task 6 nothing read it; every caller stated it
+   * from the start so that task had no caller to go back to. It is now
+   * the reason her journal line and her letter give. "stood down" is left
+   * unsaid in both: it is what the line already says.
+   *
+   * WHAT IS WRITTEN, in this order and at this instant: the journal line
+   * for her last selling day, the journal line that she stands down with
+   * what she made, and one letter. With nobody aboard to fly her the
+   * letter is the deck's and says what is still in her hold (the sale
+   * that came before it was completed; decision 8); otherwise it is her
+   * pilot's. The letter is written however the order ended, also when
+   * you ended it yourself a moment ago: it is the one paper that states
+   * what came back. */
   function endFor(G, rec, t, why) {
     var m = rec && rec.merchant;
     if (!m) return { ok: false, paid: 0 };
@@ -485,6 +602,16 @@
     if (pay(G, m.cash)) { back = m.cash; m.paid = (typeof m.paid === 'number' && isFinite(m.paid) ? m.paid : 0) + back; }
     m.cash = 0;
     flushDay(G, rec);
+    var port = rec.portName || 'her port', made = madeWords(rec, t), said = why && why !== 'stood down' ? why : null;
+    journal(G, rec, nameOf(rec) + ' stands down at ' + port + ': ' + made + (said ? ' (' + said + ')' : ''), t);
+    if (why === 'nobody aboard can helm her') {
+      var tons = 0;
+      for (var ck in (rec.cargo || {})) if (rec.cargo[ck] > 0) tons += rec.cargo[ck];
+      letter(G, rec, 'tradeNoHelm', { returned: thousands(back),
+                                      aboard: tons > 0 ? Math.round(tons) + ' t of cargo is still aboard.' : 'Her hold is empty.' }, t);
+    } else {
+      letter(G, rec, 'tradeEnded', { why: said, made: made, returned: thousands(back) }, t);
+    }
     rec.berthTo = t;
     var F = FleetM();
     if (F && F.forgetRoute) F.forgetRoute(rec.id);
@@ -784,6 +911,14 @@
         worn = !!whole && (whole.kind === 'carry' || whole.kind === 'empty');
       }
       if (worn) return endFor(G, rec, t, 'her stake is worn down to ' + thousands(m.cash) + ' cr and nothing clears it');
+      /* Said once, at the first day nothing pays, and not again until
+       * she has sold something: a letter a day would be the filler the
+       * radio's own rule is against (radio.js, letters from your ships). */
+      if (!plain(m.told)) m.told = {};
+      if (!m.told.idle) {
+        m.told.idle = true;
+        letter(G, rec, 'tradeIdle', { portName: A.name, berth: Math.round(T.berthPerDay(rec) * T.WAIT / DAY) }, t);
+      }
       waitDay(rec, t);
     }
     /* The second line of defence behind `stuck`, which nothing should
@@ -827,17 +962,22 @@
     var B = sys.byId ? sys.byId[leg.to] : null;
     rec.port = leg.to; rec.portName = leg.toName;
     if (!rec.cargo || typeof rec.cargo !== 'object') rec.cargo = {};
-    function sell(cid, qty) {
+    /* `spent` is what this lot cost her, with the stop's berth: her own
+     * lot is charged it, and anything else aboard cost her nothing, so
+     * the ledger lines of one arrival add up to the run's line in her log. */
+    var sold = 0;
+    function sell(cid, qty, spent) {
       if (!(qty > 0)) return;
       got = T.trade(G, P, starId, B, cid, qty, t, -1);
       if (!got) return;
-      proceeds += got.cr;
+      proceeds += got.cr; sold++;
       rec.cargo[cid] -= got.qty;
       if (!(rec.cargo[cid] > 0)) delete rec.cargo[cid];
+      ledgerSale(G, rec, starId, B.name, cid, got.qty, got.cr - spent, t);
     }
     if (B && B.market && B.market.rows) {
       if (leg.cid && own.call(B.market.rows, leg.cid) && own.call(rec.cargo, leg.cid)) {
-        sell(leg.cid, Math.min(leg.qty, rec.cargo[leg.cid] || 0));
+        sell(leg.cid, Math.min(leg.qty, rec.cargo[leg.cid] || 0), leg.cost + leg.berth);
       }
       /* In the port's own listing order, so the sales fall in the same
        * order however her cargo happens to be keyed. */
@@ -846,12 +986,17 @@
         var cid = order[i];
         if (cid === leg.cid || !own.call(rec.cargo, cid) || !own.call(E.BY_ID, cid) || !own.call(B.market.rows, cid)) continue;
         if (!T.legalGood(cid)) continue;
-        sell(cid, rec.cargo[cid]);
+        sell(cid, rec.cargo[cid], 0);
       }
     }
     m.cash += proceeds;
     var net = proceeds - leg.cost - leg.berth;
     m.basis = 0;
+    /* Anything sold is a load on her day's journal line and ends the
+     * silence that "nothing pays here" began: the letter may be written
+     * again the next time she finds nothing. */
+    if (sold > 0 || leg.cid) daySale(G, rec, t, net);
+    if (sold > 0 && plain(m.told)) delete m.told.idle;
     if (leg.cid) {
       m.runs = (m.runs || 0) + 1;
       if (!Array.isArray(m.log)) m.log = [];
@@ -862,6 +1007,7 @@
         if (!m.burnt || typeof m.burnt !== 'object') m.burnt = {};
         m.burnt[leg.to + '|' + leg.cid] = t + T.BURN_DAYS * DAY;
         for (var bk in m.burnt) if (!(m.burnt[bk] > t)) delete m.burnt[bk];
+        letter(G, rec, 'tradeLoss', { run: m.log[0] }, t);
       }
     }
     if (m.cash > m.stake) {
@@ -877,8 +1023,8 @@
   /* The one event of hers that is due at `t`. Nothing is pushed to `out`
    * (decision 9: two of the loop's four callers throw its lines away and
    * the other two turn each into a journal entry, so she writes her own
-   * journal lines, ledger lines and letters inside the booking, in the
-   * task that gives her her words).
+   * journal lines, ledger lines and letters inside the booking; since
+   * task 6 they are written, by `arrive`, `decide` and `endFor`).
    *
    * Her system and the check of her record come before either branch, so
    * a record that cannot be trusted is ended before an arrival moves her
@@ -906,6 +1052,7 @@
     any: any, nextAt: nextAt,
     shapeWhy: shapeWhy, check: check, onLoad: onLoad, mendFoot: mendFoot,
     canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf,
+    phaseOf: phaseOf, madeWords: madeWords, lastRuns: lastRuns, routeLeg: routeLeg,
     step: step
   };
   global.FleetTrade = FleetTrade;

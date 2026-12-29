@@ -1466,6 +1466,13 @@
     return out;
   }
 
+  /* The Trade order's one refusal (fleettrade.js BUSY), with the sentence
+   * itself as the fallback for a harness that has not loaded the module. */
+  function tradingWhy() {
+    var FT = global.FleetTrade;
+    return (FT && FT.BUSY) || 'she is trading on your account - stand her down first';
+  }
+
   /* Could this contract go across to her, here, now? The refusals are in
    * words because a greyed row that will not say why reads as a bug. The
    * hold and berth arithmetic is the fleet's (Fleet.capacityOf) — the
@@ -1474,6 +1481,11 @@
     var Fleet = global.Fleet;
     if (!Fleet || !rec || !m) return 'no such ship';
     if (rec.order) return 'she is under way';
+    /* Trading on your own account (fleettrade.js, 2026-12-28): she sells
+     * whatever legal cargo is aboard at each stop and may cast off at her
+     * next decision, so a contract's freight is refused in the order's
+     * one sentence. */
+    if (rec.merchant) return tradingWhy();
     /* ...and she has to be ON it: a ship on your wing or in orbit still
      * names her last port (Fleet.offBerth, 2026-12-23). */
     if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
@@ -1548,6 +1560,10 @@
     var Sim = global.Sim, Combat = global.Combat;
     if (!rec || !m || m.carrier !== rec.id) return 'not aboard her';
     if (rec.order) return 'she is under way';
+    /* As loadRefusal: a ship trading on your own account is refused the
+     * same way (2026-12-28). She cannot take the order with a contract
+     * aboard, so this is the second line of defence. */
+    if (rec.merchant) return tradingWhy();
     /* ...and she has to be ON it: a ship on your wing or in orbit still
      * names her last port (Fleet.offBerth, 2026-12-23). */
     if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {

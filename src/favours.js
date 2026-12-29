@@ -478,6 +478,9 @@
 
   function partnerLeaves(G, sys, rec, why, t, hooks) {
     var C = Cap(), Fleet = global.Fleet, P = rec.partner;
+    /* No line is needed for a Trade order (fleettrade.js, 2026-12-28): a
+     * partner's ship cannot take one, and if a record ever carried one
+     * Fleet.remove ends it and pays the stake back before she goes. */
     if (Fleet) Fleet.remove(G, rec.id);
     if (G.joined) delete G.joined[P.key];
     var m = C.memory(G, P.memKey || P.key, true);

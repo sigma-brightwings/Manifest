@@ -528,7 +528,13 @@
 
   /* A hull trading for a firm (tradingfirm.js) is on the firm's book, not
    * yours to send: the refusal names the firm, so the row says who to ask. */
+  /* A ship trading on YOUR account (fleettrade.js, 2026-12-28) is refused
+   * the same way and through the same door, so every caller that tests
+   * `rec.trade || rec.merchant` gets the right sentence from one place:
+   * hers names no firm, since there is none to ask. The literal is the
+   * fallback for a harness that has not loaded the module. */
   function tradeWhy(G, rec) {
+    if (rec && rec.merchant) return (global.FleetTrade && global.FleetTrade.BUSY) || 'she is trading on your account - stand her down first';
     var TF = global.TradingFirm, c = TF && TF.contractFor ? TF.contractFor(G, rec) : null;
     return 'she trades for ' + (c ? c.firmShort : 'a firm') + ' - stand her down first';
   }
@@ -611,7 +617,8 @@
      * a port (wing.js, 2026-12-23). */
     if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
-    if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
+    /* ...or on your own account (2026-12-28): the same refusal. */
+    if (rec.trade || rec.merchant) return { ok: false, why: tradeWhy(G, rec) };
     if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
     if (!remote && rec.star && G && G.here && rec.star !== G.here.id) {
       return { ok: false, why: 'she is at ' + (rec.starName || 'another star') };
@@ -943,7 +950,8 @@
     /* As canOrder: Follow me is ended by Hold, not overwritten (wing.js). */
     if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
-    if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
+    /* A house's hull, or a ship trading on your own account (2026-12-28). */
+    if (rec.trade || rec.merchant) return { ok: false, why: tradeWhy(G, rec) };
     if (!pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
     if (rec.arrears > 0) {
       return { ok: false, why: 'the harbour will not release her - ' + rec.arrears + ' cr owed' };
@@ -1050,6 +1058,12 @@
   function eta(rec, t) {
     if (!rec) return 0;
     if (rec.work) return Math.max(0, workNextArrival(rec.work, t) - t);
+    /* Trading on your own account (fleettrade.js, 2026-12-28): on a leg,
+     * the time to its far end; at a clamp she is not under way. */
+    if (rec.merchant) {
+      var ml = rec.merchant.leg;
+      return ml && typeof ml.arrive === 'number' && isFinite(ml.arrive) ? Math.max(0, ml.arrive - t) : 0;
+    }
     if (!rec.order) return 0;
     return Math.max(0, rec.order.t0 + rec.order.cruise - t);
   }
@@ -1160,7 +1174,8 @@
     if (!rec) return { ok: false, why: 'no such ship' };
     if (rec.work) return { ok: false, why: 'she is already working ' + rec.work.siteName };
     if (rec.order) return { ok: false, why: 'she is already under way' };
-    if (rec.trade) return { ok: false, why: tradeWhy(G, rec) };
+    /* A house's hull, or a ship trading on your own account (2026-12-28). */
+    if (rec.trade || rec.merchant) return { ok: false, why: tradeWhy(G, rec) };
     /* A work loop runs out of a port and back to it (wing.js, 2026-12-23). */
     if (rec.follow) return { ok: false, why: 'she is following you - tell her to hold first' };
     if (rec.orbit) return { ok: false, why: 'she is ' + (rec.orbit.off ? 'lying off ' : 'in orbit about ') +
@@ -1450,6 +1465,9 @@
     if (rec.work) return 'w|' + rec.work.t0 + '|' + rec.work.site + '|' + (rec.work.kind || 'skim');
     if (rec.order) return 'o|' + rec.order.t0 + '|' + rec.order.to + (rec.order.on ? '|on' : '');
     if (rec.trade && rec.trade.leg) return 't|' + rec.trade.leg.t0 + '|' + rec.trade.leg.to;
+    /* Her own letter, so a leg on your account is never taken for the
+     * house's leg of the same instant (fleettrade.js, 2026-12-28). */
+    if (rec.merchant && rec.merchant.leg) return 'x|' + rec.merchant.leg.t0 + '|' + rec.merchant.leg.to;
     return null;
   }
 
@@ -1491,8 +1509,10 @@
     /* A TRADED HULL'S IN-SYSTEM LEG has an order's shape exactly (from, to,
      * parent, cruise, t0), so she is drawn and heard as one: the firm's
      * timetable, one leg at a time. Between stars she is in the corridor
-     * and on nobody's scope, which is where every jumping ship is. */
-    var o = rec.order || (rec.trade && rec.trade.leg);
+     * and on nobody's scope, which is where every jumping ship is.
+     * A ship trading on your own account (fleettrade.js, 2026-12-28) puts
+     * a leg of the same shape on her record, and is drawn the same way. */
+    var o = rec.order || (rec.trade && rec.trade.leg) || (rec.merchant && rec.merchant.leg);
     if (!o) return null;
     var cached = ROUTES[rec.id];
     if (cached && cached.sig === sigOf(rec)) return cached;
@@ -1533,8 +1553,12 @@
     return route;
   }
 
+  /* The leg she is on NOW, for the sky: null until she has cast off. A
+   * house's hull answers through the house, a ship trading on your own
+   * account through the order's module (2026-12-28). */
   function tradeLeg(G, rec) {
-    var TF = global.TradingFirm;
+    var TF = global.TradingFirm, FT = global.FleetTrade;
+    if (rec.merchant) return FT && FT.routeLeg ? FT.routeLeg(rec, (G && G.t) || 0) : null;
     return rec.trade && TF && TF.routeLeg ? TF.routeLeg(rec, (G && G.t) || 0) : null;
   }
   function forgetRoute(id) { delete ROUTES[id]; }
@@ -1703,8 +1727,15 @@
     var M = global.Missions, Eco = global.Economy;
     var who = p ? p.name : 'nobody at the helm';
     var parts = [];
-    var TFr = global.TradingFirm;
-    if (rec.trade && TFr) {
+    var TFr = global.TradingFirm, FTr = global.FleetTrade;
+    /* TRADING ON YOUR ACCOUNT comes first (fleettrade.js, 2026-12-28): what
+     * she is doing and what she has made, then her last three runs. Her
+     * phase already begins "trading", so nothing is put in front of it. */
+    if (rec.merchant && FTr && FTr.phaseOf) {
+      parts.push(FTr.phaseOf(rec, t) + '  ·  ' + FTr.madeWords(rec, t));
+      var lastR = FTr.lastRuns(rec);
+      if (lastR.length) parts.push('last runs: ' + lastR.slice(0, 3).join('; '));
+    } else if (rec.trade && TFr) {
       var cc = TFr.contractFor(G, rec);
       parts.push('trading for ' + (cc ? cc.firmShort : 'the firm') + '  ·  ' + TFr.phaseOf(rec, t));
     } else if (rec.work) {
@@ -1770,6 +1801,8 @@
     else if (rec.orbit) where = (rec.orbit.off ? 'lying off ' : 'in orbit about ') + rec.orbit.name;
     if (rec.order) where = onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way → ' + rec.order.toName;
     if (rec.trade) where = 'trading' + (rec.trade.leg ? ' → ' + rec.trade.leg.toName : ' at ' + (rec.portName || 'her port'));
+    /* On your own account she reads the same (fleettrade.js, 2026-12-28). */
+    if (rec.merchant) where = 'trading' + (rec.merchant.leg ? ' → ' + rec.merchant.leg.toName : ' at ' + (rec.portName || 'her port'));
     if (rec.work) where = (rec.work.kind === 'cut' ? 'cutting in ' : 'skimming ') + rec.work.siteName +
                           ' for ' + rec.work.portName;
     if (rec.starName) where += ', ' + rec.starName;
@@ -1790,10 +1823,13 @@
    * FLEET tab, which only says "walk to her hatch" — so the two can never
    * disagree about whether she is here. Port ids are per system ('b7' is a
    * different dock at every star), so it has to be this star as well, and
-   * a ship under orders has left whatever clamp her record still names. */
+   * a ship under orders has left whatever clamp her record still names.
+   * A ship trading on your own account (fleettrade.js, 2026-12-28) is not
+   * "berthed here" even while she waits on your clamp: the row would offer
+   * her hatch, and taking command is refused until she is stood down. */
   function berthedWithYou(G, rec) {
     return !!(G && G.ship && G.ship.docked && rec && rec.port === G.ship.docked && !rec.order &&
-              !offBerth(rec) &&
+              !offBerth(rec) && !rec.merchant &&
               !rec.work && !rec.trade && !(rec.star && G.here && rec.star !== G.here.id));
   }
 
@@ -1849,7 +1885,13 @@
     list(G).forEach(function (rec) {
       var hull = C && C.HULLS ? C.HULLS[rec.hullId] : null;
       var where, doing;
-      if (rec.trade && TFr) {
+      /* TRADING ON YOUR ACCOUNT (fleettrade.js, 2026-12-28): where as a
+       * house's hull, and what she is doing with what she has made. */
+      var FTo = global.FleetTrade;
+      if (rec.merchant && FTo && FTo.phaseOf) {
+        where = rec.merchant.leg ? 'under way → ' + rec.merchant.leg.toName : (rec.portName || 'her port');
+        doing = 'trading on your account: ' + FTo.phaseOf(rec, t).replace(/^trading /, '') + '  ·  ' + FTo.madeWords(rec, t);
+      } else if (rec.trade && TFr) {
         var cc = TFr.contractFor(G, rec);
         where = rec.trade.leg ? 'under way → ' + rec.trade.leg.toName : (rec.portName || 'her port');
         doing = 'trading for ' + (cc ? cc.firmShort : 'a trading house') + ': ' + TFr.phaseOf(rec, t);
@@ -1886,6 +1928,9 @@
         /* Said in words, both ways: where the door is, and that this
          * screen is not it. */
         command: rec.partner ? rec.partner.name + '\'s ship: she flies with you, but she is not yours to command'
+               /* Trading on your account, the hatch is not the door
+                * (2026-12-28): Combat.commandRefusal refuses her. */
+               : rec.merchant ? 'to take command, stand her down first'
                : here ? 'berthed here — walk to her hatch to take command'
                : onStation(rec) ? 'to take command, order her to a port and walk to her hatch'
                : off && rec.follow ? 'to take command, dock: she berths with you'
