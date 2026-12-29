@@ -66,6 +66,29 @@ before they update.
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
 
+### Changed (2026-12-29, the tests take less time)
+
+- **Docking at a station works out faster.** Finding a hull her berth, her
+  deck and her way in asks the station's shape a great many questions, and
+  three of them were being asked the slow way: which door leaves are in the
+  way (every leaf was placed before asking whether the line came near it),
+  what floor is under a point (every face of the station, each time), and
+  where a berth's deck is (every nearby triangle, for a ray that can only
+  hit what is over it). Each now looks only where the answer can be. The
+  answers are the same ones: the floor on 40,500 points over all 105 station
+  models, and the deck of all 489 berths, compared before and after to the
+  last digit. In play it is a shorter pause when a station first loads; in
+  the tests it is the difference, since the slowest files do little else.
+  A cut-down `berthrefusal.test.js` went from 51 s to under half that.
+- **The test runner can run files side by side.** `npm run test:fast`, or
+  `node tools/run-tests.js --jobs 4`. Asked for nothing it still runs one
+  file at a time, as before. With `--jobs` it starts a file only when its
+  memory fits: each run records what every file cost on that machine, the
+  next run reads it, and a file with no record is taken to be as big as the
+  biggest. The slowest files start first. `--mem 12` sets the budget in GB.
+- **Saves:** unaffected. Nothing in the game's rules or a save's contents
+  changed, and the save version is still 6.
+
 ### Added (2026-12-29, braking a re-entry)
 
 - **The re-entry autopilot now brakes for you.** After the burn it waits,

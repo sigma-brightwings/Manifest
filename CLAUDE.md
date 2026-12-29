@@ -79,6 +79,13 @@ time when anything else heavy (a headless browser, another worktree's
 suite) is running: the full suite died of memory on 2026-11-02 doing
 exactly that, in `berths.test.js`.
 
+`npm run test:fast` (`--jobs auto`, or `--jobs N --mem GB`) runs files side
+by side, and is safe against that same death only because it admits a file
+when its recorded peak fits the memory budget (`.test-costs.json`, written
+by every run, per machine). It measures free memory once, when it starts:
+so it is for a machine with nothing else heavy on it, and beside a headless
+browser the rule above still stands.
+
 Suites print `ok` / `FAIL` and exit non-zero. **They are blind to layout** —
 a test can prove a panel's quad projects where it should, never that the
 panel is readable. Anything visual has to be looked at.

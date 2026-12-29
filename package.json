@@ -26,6 +26,7 @@
     "plans": "node tools/bake-plans.js",
     "test": "node tools/run-tests.js",
     "test:list": "node tools/run-tests.js --list",
+    "test:fast": "node tools/run-tests.js --jobs auto",
     "test:core": "node tools/run-tests.js core",
     "test:render": "node tools/run-tests.js render",
     "test:view": "node tools/run-tests.js view",
