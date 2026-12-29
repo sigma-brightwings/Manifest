@@ -3595,7 +3595,7 @@
    * Nothing here draws from the rng. */
   var PLACARD_SKIP = { passage: true, cross: true, lobby: true };
   function navalPlacards(m, p) {
-    var rooms = p.rooms.filter(function (r) { return r.kind === 'naval'; });
+    var rooms = p.rooms.filter(function (r) { return r.kind === 'naval' || r.plain; });
     /* What was signed, room ids, for test/shipdeck.test.js. */
     var signed = p.naval ? (p.naval.placards = p.naval.placards || {}) : {};
     function nameOf(r) {
@@ -3661,25 +3661,25 @@
     });
   }
   function navalMesh(m, pal, p) {
-    var rs = p.rooms.filter(function (r) { return r.kind === 'naval'; });
+    var rs = p.rooms.filter(function (r) { return r.kind === 'naval' || r.plain; });
     if (p.naval) p.naval.spill = [];
     rs.forEach(function (r) {
       var fy = deckFy(p, r.deck), h = r.y1, cy = fy + h;
       var wall = pal[NAVAL_TINT[r.sub] || 'wall'] || pal.wall;
       var floor = r.sub === 'passage' || r.sub === 'cross' || r.sub === 'lobby' || r.sub === 'tunnel' ? pal.passFloor : pal.floor;
-      flatQuad(m, r.x0, r.x1, r.z0, r.z1, fy, floor, 'floor');
+      if (r.kind !== 'airlock') flatQuad(m, r.x0, r.x1, r.z0, r.z1, fy, floor, 'floor');   // a designed ship's is laid round its well (customdeck.js)
       flatQuad(m, r.x0, r.x1, r.z0, r.z1, cy, pal.ceil, 'ceil');
       /* Each wall, round its doorways. */
       var cuts = { x0: [], x1: [], z0: [], z1: [] };
       p.doors.forEach(function (d) {
         if (d.deck !== r.deck || !d.wall) return;
         if (d.axis === 'x') {
-          if (Math.abs(d.wall[0] - r.x1) < 1e-4 && d.zc > r.z0 && d.zc < r.z1) cuts.x1.push(d.zc);
-          if (Math.abs(d.wall[1] - r.x0) < 1e-4 && d.zc > r.z0 && d.zc < r.z1) cuts.x0.push(d.zc);
+          if (Math.abs(d.wall[0] - r.x1) < 1e-4 && d.zc > r.z0 && d.zc < r.z1) cuts.x1.push({ c: d.zc, hw: d.hw || DOOR_HW });
+          if (Math.abs(d.wall[1] - r.x0) < 1e-4 && d.zc > r.z0 && d.zc < r.z1) cuts.x0.push({ c: d.zc, hw: d.hw || DOOR_HW });
         } else {
           var xc = d.xc !== undefined ? d.xc : 0;
-          if (Math.abs(d.wall[0] - r.z1) < 1e-4 && xc > r.x0 && xc < r.x1) cuts.z1.push(xc);
-          if (Math.abs(d.wall[1] - r.z0) < 1e-4 && xc > r.x0 && xc < r.x1) cuts.z0.push(xc);
+          if (Math.abs(d.wall[0] - r.z1) < 1e-4 && xc > r.x0 && xc < r.x1) cuts.z1.push({ c: xc, hw: d.hw || DOOR_HW });
+          if (Math.abs(d.wall[1] - r.z0) < 1e-4 && xc > r.x0 && xc < r.x1) cuts.z0.push({ c: xc, hw: d.hw || DOOR_HW });
         }
       });
       /* The reactor's window through the bulkhead between reactor and
@@ -3699,7 +3699,7 @@
       function wallRun(side) {
         var alongX = side === 'z0' || side === 'z1', fixed = r[side], a0 = alongX ? r.x0 : r.z0, a1 = alongX ? r.x1 : r.z1;
         var P = function (u, y) { return alongX ? [u, y, fixed] : [fixed, y, u]; };
-        var holes = cuts[side].map(function (cc) { return { u0: cc - DOOR_HW, u1: cc + DOOR_HW, v0: fy, v1: fy + DOOR_H }; })
+        var holes = cuts[side].map(function (cc) { return { u0: cc.c - cc.hw, u1: cc.c + cc.hw, v0: fy, v1: fy + DOOR_H }; })
           .concat(windows[side]);
         wallHoles(m, P, a0, a1, fy, cy, holes, wall);
       }
@@ -3755,7 +3755,7 @@
         ['x0', 'x1', 'z0', 'z1'].forEach(function (side) {
           if (side === skip) return;
           var alongX = side === 'z0' || side === 'z1', inward = side === 'x0' || side === 'z0' ? e : -e, fixed = r[side] + inward;
-          var holes = cuts[side].map(function (cc) { return { u0: cc - DOOR_HW, u1: cc + DOOR_HW, v0: fy, v1: fy + DOOR_H }; }).concat(windows[side]);
+          var holes = cuts[side].map(function (cc) { return { u0: cc.c - cc.hw, u1: cc.c + cc.hw, v0: fy, v1: fy + DOOR_H }; }).concat(windows[side]);
           holeRects(alongX ? r.x0 : r.z0, alongX ? r.x1 : r.z1, fy, cy, holes).forEach(function (h) {
             var P = function (u, y) { return alongX ? [u, y, fixed] : [fixed, y, u]; };
             surfs.push({ poly: [P(h.u0, h.v0), P(h.u1, h.v0), P(h.u1, h.v1), P(h.u0, h.v1)], base: wall });
@@ -3794,16 +3794,17 @@
       if (!(d.naval || d.navalFrame) || !d.wall) return;
       var fy = deckFy(p, d.deck), t0 = d.wall[0], t1 = d.wall[1];
       if (t1 - t0 < 1e-4) return;
+      var HW = d.hw || DOOR_HW;                 // a designed ship's can be narrower
       if (d.axis === 'x') {
-        [d.zc - DOOR_HW, d.zc + DOOR_HW].forEach(function (z) { quad(m, [t0, fy, z], [t1, fy, z], [t1, fy + DOOR_H, z], [t0, fy + DOOR_H, z], pal.jamb); });
-        quad(m, [t0, fy + DOOR_H, d.zc - DOOR_HW], [t1, fy + DOOR_H, d.zc - DOOR_HW], [t1, fy + DOOR_H, d.zc + DOOR_HW], [t0, fy + DOOR_H, d.zc + DOOR_HW], pal.jamb);
-        quad(m, [t0, fy + 0.002, d.zc - DOOR_HW], [t1, fy + 0.002, d.zc - DOOR_HW], [t1, fy + 0.002, d.zc + DOOR_HW], [t0, fy + 0.002, d.zc + DOOR_HW], d.fit === 'Z' ? pal.hazard : pal.passFloor);
+        [d.zc - HW, d.zc + HW].forEach(function (z) { quad(m, [t0, fy, z], [t1, fy, z], [t1, fy + DOOR_H, z], [t0, fy + DOOR_H, z], pal.jamb); });
+        quad(m, [t0, fy + DOOR_H, d.zc - HW], [t1, fy + DOOR_H, d.zc - HW], [t1, fy + DOOR_H, d.zc + HW], [t0, fy + DOOR_H, d.zc + HW], pal.jamb);
+        quad(m, [t0, fy + 0.002, d.zc - HW], [t1, fy + 0.002, d.zc - HW], [t1, fy + 0.002, d.zc + HW], [t0, fy + 0.002, d.zc + HW], d.fit === 'Z' ? pal.hazard : pal.passFloor);
       } else {
         /* A lift's landing is on the centreline and carries no xc. */
         var xc = d.xc !== undefined ? d.xc : 0, sill = d.fit === 'Z' || d.navalFrame ? pal.hazard : pal.passFloor;
-        [xc - DOOR_HW, xc + DOOR_HW].forEach(function (x) { quad(m, [x, fy, t0], [x, fy, t1], [x, fy + DOOR_H, t1], [x, fy + DOOR_H, t0], pal.jamb); });
-        quad(m, [xc - DOOR_HW, fy + DOOR_H, t0], [xc + DOOR_HW, fy + DOOR_H, t0], [xc + DOOR_HW, fy + DOOR_H, t1], [xc - DOOR_HW, fy + DOOR_H, t1], pal.jamb);
-        quad(m, [xc - DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t0], [xc + DOOR_HW, fy + 0.002, t1], [xc - DOOR_HW, fy + 0.002, t1], sill);
+        [xc - HW, xc + HW].forEach(function (x) { quad(m, [x, fy, t0], [x, fy, t1], [x, fy + DOOR_H, t1], [x, fy + DOOR_H, t0], pal.jamb); });
+        quad(m, [xc - HW, fy + DOOR_H, t0], [xc + HW, fy + DOOR_H, t0], [xc + HW, fy + DOOR_H, t1], [xc - HW, fy + DOOR_H, t1], pal.jamb);
+        quad(m, [xc - HW, fy + 0.002, t0], [xc + HW, fy + 0.002, t0], [xc + HW, fy + 0.002, t1], [xc - HW, fy + 0.002, t1], sill);
       }
     });
     navalPlacards(m, p);
@@ -4346,14 +4347,14 @@
     var lv = {};
     p.doors.forEach(function (d) {
       if (!d.naval || d.arch || !d.wall) return;
-      var mid = (d.wall[0] + d.wall[1]) / 2, out = [];
+      var HW = d.hw || DOOR_HW, mid = (d.wall[0] + d.wall[1]) / 2, out = [];
       [-1, 1].forEach(function (s) {
         var m = mesh();
         if (d.axis === 'x') {
-          var z0 = s < 0 ? d.zc - DOOR_HW : d.zc, z1 = s < 0 ? d.zc : d.zc + DOOR_HW;
+          var z0 = s < 0 ? d.zc - HW : d.zc, z1 = s < 0 ? d.zc : d.zc + HW;
           box(m, mid - LEAF_T / 2, fy0 + 0.005, z0, mid + LEAF_T / 2, fy0 + DOOR_H - 0.01, z1, d.fit === 'Z' ? pal.hazardDark : pal.leaf);
         } else {
-          var x0 = s < 0 ? d.xc - DOOR_HW : d.xc, x1 = s < 0 ? d.xc : d.xc + DOOR_HW;
+          var x0 = s < 0 ? d.xc - HW : d.xc, x1 = s < 0 ? d.xc : d.xc + HW;
           box(m, x0, fy0 + 0.005, mid - LEAF_T / 2, x1, fy0 + DOOR_H - 0.01, mid + LEAF_T / 2, d.fit === 'Z' ? pal.hazardDark : pal.leaf);
         }
         out.push(m);
@@ -5084,6 +5085,18 @@
      * is moved down to its deck at the end: on a decked hull the main deck
      * (below), on a raised cockpit (RAISED) the deck the stair comes down
      * to. Built at the cockpit's floor height like every leaf is. */
+    /* A SHIP SOMEBODY DESIGNED (2026-12-28, customdeck.js): the same glass
+     * nose, and behind it her own rooms, each drawn where it is. */
+    if (p.custom && global.CustomDeck) {
+      var fitC = mesh(), helmC = p.items.filter(function (it) { return it.kind === 'seat'; })[0];
+      bulkhead(room, pal, fy, dB.wall[1], g.sideX, cy, dB.wall[0], DOOR_HW, fy + DOOR_H, true);
+      navalMesh(room, pal, p);
+      var lampsC = global.CustomDeck.roomMesh({ mesh: mesh, quad: quad, tri: tri, box: box, plate: plate }, room, pal, p);
+      var mountsC = screenMounts(fitC, pal, g, p, spec, dB.wall[1]);
+      pilotChair(seat, pal, fy, helmC ? helmC.x : 0);
+      return { cues: null, room: room, portals: portals, seat: seat, lampOk: lampsC.lampOk, lampNo: lampsC.lampNo, car: null, tram: null, lampDy: 0, launch: null,
+               fittings: fitC.f.length ? fitC : null, kit: kitMesh(pal, p, g, fy, 0), mounts: mountsC, leaves: navalLeaves(pal, p, fy) };
+    }
     var shipRoom = room, shipPortals = portals, dyMain = 0, rs = p.raised;
     var crewSeg = null;
     function deckSeg(r) { return crewSeg && r && r.deck === 'crew' ? crewSeg : room; }

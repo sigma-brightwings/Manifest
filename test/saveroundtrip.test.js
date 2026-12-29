@@ -63,6 +63,8 @@ function bareCareer(t) {
 /* Keys the payload carries that are NOT expected to land on G under
  * their own name. Each is a judgement, so each is written down. */
 var EXEMPT = {
+  designs: 'the drawings of ships you designed, which go back into the hull ' +
+     'table (yarddesign.js unpack; its own test has the round trip)',
   v: 'the save epoch itself - read by readSlot to decide whether the ' +
      'payload may be loaded at all, and never career state',
   stationMin: 'how big the smallest station of each type was when it was ' +
