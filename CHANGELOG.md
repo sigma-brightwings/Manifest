@@ -73,6 +73,127 @@ and on foot from pad 3 there: the tube is 30 m.
 same pad, which is nearer the hub than it was. One saved on another
 ordinary pad stays on it until she next lands there.
 
+### Added (2026-12-29, braking a re-entry)
+
+- **The re-entry autopilot now brakes for you.** After the burn it waits,
+  slows down before the air can heat the hull, comes down over the target and
+  holds 5 km above it. Any thrust key hands her back to you.
+- **Over a port,** it locks the port as it arrives. Press T twice to dock.
+- **The page shows the braking before you commit:** when it starts, when she
+  stops, and how hot she gets. If it cannot be done, it says why, for example
+  when her engine is too weak to hold her up on that world.
+- **B turns braking off** if you would rather fly the descent yourself.
+- Already falling towards the target? `\` on the re-entry page brakes from
+  where you are.
+
+**Saves:** carry on. The autopilot itself is not saved: load a game in the
+middle of a descent and you have to start it again.
+
+### Added (2026-12-29, aiming a re-entry)
+
+- **A re-entry can be aimed at a place on the ground.** Press Shift+Y on the
+  orbit map, the node planner or the survey map to open the re-entry page. It
+  uses the survey map's own X and Y, and needs no survey instrument.
+- **Three ways to set the target:** click the map, press Enter and type X and
+  Y, or pick a port from the list, sea ports included. On the survey map,
+  Shift+Y takes the cell you have pinned.
+- **Y plans the burn.** It allows for the world turning, the air, and the
+  minutes a burn takes. `\` flies it, like any other planned burn. When an
+  orbit has no way down to the target, it says why.
+- **The page shows where she will come down,** how far that is from the
+  target, when she meets the air and how fast. It keeps up as you fly, so you
+  can correct by hand. It is the fall with nobody at the controls: you still
+  have to slow her down and land her.
+- **It warns you when the heat would destroy her,** and at what height. Most
+  hulls cannot meet the air at orbital speed, so slow down first. Slowing
+  brings her down short of the target; the page follows as you do it.
+- The target is also marked on the world itself, on the orbit map and out of
+  the window, and is kept in your save.
+
+### Fixed (2026-12-29, falling through air)
+
+- **The predicted impact point was wrong for any path through air,** often by
+  hundreds of kilometres. In each step of a prediction, the air was left
+  where the planet had been when the step began. It now moves with the
+  planet. A descent under time warp is flown correctly for the same reason;
+  at normal speed the difference is too small to notice.
+- On the survey map, the line saying why nothing is being mapped no longer
+  prints underneath the drone button.
+
+**Saves:** carry on. An older save simply has no re-entry target yet.
+
+### Fixed (2026-12-29, leaving a sea port)
+
+- **The dome over your pad opens once.** Launch clearance opened it, and then
+  the ride out snapped it shut and opened it a second time.
+- **A sea port stays in sight on the way up**, whichever way you are facing,
+  until you are ten kilometres away. From any pad, a ship facing out to sea lost
+  sight of her dome, the deck under her and the whole port.
+- **A new career starts with a clean drawing board.** A design left half drawn at
+  a shipyard used to carry over into the next career.
+
+### Added (2026-12-28, order a ship you designed)
+
+- **Design your own, at any shipyard.** It is at the top of the yard's HULLS
+  list and opens the ship designer over your career. Draw a ship from nothing,
+  or open a copy of one of the game's and change it. Leaving keeps the drawing.
+- **Everything has a cost.** Every room by its type and size, and every door,
+  lift, ladder and extra deck, each as materials and labour. The price and the
+  full bill are there as you draw, with what she would carry.
+- **Pay with what you have.** At signing, choose how much of each material comes
+  out of your hold; the rest, and the labour, is credits. Tonnes bonded to a
+  contract and stolen goods are not offered.
+- **She is built and handed over** at that yard like any ordered ship: a day for
+  size S, two for M, three for L. She comes with no guns or shield.
+- **Her outside is made from her rooms**, plain and boxy, with landing legs, gun
+  mounts, engines and a way out that suits her. Her inside is the plan you drew,
+  furnished, and you can walk all of it.
+- **Walk it goes to every deck**, by the design's own lifts, stairs and ladders.
+- The designer draws where the glass nose goes, and lists what a yard would
+  refuse beside the other problems.
+- Size XL cannot be ordered yet. A copy of a game ship costs about what ships of
+  her size do, not what that ship does, and has figures for her size and rooms.
+
+**Saves**: careers from before this load unchanged. A designed ship is saved as
+her drawing. If a drawing cannot be read back, that ship returns as a stock hull
+of her size, and the game says so.
+
+### Changed (2026-12-28, the ship and station designer)
+
+The designer was hard to use: rooms that looked joined were not, a hallway
+could not be run to another room, a lift stayed on the deck it was put on, and
+there was no way to start from a ship that already existed.
+
+- **Rooms snap together.** Near a wall, a room goes to it and gets its door.
+  The outline says before you let go what it will join, or what is in the way.
+  Shift turns the snapping off.
+- **Rooms can be changed after they are placed.** Drag one to move it, pull its
+  edges to stretch it, copy it, turn it, name it. Its doors go with it. Undo and
+  redo cover everything, opening another design included.
+- **Hallways lay themselves.** Drag from one room to another and the hallway
+  finds its way round what is between, with a door at each end. If there is no
+  way through, nothing is placed and it says so.
+- **Decks join up.** A lift takes in every deck it can and carries on to a new
+  one; its top and bottom can be set. Ladders go between two rooms, one over the
+  other. The decks are listed at the side, with the whole ship from the side,
+  and the deck below shows faintly.
+- **Open any ship in the game.** All 23 open with every room, door, deck, lift
+  and ladder, as a copy: the game's own ship is never changed. The Carrier's
+  stowage shows as cut off because nobody can walk there in the game either.
+- **A new screen.** Buttons for everything the keys do, parts with pictures, and
+  a list of problems that takes you to each one. Help lists the keys, and the
+  old ones still work.
+- **A design knows its size.** S, M, L or XL, from the floor area that sets the
+  game's own hulls apart, with a note of any room every hull of that size has
+  and the design does not.
+- **Saving asks first** when another design already has that name.
+
+Rooms in a ship plan now start at the sizes the game's ships use, not a
+station's. A design still cannot be flown: the game does not build ships from
+plans yet, and Walk it covers one deck at a time.
+
+**Saves:** unaffected. Designs saved before this open as they did.
+
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
 His lessons ended by handing you the Patience and pointing at two tabs.
