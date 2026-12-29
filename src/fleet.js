@@ -319,6 +319,24 @@
     };
   }
 
+  /* WAGES TO AN INSTANT, FOR PEOPLE WHO ARE NOT AT A DESK (2026-12-28,
+   * shippod.js). The crew of a ship of yours that was lost are paid to the
+   * moment she was lost, again to the moment you take them out of her pod,
+   * or to the day a tender lands them, so nobody joins your books or a
+   * port's hiring list owed or overpaid. It is payCrew, charged to your
+   * credits: whole days, as all pay is, and as many of them as you can
+   * cover. The week of grace is a desk's business and is not judged here:
+   * people in a pod cannot walk out. Answers what was paid and the day
+   * they are now paid to. */
+  function settleWages(G, crew, from, t) {
+    var Crew = global.Crew, s = G && G.ship;
+    if (!Crew || !s) return { cr: 0, days: 0, paidTo: from, unpaid: 0 };
+    if (from === undefined || from === null) from = t;
+    var pay = payCrew(Crew, crew || [], from, t, s.credits || 0);
+    if (pay.cr > 0) s.credits -= pay.cr;
+    return { cr: pay.cr, days: pay.days, paidTo: from + pay.days * Crew.WAGE_DAY, unpaid: pay.unpaid };
+  }
+
   function graceLeft(unpaidDays) {
     var left = 7 - unpaidDays;
     return left <= 0 ? 'their week is up — they walk at the next desk'
@@ -811,10 +829,52 @@
     return best;
   }
 
+  /* WHAT ORBIT IS THIS (2026-12-28, lifted out of meetHere for shippod.js).
+   * One rule for "the orbit through this place and speed", asked by a
+   * fleet order that says "come to where I am" and by the pod of a ship of
+   * yours that was lost there: the body whose pull governs (Sim.frameBody,
+   * the star if none) and the conic through that position and velocity,
+   * when it is one a thing can stay on: closed, clear of the ground and
+   * the air, under 0.95 eccentric and inside that body's reach. Otherwise
+   * (falling, escaping, or `opt.round`, which meetHere sets when you are
+   * landed) a round orbit at that height, or the lowest safe one, in the
+   * same plane. `opt.host` names the body when the caller knows it (the
+   * world you are landed on). Answers { host: id, el }, and `el` carries
+   * `m0`, so it goes straight back into Kepler.state. */
+  function holdOrbit(sys, pos, vel, t, opt) {
+    var S = global.Sim, K = global.Kepler, V = global.V || global.Vec3;
+    var host = (opt && opt.host) || S.frameBody(pos, sys, t);
+    if (!host || !sys.byId[host.id]) host = sys.root;
+    var hs = S.bodyState(host, sys, t);
+    var r = V.sub(pos, hs.pos), v = V.sub(vel, hs.vel);
+    var el = K.elementsFromState(r, v, host.mu);
+    var floor = Math.max(host.radius * 1.05, host.radius + ((host.atmosphere && host.atmosphere.top) || 0) * 1.02);
+    var reach = S.soiRadius ? S.soiRadius(host) : 0;
+    /* An orbit she can hold: closed, clear of the ground, and inside the
+     * world's own reach. Landed, falling or escaping, she takes a round
+     * orbit at your height (or the lowest safe one) in your own plane. */
+    /* `held` says which it was (2026-12-28): true when the orbit handed
+     * back is the conic she was on, false when a round one was put in its
+     * place. shippod.js asks, because a pod must leave a lost ship at the
+     * velocity she had, and a round orbit in place of an escaping path
+     * does not have it. */
+    var held = true;
+    if ((opt && opt.round) || !el.closed || !(el.periapsis > floor) || !(el.e < 0.95) || (reach > 0 && el.apoapsis > reach)) {
+      held = false;
+      var rl = Math.max(V.len(r), floor * 1.05), up = V.norm(r);
+      var h = V.cross(r, v);
+      if (!(V.len(h) > 1e-6 * V.len(r))) h = V.cross(r, { x: 0.3, y: 0.1, z: 1 });
+      var along = V.norm(V.cross(h, up));
+      el = K.elementsFromState(V.scale(up, rl), V.scale(along, Math.sqrt(host.mu / rl)), host.mu);
+    }
+    return { host: host.id, body: host, held: held, floor: floor, reach: reach,
+             el: { a: el.a, e: el.e, inc: el.inc, lan: el.lan, argp: el.argp, m0: el.m - K.meanMotion(el.a, host.mu) * t } };
+  }
+
   /* Where you are, as an order can carry it: { ok, star, starName, name,
    * port } on a clamp, { ok, ..., host, el } in flight. */
   function meetHere(G) {
-    var s = G && G.ship, sys = G && G.sys, S = global.Sim, K = global.Kepler, V = global.V || global.Vec3;
+    var s = G && G.ship, sys = G && G.sys;
     if (!s || !sys) return { ok: false, why: 'no ship to come to' };
     if (G.hyper) return { ok: false, why: 'you are in slipspace - there is nowhere to send her' };
     var t = G.t || 0, out = { ok: true, star: G.here ? G.here.id : (sys.starId || null), starName: G.here ? G.here.name : null };
@@ -822,26 +882,11 @@
       out.port = s.docked; out.name = sys.byId[s.docked].name;
       return out;
     }
-    var host = s.landed && s.landedOn ? (s.landedOn.id ? s.landedOn : sys.byId[s.landedOn]) : S.frameBody(s.pos, sys, t);
-    if (!host || !sys.byId[host.id]) host = sys.root;
-    var hs = S.bodyState(host, sys, t);
-    var r = V.sub(s.pos, hs.pos), v = V.sub(s.vel, hs.vel);
-    var el = K.elementsFromState(r, v, host.mu);
-    var floor = Math.max(host.radius * 1.05, host.radius + ((host.atmosphere && host.atmosphere.top) || 0) * 1.02);
-    var reach = S.soiRadius ? S.soiRadius(host) : 0;
-    /* An orbit she can hold: closed, clear of the ground, and inside the
-     * world's own reach. Landed, falling or escaping, she takes a round
-     * orbit at your height (or the lowest safe one) in your own plane. */
-    if (s.landed || !el.closed || !(el.periapsis > floor) || !(el.e < 0.95) || (reach > 0 && el.apoapsis > reach)) {
-      var rl = Math.max(V.len(r), floor * 1.05), up = V.norm(r);
-      var h = V.cross(r, v);
-      if (!(V.len(h) > 1e-6 * V.len(r))) h = V.cross(r, { x: 0.3, y: 0.1, z: 1 });
-      var along = V.norm(V.cross(h, up));
-      el = K.elementsFromState(V.scale(up, rl), V.scale(along, Math.sqrt(host.mu / rl)), host.mu);
-    }
-    out.host = host.id;
+    var on = s.landed && s.landedOn ? (s.landedOn.id ? s.landedOn : sys.byId[s.landedOn]) : null;
+    var ho = holdOrbit(sys, s.pos, s.vel, t, { host: on, round: !!s.landed }), host = ho.body;
+    out.host = ho.host;
     out.name = (s.landed ? 'over ' : 'off ') + (host === sys.root ? (out.starName || 'the star') : host.name);
-    out.el = { a: el.a, e: el.e, inc: el.inc, lan: el.lan, argp: el.argp, m0: el.m - K.meanMotion(el.a, host.mu) * t };
+    out.el = ho.el;
     var np = nearestPortTo(sys, host);
     if (np) { out.near = np.id; out.nearName = np.name; }
     return out;
@@ -1841,7 +1886,7 @@
     BERTH_WEEK: BERTH_WEEK, BERTH_CAP: BERTH_CAP,
     RESALE: RESALE,
     /* standing orders */
-    canOrder: canOrder, quote: quote, order: order, meetHere: meetHere, planCome: planCome, come: come, onStation: onStation,
+    canOrder: canOrder, quote: quote, order: order, meetHere: meetHere, holdOrbit: holdOrbit, settleWages: settleWages, planCome: planCome, come: come, onStation: onStation,
     corridorShip: corridorShip, STATION_KM: STATION_KM, JUMP_CLEAR_S: JUMP_CLEAR_S, CLOSE_UP_S: CLOSE_UP_S, CLOSE_UP_KM: CLOSE_UP_KM,
     eta: eta, planLeg: planLeg, forgetRoute: forgetRoute,
     routeFor: routeFor, syncRoutes: syncRoutes, tick: tick,

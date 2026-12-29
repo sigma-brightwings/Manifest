@@ -258,7 +258,16 @@
    * somebody picked up out of a suit would have forgotten what you agreed
    * to pay. `out` is where they are, not who they are, so it stays behind. */
   var PERSON = ['id', 'name', 'role', 'rating', 'title', 'years', 'age', 'born', 'home', 'why', 'wage', 'wageMul',
-                'knack', 'partner', 'friendOf', 'from'];
+                'knack', 'partner', 'friendOf', 'from',
+                /* When and where they signed on with you (sign, 2026-12-28):
+                 * a person's, so a copy keeps it through a pod and a hall. */
+                'signedT', 'signedAt'];
+  /* Somebody a list can show and a desk can sign: a name, one of the
+   * roles there are, a rating (2026-12-28). */
+  function isPerson(p) {
+    return !!p && typeof p === 'object' && typeof p.name === 'string' && typeof p.role === 'string' &&
+           Object.prototype.hasOwnProperty.call(ROLES, p.role) && typeof p.rating === 'number' && isFinite(p.rating);
+  }
   function carry(p) {
     var out = {};
     PERSON.forEach(function (k) { if (p[k] !== undefined) out[k] = p[k]; });
@@ -328,8 +337,31 @@
       }
       return p;
     }
+    /* PEOPLE A TENDER LANDED HERE (shippod.js, 2026-12-28, Follow me
+     * stage 2). The crew of a ship of yours that was lost, brought in from
+     * her pod, are at this port looking for a berth, and they head the
+     * list: the people themselves, at the wage they had, not a roll of the
+     * hall. They do not count against the hall's own number. This takes
+     * no G, as it never has: the list is read from the running game, as
+     * `handsTaken` is above, and matched on the star as well as the port
+     * because a port's id is numbered inside its system (hallKey). Their
+     * `handsTaken` mark stays set all the while, so the hall never also
+     * offers the generated person they were hired as. */
+    var ashore = (Gm && Array.isArray(Gm.ashore)) ? Gm.ashore : [], hereId = Gm && Gm.here ? Gm.here.id : null;
+    for (var ai = 0; ai < ashore.length; ai++) {
+      var ap = ashore[ai];
+      /* ONLY SOMEBODY WHO IS A PERSON (2026-12-28, the review). Any truthy
+       * `person` went on the list, and the crew page reads each row's
+       * role by name: one landed entry with no role, from a damaged save,
+       * threw on every draw of this port's crew page, so nobody could be
+       * hired or paid off here. Save.restore drops such an entry; this is
+       * the list refusing it too. */
+      if (ap && isPerson(ap.person) && ap.port === port.id && ap.star === hereId) out.push(ap.person);
+    }
+    var landedN = out.length;
+    want += landedN;
     for (var j = 0; j < all.length && out.length < want; j++) out.push(person(all[j]));
-    if (head && !out.some(function (p) { return p.role === 'engineer'; })) {
+    if (head && out.length > landedN && !out.some(function (p) { return p.role === 'engineer'; })) {
       for (; j < all.length; j++) {
         var e = person(all[j]);
         if (e.role === 'engineer') { out[out.length - 1] = e; break; }
@@ -341,10 +373,56 @@
   /* SIGNED IS SIGNED (2026-12-16). The hall's people go on existing, so one
    * of yours has to be kept out of it: while they are yours, and for good if
    * they never come back. Paid off, they go back to looking for work. */
-  function sign(G, p) {
-    (G.ship.crew = aboard(G.ship).slice()).push(p);
-    (G.handsTaken = G.handsTaken || {})[p.id] = 1;
+  /* WHEN AND WHERE (2026-12-28, Follow me stage 2). `where` is the port's
+   * name, passed by the two desks that sign a hand (screens.js, dialogue.js),
+   * and with the clock it is kept on the person: the roll of the lost says
+   * how long somebody had been with you, and that cannot be worked out
+   * afterwards. A hand signed before this has neither and says so
+   * (servedWords). And somebody a tender landed (G.ashore, shippod.js) who
+   * signs again is off that port's list. */
+  /* EVERY WAY ONTO A CREW GOES THROUGH `join` (2026-12-28, the review of
+   * the finished stage). sign() was the only thing that wrote when and
+   * where, and three other ways onto a crew pushed the person straight
+   * onto the list: a hand poached in conversation (dialogue.js), a friend
+   * who joins on a favour, as crew or as the pilot of her own ship
+   * (favours.js), and a hand moved between your ships' books
+   * (outposts.js, shippod.js). So the roll of the lost, which is how a
+   * death is meant to be felt, said "aboard since before the ledger was
+   * kept" of somebody who joined last week. Now:
+   *
+   *   stamp(p, t, where)  writes the two fields and nothing else: for a
+   *                       hand who joins a ship that is not the one you
+   *                       fly (a partner in her own);
+   *   join(G, ship, p, where, opt)  puts `p` on `ship`'s books and stamps
+   *                       her, at `opt.t` or the clock. With `opt.keep`
+   *                       she is somebody already yours being moved from
+   *                       one of your ships' books to another: what she
+   *                       has is kept, and if she has nothing none is
+   *                       made up, because she did not join today.
+   *
+   * `where` is a port's name when there is one. A hand who joins in open
+   * space has a day and no place, and her line says the days. */
+  function stamp(p, t, where) {
+    p.signedT = (typeof t === 'number' && isFinite(t)) ? t : 0;
+    if (where) p.signedAt = String(where); else delete p.signedAt;
     return p;
+  }
+  function join(G, ship, p, where, opt) {
+    (ship.crew = aboard(ship).slice()).push(p);
+    if (!(opt && opt.keep)) stamp(p, opt && typeof opt.t === 'number' ? opt.t : ((G && G.t) || 0), where);
+    return p;
+  }
+  function sign(G, p, where) {
+    join(G, G.ship, p, where);
+    (G.handsTaken = G.handsTaken || {})[p.id] = 1;
+    if (Array.isArray(G.ashore)) G.ashore = G.ashore.filter(function (a) { return !(a && a.person && a.person.id === p.id); });
+    return p;
+  }
+  /* How long they have been with you, in words for the roll and the log. */
+  function servedWords(p, t) {
+    if (!p || typeof p.signedT !== 'number') return 'aboard since before the ledger was kept';
+    var days = Math.max(0, Math.floor(((t || 0) - p.signedT) / DAY));
+    return days + (days === 1 ? ' day' : ' days') + ' aboard' + (p.signedAt ? ', signed on at ' + p.signedAt : '');
   }
   /* A crew that leaves together - unpaid, or with a ship sold from under
    * them - goes back to looking for work like anybody else. */
@@ -702,8 +780,9 @@
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
-    MIX: MIX, mixFor: mixFor, carry: carry, sign: sign, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
+    MIX: MIX, mixFor: mixFor, carry: carry, isPerson: isPerson, sign: sign, join: join, stamp: stamp, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
+    servedWords: servedWords,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,
     turretCrewing: turretCrewing, canBeOrdered: canBeOrdered,
     KNACKS: KNACKS, GUNNERY_MAX: GUNNERY_MAX, knackOf: knackOf, gunnery: gunnery,

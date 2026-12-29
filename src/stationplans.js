@@ -153,6 +153,37 @@
     hangar:     { group: 'subsystems', label: 'Hangar', w: 20, d: 20, h: 8, layer: 'both', kinds: ALL },
     tram:       { group: 'subsystems', label: 'Tram line', w: 4, d: 20, h: 3, layer: 'walk', kinds: ALL, resizable: true }
   };
+  /* Rooms the game's ships have that no station piece stood for (2026-12-28),
+   * so that a game ship opened in the designer keeps every one of them. */
+  var SHIP_ROOMS = {
+    medbay: ['Medbay', 2.6, 3.2], radio: ['Radio room', 2, 2.2], fleet: ['Fleet room', 2.6, 2.8],
+    mess: ['Mess', 5, 6], lounge: ['Lounge', 4, 5], office: ['Office', 3, 3], stores: ['Stores', 3, 4],
+    workshop: ['Workshop', 4, 5], magazine: ['Magazine', 4, 5], compartment: ['Compartment', 3, 3]
+  };
+  Object.keys(SHIP_ROOMS).forEach(function (id) {
+    var q = SHIP_ROOMS[id];
+    BASE['ship:' + id] = { group: 'subsystems', label: q[0], w: q[1], d: q[2], h: 2.4, layer: 'walk', kinds: ['ship'] };
+  });
+  /* How big a piece starts in a SHIP plan. The sizes above are a port's; a
+   * 10 x 8 m reactor room is wider than most hulls. Measured from the decks
+   * the game builds (shipdeck.js), walls included. Every room in a ship
+   * plan can be stretched from there. */
+  var SHIP_SIZE = {
+    airlock: [2.6, 4], cargolift: [4, 4], lift: [2.2, 2.2], spine: [1.5, 8], junction: [2.4, 2.4], vestibule: [2.4, 2.2],
+    stairs: [1.6, 4], service: [1.2, 6], crewelevator: [2.2, 2.2], reactor: [3.2, 4], reactorctl: [3.2, 3],
+    engine: [3, 4], lifesupport: [2.4, 2.4], quarters: [2.8, 4], cargo: [4.4, 6], cockpit: [2.8, 3], bridge: [2.8, 5],
+    tram: [3, 20]
+  };
+  var SHIP_MODULE = [2.4, 2.4];
+  function sizeOf(id, kind) {
+    var def = PIECES[id], s = kind === 'ship' ? (def.group === 'modules' ? SHIP_MODULE : SHIP_SIZE[id]) : null;
+    return s ? { w: s[0], d: s[1] } : { w: def.w, d: def.d };
+  }
+  function resizable(plan, id) {
+    var def = PIECES[id];
+    return !!def.resizable || (plan.kind === 'ship' && def.group !== 'berths');
+  }
+
   /* The subsystems, by the names the ship decks use for their rooms. */
   var SUBSYSTEMS = ['reactor', 'reactorctl', 'engine', 'lifesupport', 'quarters', 'cargo', 'airlock',
                     'cockpit', 'bridge', 'hangar', 'lift', 'tram'];
@@ -216,7 +247,7 @@
     return false;
   }
   function overlaps(a, b) {
-    var e = 1e-9;
+    var e = 1e-6;
     return a.x0 < b.x1 - e && b.x0 < a.x1 - e && a.z0 < b.z1 - e && b.z0 < a.z1 - e;
   }
   function byUid(plan, uid) {
@@ -224,6 +255,10 @@
     return null;
   }
 
+
+  /* To the centimetre: walls that touch have to be the same number, and
+   * 0.1 m steps do not add up exactly in binary. */
+  function cm(v) { return Math.round(v * 100) / 100; }
 
   /* Put a piece down with its south-west corner at (x, z). `deck` is a deck
    * id, or a list of them for a piece that runs through several (a shaft,
@@ -243,17 +278,17 @@
     for (var i = 0; i < decks.length; i++) {
       if (known.indexOf(decks[i]) < 0) return { ok: false, why: 'there is no deck "' + decks[i] + '" in this plan' };
     }
-    var bw = def.w, bd = def.d;
+    var sz0 = sizeOf(pieceId, plan.kind), bw = sz0.w, bd = sz0.d, least = doorWidth(plan, 'door');
     if (size) {
-      if (!def.resizable) return { ok: false, why: def.label + ' comes in one size' };
-      if (!(size.w >= DOOR_W && size.d >= DOOR_W)) return { ok: false, why: def.label + ' cannot be narrower than a door (' + DOOR_W + ' m)' };
+      if (!resizable(plan, pieceId)) return { ok: false, why: def.label + ' comes in one size' };
+      if (!(size.w >= least - 1e-6 && size.d >= least - 1e-6)) return { ok: false, why: def.label + ' cannot be narrower than a door (' + least + ' m)' };
       bw = size.w; bd = size.d;
     }
     var w = rot ? bd : bw, d = rot ? bw : bd;
     if (Math.max(Math.abs(x), Math.abs(z), Math.abs(x + w), Math.abs(z + d)) > MAX_EXTENT) {
       return { ok: false, why: def.label + ' would reach more than ' + (MAX_EXTENT / 1000) + ' km from the middle of the plan' };
     }
-    var piece = { uid: 'p' + (++plan.seq), id: pieceId, decks: decks, x0: x, x1: x + w, z0: z, z1: z + d, rot: rot };
+    var piece = { uid: 'p' + (++plan.seq), id: pieceId, decks: decks, x0: cm(x), x1: cm(x + w), z0: cm(z), z1: cm(z + d), rot: rot };
     for (var j = 0; j < plan.pieces.length; j++) {
       var o = plan.pieces[j];
       if (sharesDeck(o, piece) && overlaps(o, piece)) {
@@ -273,16 +308,18 @@
     return { ok: true };
   }
 
-  /* The wall two pieces share, if they share one at least a door wide. */
-  function sharedWall(a, b) {
+  /* The wall two pieces share, if they share one at least `min` wide (a
+   * port's door if not said). */
+  function sharedWall(a, b, min) {
     var e = 1e-6;
+    if (!min) min = DOOR_W;
     if (Math.abs(a.x1 - b.x0) < e || Math.abs(b.x1 - a.x0) < e) {
       var lo = Math.max(a.z0, b.z0), hi = Math.min(a.z1, b.z1);
-      if (hi - lo >= DOOR_W - e) return { axis: 'x', at: Math.abs(a.x1 - b.x0) < e ? a.x1 : a.x0, along: (lo + hi) / 2, len: hi - lo };
+      if (hi - lo >= min - e) return { axis: 'x', at: Math.abs(a.x1 - b.x0) < e ? a.x1 : a.x0, along: (lo + hi) / 2, len: hi - lo };
     }
     if (Math.abs(a.z1 - b.z0) < e || Math.abs(b.z1 - a.z0) < e) {
       var lo2 = Math.max(a.x0, b.x0), hi2 = Math.min(a.x1, b.x1);
-      if (hi2 - lo2 >= DOOR_W - e) return { axis: 'z', at: Math.abs(a.z1 - b.z0) < e ? a.z1 : a.z0, along: (lo2 + hi2) / 2, len: hi2 - lo2 };
+      if (hi2 - lo2 >= min - e) return { axis: 'z', at: Math.abs(a.z1 - b.z0) < e ? a.z1 : a.z0, along: (lo2 + hi2) / 2, len: hi2 - lo2 };
     }
     return null;
   }
@@ -293,6 +330,11 @@
    * ships through when open - what kind it is, Plan 2 builds. */
   var DOOR_KINDS = ['door', 'blast', 'airlock', 'hatch'];
   var DOOR_WIDTH = { door: DOOR_W, airlock: 3.2, hatch: 1.0 };
+  /* A ship's doors are narrower than a port's: shipdeck.js DOOR_HW x 2, and
+   * its crawlway hatch. */
+  var SHIP_DOOR = { door: 0.9, airlock: 1.8, hatch: 0.6 };
+  function doorWidth(plan, kind) { return (plan.kind === 'ship' ? SHIP_DOOR : DOOR_WIDTH)[kind] || (plan.kind === 'ship' ? SHIP_DOOR.door : DOOR_W); }
+  function doorNeeds(plan, kind) { return plan.kind === 'ship' ? Math.min(SHIP_DOOR.door, doorWidth(plan, kind)) : DOOR_W; }
   function addDoor(plan, uidA, uidB, kind) {
     kind = kind || 'door';
     if (DOOR_KINDS.indexOf(kind) < 0) return { ok: false, why: 'there is no kind of door called "' + kind + '" - it is ' + DOOR_KINDS.join(', ') };
@@ -304,12 +346,30 @@
       var d0 = plan.doors[i];
       if ((d0.a === uidA && d0.b === uidB) || (d0.a === uidB && d0.b === uidA)) return { ok: false, why: 'there is already a door between them' };
     }
-    var wall = sharedWall(a, b);
+    var wall = sharedWall(a, b, doorNeeds(plan, kind));
     if (!wall) return { ok: false, why: 'the ' + PIECES[a.id].label + ' and the ' + PIECES[b.id].label + ' do not share a wall a door could go in' };
-    var w = kind === 'blast' ? wall.len : Math.min(DOOR_WIDTH[kind], wall.len);
+    var w = kind === 'blast' ? wall.len : Math.min(doorWidth(plan, kind), wall.len);
     var door = { a: uidA, b: uidB, axis: wall.axis, at: wall.at, along: wall.along, kind: kind, w: w };
     plan.doors.push(door);
     return { ok: true, door: door };
+  }
+  /* A LADDER (2026-12-28) is a way between two rooms on different decks,
+   * standing inside both, the way the naval decks' ladders stand in their
+   * passages (navaldeck.js). It is kept with the doors, because everything
+   * that follows doors - the walk, the power - follows it too; axis 'y'
+   * says which it is. `at`, `along` are its x and z. */
+  function addLadder(plan, uidA, uidB, x, z) {
+    var a = byUid(plan, uidA), b = byUid(plan, uidB);
+    if (!a || !b || a === b) return { ok: false, why: 'a ladder needs a room at each end' };
+    if (sharesDeck(a, b)) return { ok: false, why: 'those two are on the same deck - a door joins them, not a ladder' };
+    if (!isWalk(a) || !isWalk(b)) return { ok: false, why: 'a ladder joins rooms people walk in' };
+    for (var i = 0; i < plan.doors.length; i++) {
+      var d0 = plan.doors[i];
+      if ((d0.a === uidA && d0.b === uidB) || (d0.a === uidB && d0.b === uidA)) return { ok: false, why: 'there is already a ladder between them' };
+    }
+    var l = { a: uidA, b: uidB, axis: 'y', at: cm(x), along: cm(z), kind: 'hatch', w: 0.8 };
+    plan.doors.push(l);
+    return { ok: true, door: l };
   }
 
 
@@ -320,7 +380,7 @@
    * walked to. And a piece that joins decks has to be on two of them. */
   function isFlight(p) { var L = PIECES[p.id].layer; return L === 'flight' || L === 'both'; }
   function isWalk(p) { var L = PIECES[p.id].layer; return L === 'walk' || L === 'both'; }
-  function label(p) { return PIECES[p.id].label; }
+  function label(p) { return p.name || PIECES[p.id].label; }
 
   /* The flight cells of the plan, 1 m to a cell, one grid per deck, with
    * each cell's clearance: how many cells to the nearest thing that is not
@@ -592,8 +652,8 @@
    * The deck plan walk.js walks ({ rooms, doors, items, spawn }), for the
    * designer's Walk it. One room per walkable piece on that deck (open
    * flight space is not a floor), one door per plan door, and you start in
-   * the entry, or in the first room if the entry is not walkable. Walking
-   * between decks by lift is Plan 2; here a lift is a room you stand in. */
+   * the entry, or in the first room if the entry is not walkable. walkAll
+   * joins the decks up. */
   var WALK_KIND = { interstitial: 'corridor', berths: 'berth' };
   function toWalk(plan, deckId) {
     var rooms = [], doors = [], here = {};
@@ -606,7 +666,7 @@
       rooms.push(r); here[p.uid] = r;
     });
     plan.doors.forEach(function (d) {
-      if (!here[d.a] || !here[d.b]) return;
+      if (d.axis === 'y' || !here[d.a] || !here[d.b]) return;
       var w = d.w || DOOR_W, h = d.kind === 'blast' ? 4.5 : d.kind === 'hatch' ? 1.8 : 2.4;
       var o = { a: d.a, b: d.b, axis: d.axis, w: w, h: h, at: d.at, kind: d.kind || 'door' };
       if (d.axis === 'z') { o.x0 = d.along - w / 2; o.x1 = d.along + w / 2; o.z0 = d.at - 0.8; o.z1 = d.at + 0.8; }
@@ -617,6 +677,57 @@
     var first = ent ? here[ent.uid] : rooms[0];
     var spawn = first ? { x: (first.x0 + first.x1) / 2, z: (first.z0 + first.z1) / 2, yaw: 0 } : { x: 0, z: 0, yaw: 0 };
     return { portId: 'design:' + plan.name, rooms: rooms, doors: doors, items: [], spawn: spawn, design: true };
+  }
+
+  /* The whole plan on foot (2026-12-28): every deck's walk plan, and in each
+   * the ways to the others - a ladder where it is drawn, and a panel in
+   * every lift and stair. A way is an item { kind: 'deckway', via, up,
+   * arrive: { plan, x, z } }; both ends are at one spot on the plan, so you
+   * come out standing where you went in. Starts in the entry; on `deckId`
+   * if the plan has no entry to walk from. */
+  function walkAll(plan, deckId) {
+    var ids = plan.decks.slice().sort(function (a, b) { return b.y - a.y; }).map(function (d) { return d.id; }), decks = {};
+    function nameOf(id) { var d = plan.decks.filter(function (k) { return k.id === id; })[0]; return (d && d.name) || 'Deck ' + (ids.indexOf(id) + 1); }
+    ids.forEach(function (id) { decks[id] = toWalk(plan, id); decks[id].deckId = id; decks[id].decks = decks; decks[id].deckLabel = nameOf(id); });
+    function way(from, to, via, x, z, wall) {
+      var up = ids.indexOf(to) < ids.indexOf(from), word = via === 'ladder' ? 'Ladder' : via === 'stairs' ? 'Stairs' : 'Lift';
+      decks[from].items.push({ kind: 'deckway', via: via, up: up, x: x, z: z, aim: true, wall: wall || null,
+        label: (up ? '\u25B2  ' : '\u25BC  ') + word + (up ? ' up' : ' down') + '  \u00B7  ' + nameOf(to), arrive: { plan: decks[to], x: x, z: z } });
+    }
+    function holds(p, x, z) { return x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1; }
+    plan.doors.forEach(function (q) {
+      if (q.axis !== 'y') return;
+      var a = byUid(plan, q.a), b = byUid(plan, q.b);
+      if (!a || !b || !holds(a, q.at, q.along) || !holds(b, q.at, q.along)) return;
+      for (var i = 0; i + 1 < ids.length; i++) {
+        var hi = ids[i], lo = ids[i + 1], on = function (p, k) { return p.decks.indexOf(k) >= 0; };
+        if ((on(a, hi) && on(b, lo)) || (on(b, hi) && on(a, lo))) { way(hi, lo, 'ladder', q.at, q.along); way(lo, hi, 'ladder', q.at, q.along); return; }
+      }
+    });
+    plan.pieces.forEach(function (p) {
+      if (!PIECES[p.id].joinsDecks || !isWalk(p) || p.decks.length < 2) return;
+      var stops = ids.filter(function (k) { return p.decks.indexOf(k) >= 0; }), via = p.id === 'stairs' ? 'stairs' : p.id === 'ladder' ? 'ladder' : 'lift';
+      /* The panel goes on the wall with fewest doors in it on any deck. */
+      var walls = { x0: 0, x1: 0, z0: 0, z1: 0 };
+      plan.doors.forEach(function (q) {
+        if (q.axis === 'y' || (q.a !== p.uid && q.b !== p.uid)) return;
+        var lo = q.axis + '0', hi = q.axis + '1';
+        walls[Math.abs(q.at - p[lo]) < Math.abs(q.at - p[hi]) ? lo : hi]++;
+      });
+      var wall = Object.keys(walls).sort(function (a, b) { return walls[a] - walls[b]; })[0], cx = (p.x0 + p.x1) / 2, cz = (p.z0 + p.z1) / 2;
+      var IN = Math.min(0.3, (p.x1 - p.x0) / 4, (p.z1 - p.z0) / 4), alongX = wall.charAt(0) === 'z';
+      var wx = wall === 'x0' ? p.x0 + IN : wall === 'x1' ? p.x1 - IN : cx, wz = wall === 'z0' ? p.z0 + IN : wall === 'z1' ? p.z1 - IN : cz;
+      stops.forEach(function (k, i) {
+        [[i - 1, IN], [i + 1, -IN]].forEach(function (s) {
+          if (!stops[s[0]]) return;
+          way(k, stops[s[0]], via, alongX ? wx + s[1] : wx, alongX ? wz : wz + s[1], wall);
+          var it = decks[k].items[decks[k].items.length - 1];
+          it.arrive.x = cx; it.arrive.z = cz;
+        });
+      });
+    });
+    var ent = entries(plan).filter(isWalk)[0], first = ent ? ent.decks[0] : decks[deckId] && decks[deckId].rooms.length ? deckId : ids.filter(function (k) { return decks[k].rooms.length; })[0];
+    return decks[first] || decks[deckId] || decks[ids[0]];
   }
 
   /* ---- the rule settings ---------------------------------------------------
@@ -689,15 +800,20 @@
   function clean(plan) {
     return {
       format: plan.format, kind: plan.kind, name: plan.name, seq: plan.seq || 0,
-      decks: plan.decks.map(function (d) { return { id: d.id, y: d.y }; }),
+      decks: plan.decks.map(function (d) { var k = { id: d.id, y: d.y }; if (d.name) k.name = d.name; return k; }),
       pieces: plan.pieces.map(function (p) {
-        return { uid: p.uid, id: p.id, decks: p.decks.slice(), x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, rot: p.rot || 0 };
+        var o = { uid: p.uid, id: p.id, decks: p.decks.slice(), x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, rot: p.rot || 0 };
+        if (p.name) o.name = p.name;
+        return o;
       }),
       doors: plan.doors.map(function (d) { return { a: d.a, b: d.b, axis: d.axis, at: d.at, along: d.along, kind: d.kind || 'door', w: d.w || DOOR_W }; }),
       suits: { roles: (plan.suits && plan.suits.roles || []).slice(), sizes: (plan.suits && plan.suits.sizes || []).slice() }
     };
   }
   function stringify(plan) { return JSON.stringify(clean(plan), null, 2) + '\n'; }
+
+  /* A name is drawn on the screen and nothing else: one short line. */
+  function okName(s) { return typeof s === 'string' && s.length > 0 && s.length <= 40 && !/[\x00-\x1f]/.test(s); }
 
   /* Read a plan file. Anything wrong is refused with what is wrong; a
    * broken file must never throw in the designer or the game. */
@@ -713,18 +829,19 @@
      * file that got past it made the checks throw (review, 2026-12-19):
      * a deck that is not there, a box inside out or kilometres wide, two
      * pieces with one number. */
-    var deckSeen = {};
+    var deckSeen = Object.create(null);   // no inherited names: a file can say "constructor"
     for (var di = 0; di < o.decks.length; di++) {
       var dk = o.decks[di];
       if (!dk || typeof dk.id !== 'string' || !dk.id) return { ok: false, why: 'deck ' + (di + 1) + ' has no id' };
       if (typeof dk.y !== 'number' || !isFinite(dk.y)) return { ok: false, why: 'deck ' + dk.id + ' has no height' };
       if (deckSeen[dk.id]) return { ok: false, why: 'two decks are both called ' + dk.id };
+      if (dk.name !== undefined && !okName(dk.name)) return { ok: false, why: 'deck ' + dk.id + ' has a name that is not a short line of text' };
       deckSeen[dk.id] = 1;
     }
-    var uids = {}, maxN = 0;
+    var uids = Object.create(null), maxN = 0;
     for (var i = 0; i < o.pieces.length; i++) {
       var p = o.pieces[i];
-      if (!p || !PIECES[p.id]) return { ok: false, why: 'unknown piece "' + (p && p.id) + '" - it may be from a newer game' };
+      if (!p || typeof p.id !== 'string' || !Object.prototype.hasOwnProperty.call(PIECES, p.id)) return { ok: false, why: 'unknown piece "' + (p && p.id) + '" - it may be from a newer game' };
       var lab = PIECES[p.id].label;
       if (typeof p.uid !== 'string' || !p.uid) return { ok: false, why: 'a ' + lab + ' has no number' };
       if (uids[p.uid]) return { ok: false, why: 'two pieces are both numbered ' + p.uid };
@@ -740,7 +857,8 @@
       if (Math.max(Math.abs(p.x0), Math.abs(p.x1), Math.abs(p.z0), Math.abs(p.z1)) > MAX_EXTENT) {
         return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') reaches more than ' + (MAX_EXTENT / 1000) + ' km from the middle of the plan' };
       }
-      uids[p.uid] = 1;
+      if (p.name !== undefined && !okName(p.name)) return { ok: false, why: 'piece ' + p.uid + ' (' + lab + ') has a name that is not a short line of text' };
+      uids[p.uid] = p;
       var m = /^p(\d+)$/.exec(p.uid); if (m) maxN = Math.max(maxN, +m[1]);
     }
     for (var j = 0; j < o.doors.length; j++) {
@@ -748,6 +866,10 @@
       if (!d || !uids[d.a] || !uids[d.b]) return { ok: false, why: 'a door leads to a piece that is not on the plan' };
       if (d.kind === undefined) d.kind = 'door';
       if (DOOR_KINDS.indexOf(d.kind) < 0) return { ok: false, why: 'a door is a "' + d.kind + '", which is not a kind of door' };
+      if (['x', 'z', 'y'].indexOf(d.axis) < 0 || !isFinite(d.at) || !isFinite(d.along) || typeof d.at !== 'number' || typeof d.along !== 'number') {
+        return { ok: false, why: 'a door has no proper place' };
+      }
+      if ((d.axis === 'y') === sharesDeck(uids[d.a], uids[d.b])) return { ok: false, why: d.axis === 'y' ? 'a ladder joins two rooms on one deck' : 'a door joins rooms on different decks' };
       if (typeof d.w !== 'number' || !(d.w > 0)) d.w = DOOR_WIDTH[d.kind] || DOOR_W;
     }
     o.suits = o.suits || { roles: [], sizes: [] };
@@ -763,8 +885,10 @@
     consoleRoom: consoleRoom, sizeClass: sizeClass, sectionsFromGame: sectionsFromGame, refresh: refresh,
     blank: blank, place: place, remove: remove, addDoor: addDoor, sharedWall: sharedWall,
     byUid: byUid, crewUnlocked: crewUnlocked, newDeckId: newDeckId, parse: parse, stringify: stringify,
+    sizeOf: sizeOf, resizable: resizable, doorWidth: doorWidth, doorNeeds: doorNeeds, addLadder: addLadder, overlaps: overlaps, sharesDeck: sharesDeck,
+    label: label, isWalk: isWalk, isFlight: isFlight, okName: okName, cm: cm, deckY: deckY,
     ENVELOPE: ENVELOPE, DOOR_KINDS: DOOR_KINDS, check: check, finished: finished, power: power, serves: serves,
-    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk
+    RULES_DEFAULT: RULES_DEFAULT, rules: rules, suits: suits, RULES_READ: RULES_READ, REQUIRED_ROOMS: REQUIRED_ROOMS, toWalk: toWalk, walkAll: walkAll
   };
   refresh();
 

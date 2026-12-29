@@ -1932,9 +1932,24 @@
     return { x: th.x + dr.x, y: th.y + dr.y, z: th.z + dr.z };
   }
 
+  /* THE AIR GOES WITH ITS WORLD THROUGH THE STEP (2026-12-29). The context
+   * is looked up once, at the start; its place was held there too, while the
+   * ship's own position went on a whole step through space alongside a
+   * planet doing tens of km/s. A step of a second and a half read her height
+   * forty kilometres wrong. A frame at 1x is far too short to show it, but
+   * every predicted path is flown in steps of seconds, and so is a descent
+   * under warp: where they said she would come down through air was
+   * hundreds of kilometres out. The world's own velocity is constant
+   * enough over a step. */
+  function airLater(atmo, dt) {
+    if (!atmo) return null;
+    return { body: atmo.body, pos: V.addScaled(atmo.pos, atmo.vel, dt), vel: atmo.vel, omega: atmo.omega };
+  }
+
   function stepShip(ship, sys, t, dt) {
     var p0 = ship.pos, v0 = ship.vel, th = ship.thrust;
     var atmo = ship.noDrag ? null : atmosphereContext(p0, sys, t);
+    var atmoMid = airLater(atmo, dt / 2), atmoEnd = airLater(atmo, dt);
 
     var a1 = acceleration(p0, sys, t);
     var p1 = p0, v1 = v0;
@@ -1944,19 +1959,19 @@
     var p2 = V.addScaled(p0, v1, dt / 2);
     var v2 = V.addScaled(v0, A1, dt / 2);
     var a2 = acceleration(p2, sys, t + dt / 2);
-    var d2 = dragAccel(p2, v2, atmo, ship);
+    var d2 = dragAccel(p2, v2, atmoMid, ship);
     var A2 = { x: a2.x + th.x + d2.x, y: a2.y + th.y + d2.y, z: a2.z + th.z + d2.z };
 
     var p3 = V.addScaled(p0, v2, dt / 2);
     var v3 = V.addScaled(v0, A2, dt / 2);
     var a3 = acceleration(p3, sys, t + dt / 2);
-    var d3 = dragAccel(p3, v3, atmo, ship);
+    var d3 = dragAccel(p3, v3, atmoMid, ship);
     var A3 = { x: a3.x + th.x + d3.x, y: a3.y + th.y + d3.y, z: a3.z + th.z + d3.z };
 
     var p4 = V.addScaled(p0, v3, dt);
     var v4 = V.addScaled(v0, A3, dt);
     var a4 = acceleration(p4, sys, t + dt);
-    var d4 = dragAccel(p4, v4, atmo, ship);
+    var d4 = dragAccel(p4, v4, atmoEnd, ship);
     var A4 = { x: a4.x + th.x + d4.x, y: a4.y + th.y + d4.y, z: a4.z + th.z + d4.z };
 
     var sixth = dt / 6;
@@ -3309,7 +3324,7 @@
         /* The rail shuts the dome once she is down and opens it before she
          * lifts; over a hull it would come down on, it never moves. */
         if (!seaDomeFits(ship, ship.arrival.berth)) dv = 1;
-        out[ship.arrival.berth] = { open: dv > 0.5 ? 1 : 0, rail: dv, why: ship.arrival.reverse ? 'you, lifting off' : 'you, landing' };
+        out[ship.arrival.berth] = { open: dv > 0.5 ? 1 : 0, rail: dv, leaving: !!ship.arrival.reverse, why: ship.arrival.reverse ? 'you, lifting off' : 'you, landing' };
       } else if (ship.docked === port.id) {
         var b = ship.dockOffset && typeof ship.dockOffset.berth === 'number' ? ship.dockOffset.berth : mine;
         if (opts.launch) set(b, 'you, cleared to lift');
@@ -3327,6 +3342,25 @@
       }
     }
     return out;
+  }
+
+  /* THE PETALS, ONE FRAME ON: `at` (each pad's openness, 0 to 1) moved
+   * toward `targets` (seaDomeTargets) by no more than `step`, in place.
+   *
+   * A ship of yours on the rail has the rail's own value, because her hull
+   * is choreographed against it. But the rail's clock starts a departure at
+   * shut, and launch clearance has usually opened the dome by then: taken as
+   * it stood, the open dome snapped shut in one frame and opened again
+   * (2026-12-29). So the rail may open a dome and never shuts one over a
+   * ship that is leaving; and over one coming in it shuts no faster than
+   * the petals run. */
+  function easeSeaDomes(at, targets, step) {
+    for (var k = 0; k < targets.length; k++) {
+      var tg = targets[k], rail = typeof tg.rail === 'number', want = rail ? tg.rail : tg.open;
+      if (at[k] < want) at[k] = rail ? want : Math.min(want, at[k] + step);
+      else if (at[k] > want && !(rail && tg.leaving)) at[k] = Math.max(want, at[k] - step);
+    }
+    return at;
   }
 
   /* Where a ship holds over a ground port, waiting to go down: a few
@@ -4405,6 +4439,12 @@
         if (spec.live) { steerNpc(spec, sys, t, dtSim, ship); spec.live._stepT = t; spec.modeSince += dtSim; }
         continue;
       }
+      /* THE POD OF A SHIP OF YOURS THAT WAS LOST (shippod.js, 2026-12-28)
+       * is nothing to this loop at all: it rides an orbit in closed form
+       * and shippod.js puts it there each frame, so it is not steered; it
+       * is not woken or slept by range or by your docking; and it is not
+       * an encounter, the closest anything, or a hold on time warp. */
+      if (spec.pod) continue;
       var state = patrolState(spec, sys, t);
       if (!state) continue;              // a lifted trader between sleep and reap
       var range = V.dist(state.pos, ship.pos);
@@ -8009,6 +8049,7 @@
   var RUN_IN_DUR = [3.0, 12.0];   // seconds, floor and ceiling
   var THREAD_DUR = [5.0, 20.0];
   var LEGS_CACHE = {};
+  function legsKey(port, berth, role) { return port.id + '#' + berth + '@' + role + '|' + port.radius; }
 
   /* The lift is slower than a hull threading a throat — it is a platform
    * with a ship on it — and the transfer across the spoke deck is a
@@ -8889,7 +8930,7 @@
   function forgetRail(port, i, role) {
     var mine = port.id + '|' + role + '|' + port.radius + '|' + i + '|';
     [RAIL_PLANS, RAIL_CLEAR].forEach(function (C) { for (var k in C) if (k.indexOf(mine) === 0) delete C[k]; });
-    delete LEGS_CACHE[port.id + '#' + i + '@' + role];
+    delete LEGS_CACHE[legsKey(port, i, role)];
   }
   /* A slice at a time, for warmTransfers: a place tried, and a pause. LAY
    * holds a place being tried only inside a slice, so nobody else sees one. */
@@ -9049,7 +9090,14 @@
     var key = port.id;
     if (key === undefined || key === null) return scaledLegs(port, b);
     var R = global.Render;
-    key = key + '#' + b + '@' + ((R && R.portModelFor) ? R.portModelFor(port) : '');
+    /* AND THE STATION'S SIZE (2026-12-28), which is what tells one system's
+     * 'b27' from the next one's. Port ids are only unique inside a system, so
+     * without it the first ring she docked at kept its timetable for the ring
+     * of that id and design in every system after it: legs cut for another
+     * station's distances, crawling (51 s for a drive of 10 at a small ring)
+     * or hurried, on one ride in ten of a trip through a dozen systems. The
+     * rail's own plans have had the size in their key all along. */
+    key = legsKey(port, b, (R && R.portModelFor) ? R.portModelFor(port) : '');
     if (LEGS_CACHE[key]) return LEGS_CACHE[key];
     LEGS_CACHE[key] = scaledLegs(port, b);
     return LEGS_CACHE[key];
@@ -12845,6 +12893,15 @@
     var rot = body.rotation, tilt = rot ? rot.tilt : 0, az = (rot && rot.az) || 0;
     return { x: Math.sin(tilt) * Math.sin(az), y: -Math.sin(tilt) * Math.cos(az), z: Math.cos(tilt) };
   }
+  /* A change of velocity, in the node's own axes. Prograde and radial are
+   * not at right angles on an ellipse, so the in-plane part is solved for,
+   * not projected. */
+  function nodeAxesOf(b, dv) {
+    var dvP = V.dot(dv, b.prograde), dvR = V.dot(dv, b.radial), kpr = V.dot(b.prograde, b.radial);
+    var den = 1 - kpr * kpr;
+    return { pro: den > 1e-9 ? (dvP - kpr * dvR) / den : dvP, nor: V.dot(dv, b.normal),
+             rad: den > 1e-9 ? (dvR - kpr * dvP) / den : 0 };
+  }
   function polarPlan(ship, sys, t, opts) {
     opts = opts || {};
     var dom = dominantBody(ship.pos, sys, t);
@@ -12907,20 +12964,12 @@
       var dir = V.dot(vrel, north) >= 0 ? 1 : -1;
       var want = V.scale(north, vc * dir);
       var dv = V.sub(want, vrel);
-      /* Into the node's own axes. Prograde and radial are not at right
-       * angles on an ellipse, so the in-plane part is solved for, not
-       * projected. */
-      var P = b.prograde, R = b.radial, N = b.normal;
-      var nor = V.dot(dv, N);
-      var dvP = V.dot(dv, P), dvR = V.dot(dv, R), kpr = V.dot(P, R);
-      var den = 1 - kpr * kpr;
-      var pro = den > 1e-9 ? (dvP - kpr * dvR) / den : dvP;
-      var rad = den > 1e-9 ? (dvR - kpr * dvP) / den : 0;
+      var ax = nodeAxesOf(b, dv);
       var mag = V.len(dv);
       var burn = nodeBurn(ship, mag);
       if (tc - burn.lead - t < minLead) continue;      // no room to start it
       return {
-        t: tc, dv: { pro: pro, nor: nor, rad: rad }, magnitude: mag, burn: burn,
+        t: tc, dv: ax, magnitude: mag, burn: burn,
         body: dom, altitude: r - dom.radius, radiusR: r / dom.radius,
         heading: dir > 0 ? 'north' : 'south', period: 2 * Math.PI * Math.sqrt(r * r * r / dom.mu)
       };
@@ -13386,7 +13435,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,
@@ -13415,7 +13464,7 @@
     nodeBurn: nodeBurn,
     nodePlan: nodePlan,
     predictAfterNode: predictAfterNode, splitLaps: splitLaps,
-    apsisTimes: apsisTimes, polarPlan: polarPlan,
+    apsisTimes: apsisTimes, polarPlan: polarPlan, nodeAxesOf: nodeAxesOf,
     clearOfHull: clearOfHull, circularOrbit: circularOrbit, polarOrbit: polarOrbit, spinPole: spinPole,
     cargoMass: cargoMass,
     shipMass: shipMass,

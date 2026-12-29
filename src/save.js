@@ -324,6 +324,19 @@
       outside: G.outside || null,
       adrift: G.adrift || [],
       crewRep: G.crewRep || 0,
+      /* WHAT BECAME OF A SHIP OF YOURS THAT WAS LOST (shippod.js, 2026-12-28,
+       * Follow me stage 2). `pods`: the one pod each lost ship left, as a
+       * plain record on a clock: who is in it, the orbit it rides (elements,
+       * never a position, which would be stale on the next load) and the
+       * hour a tender is due. Its ship in the sky is rebuilt from this and
+       * is never stored. `ashore`: people a tender landed, at which port,
+       * so they are on that port's hiring list. `lost`: the roll of those
+       * who were not saved; never capped, because the journal is capped
+       * and cannot be the roll. All three additive: an older career loads
+       * with none of each, and the version stays where it was. */
+      pods: G.pods || [],
+      ashore: G.ashore || [],
+      lost: G.lost || [],
       /* WHAT HE HAS LAID EYES ON (catalogue.js, fixed 2026-11-14).
        * Catalogue.note makes a promise in its own comment - that an
        * item a captain has owned and sold stays in his reference - and
@@ -623,6 +636,11 @@
       /* Hulls on the slips (Combat.commission, 2026-10-19). Paid for, so a
        * save that dropped them would be a save that ate the money. */
       orders: G.orders || [],
+      /* The drawings of the ships you designed (yarddesign.js, 2026-12-28),
+       * for every one you own or have ordered, and the drawing you left on
+       * a yard's table. Additive: an older career has neither. */
+      designs: global.YardDesign && global.StationPlans ? global.YardDesign.pack(G) : {},
+      yardDraft: G.yardDraft || null,
       /* Station modules, on the slip, at a yard or in a Crawler's truss
        * (construction.js, 2026-10-20). Paid for, so saved. */
       stationModules: G.stationModules || [],
@@ -691,6 +709,8 @@
       /* Drop pips on the survey map (claims.js, 2026-12-12): where a drone
        * pod goes on the next pass over it. Plain records; additive. */
       pips: G.pips || [],
+      /* The re-entry target (reentry.js, 2026-12-29). Additive. */
+      reentry: G.reentry || null,
       /* Outposts the drones built (outposts.js): plain records on the rails. */
       outposts: G.outposts || [],
       /* The two who came with a ship and are not signed yet (crew.js
@@ -783,8 +803,9 @@
     /* The showcase start (start.js SHOWCASE) shares kawartha's seed and
      * must never overwrite the career a player has there. */
     if (G && G.showcase) return false;
-    /* Nor the station designer (2026-12-19): it boots a seed to draw on. */
-    if (G && G.designer) return false;
+    /* Nor the station designer (2026-12-19): it boots a seed to draw on.
+     * Opened at a shipyard it is over a real career, which is kept. */
+    if (G && G.designer && !G.designer.yard) return false;
     var st = storage();
     if (!st) return false;
     try {
@@ -829,11 +850,19 @@
      'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard'].forEach(function (k) { G[k] = {}; });
     G.warDeeds = [];
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
+    /* The pods of ships lost, the people a tender landed and the roll of
+     * the lost (shippod.js, 2026-12-28): a new career has lost nobody. */
+    ['pods', 'ashore', 'lost'].forEach(function (k) { G[k] = []; });
     /* And the pass a pip was in the middle of (claims.js resetPips). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     ['crewOffer', 'grudge', 'expelled', 'outside', 'firms', 'pendingReport', 'allegiance', 'pilotName',
      '_favourSlot', '_rumourSlot'].forEach(function (k) { G[k] = null; });
     G.crewRep = 0; G.forgedBlanks = 0; G.torpRefund = 0;
+    /* Who last hit you and whom you last fired on (combat.js, 2026-12-28).
+     * Neither is saved, on purpose: a loaded game starts with no fight.
+     * They are cleared here so a new career does not inherit the old
+     * one's attacker. */
+    G.hitBy = null; G.lockFiredOn = null;
     /* The FTL radio's mail, book and memory (radio.js): a new career has none. */
     G.mail = []; G.callsigns = {}; G.ftl = null; G.radio = null; G._radioSwept = null; G._radioUnread = null;
     G.carto = { paid: 0, given: 0, frontier: {}, nodded: {} };
@@ -899,6 +928,116 @@
       if (V.len(off) < p.radius * GROWN_REACH) return V.addScaled(at, off, p.radius / was);
     }
     return null;
+  }
+
+  /* ---- the pods of lost ships, the people landed, the roll (2026-12-28) ---
+   *
+   * What Save.restore makes of `pods`, `ashore` and `lost` (shippod.js).
+   * Nothing here adds a field or changes a good record: version 6 reads
+   * and writes what it did. A value of the wrong kind is dropped or set
+   * to the value that means "none", and an entry that cannot be mended
+   * is left out. */
+  function finN(x) { return typeof x === 'number' && isFinite(x); }
+  function strOr(x, or) { return typeof x === 'string' ? x : or; }
+  /* An id, a star or a port is a word or a number, as the game makes them. */
+  function keyOr(x, or) { return (typeof x === 'string' || finN(x)) ? x : or; }
+  /* A PERSON: a name, one of the roles there are, a rating. Rebuilt from
+   * the fields a person has (Crew.carry's own list), each kept only if it
+   * is plain: a word, a finite number or a yes/no. */
+  function mendPerson(p) {
+    var Crew = global.Crew;
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string' || !p.name) return null;
+    if (typeof p.role !== 'string' || (Crew && Crew.ROLES && !Object.prototype.hasOwnProperty.call(Crew.ROLES, p.role))) return null;
+    if (!finN(p.rating)) return null;
+    var src = Crew && Crew.carry ? Crew.carry(p) : { id: p.id, name: p.name, role: p.role, rating: p.rating }, out = {};
+    Object.keys(src).forEach(function (k) {
+      var v = src[k];
+      if (typeof v === 'string' || typeof v === 'boolean' || finN(v)) out[k] = v;
+    });
+    if (typeof out.id !== 'string') out.id = 'c|' + out.name;
+    out.rating = Math.max(1, Math.min(5, Math.floor(out.rating)));
+    ['wage', 'wageMul', 'signedT'].forEach(function (k) { if (out[k] !== undefined && !finN(out[k])) delete out[k]; });
+    if (out.wage !== undefined && out.wage < 0) delete out.wage;
+    if (out.signedAt !== undefined && typeof out.signedAt !== 'string') delete out.signedAt;
+    return out;
+  }
+  function mendPeople(a) {
+    var out = [];
+    if (Array.isArray(a)) a.forEach(function (p) { var q = mendPerson(p); if (q) out.push(q); });
+    return out;
+  }
+  function okElements(el) {
+    return !!el && typeof el === 'object' && finN(el.a) && el.a > 0 && finN(el.e) && el.e >= 0 && el.e < 1 &&
+           finN(el.inc) && finN(el.lan) && finN(el.argp) && finN(el.m0);
+  }
+  function okVec(v) { return !!v && typeof v === 'object' && finN(v.x) && finN(v.y) && finN(v.z); }
+  /* A POD has an id, a star and an orbit it can ride, or it is not one:
+   * with no orbit it has no place and nothing can reach it, and with no
+   * star it is nowhere. One pod an id. */
+  function mendPods(a) {
+    var out = [], seen = {};
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (p) {
+      if (!p || typeof p !== 'object' || typeof p.id !== 'string' || !p.id || seen['$' + p.id]) return;
+      if (keyOr(p.star, null) === null || !okElements(p.el)) return;
+      seen['$' + p.id] = true;
+      var q = {
+        id: p.id, ship: strOr(p.ship, '') || 'A lost ship', reg: strOr(p.reg, null), hullId: strOr(p.hullId, null),
+        star: p.star, host: keyOr(p.host, null),
+        el: { a: p.el.a, e: p.el.e, inc: p.el.inc, lan: p.el.lan, argp: p.el.argp, m0: p.el.m0 },
+        t0: finN(p.t0) ? p.t0 : 0,
+        people: mendPeople(p.people),
+        passengers: finN(p.passengers) && p.passengers > 0 ? Math.floor(p.passengers) : 0,
+        passages: Array.isArray(p.passages) ? p.passages.filter(function (m) {
+          return m && typeof m === 'object' && typeof m.id === 'string' && m.type === 'passage';
+        }) : [],
+        wagesTo: finN(p.wagesTo) ? p.wagesTo : null,
+        by: p.by && typeof p.by === 'object' && typeof p.by.name === 'string'
+          ? { id: keyOr(p.by.id, null), name: p.by.name, kind: strOr(p.by.kind, null) } : null,
+        hunter: null, fireAt: null,
+        port: keyOr(p.port, null), portName: strOr(p.portName, null),
+        tenderAt: finN(p.tenderAt) ? p.tenderAt : null, called: p.called === true
+      };
+      if (finN(p.hullHp) && p.hullHp >= 0) q.hullHp = p.hullHp;
+      /* The path of a pod that is not yet on an orbit (shippod.js, A PATH
+       * THAT IS NOT AN ORBIT): whole, or not there, and then the pod is
+       * where its orbit says. */
+      var f = p.free;
+      if (f && typeof f === 'object' && okVec(f.r) && okVec(f.v) && finN(f.t0) && finN(f.until)) {
+        q.free = { r: { x: f.r.x, y: f.r.y, z: f.r.z }, v: { x: f.v.x, y: f.v.y, z: f.v.z }, t0: f.t0, until: f.until };
+      }
+      q.passages.forEach(function (m) { if (!(finN(m.souls) && m.souls >= 0)) m.souls = 0; });
+      /* A hunt is both halves or neither. */
+      if (keyOr(p.hunter, null) !== null && finN(p.fireAt)) { q.hunter = p.hunter; q.fireAt = p.fireAt; }
+      /* A tender is a port and an hour, or there is none. */
+      if (q.port === null) q.tenderAt = null;
+      out.push(q);
+    });
+    return out;
+  }
+  function mendAshore(a) {
+    var out = [];
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (e) {
+      var q = e && typeof e === 'object' ? mendPerson(e.person) : null;
+      if (!q || keyOr(e.port, null) === null || keyOr(e.star, null) === null) return;
+      out.push({ person: q, port: e.port, star: e.star, t: finN(e.t) ? e.t : 0 });
+    });
+    return out;
+  }
+  /* THE ROLL is words and a date. Somebody with no name is not on it. */
+  function mendLost(a) {
+    var out = [];
+    if (!Array.isArray(a)) return out;
+    a.forEach(function (e) {
+      if (!e || typeof e !== 'object' || typeof e.name !== 'string' || !e.name) return;
+      out.push({
+        name: e.name, role: strOr(e.role, 'crew'), rating: finN(e.rating) ? e.rating : null, ship: strOr(e.ship, '?'),
+        t: finN(e.t) ? e.t : 0, star: keyOr(e.star, null), where: strOr(e.where, ''), served: strOr(e.served, ''),
+        signedAt: strOr(e.signedAt, null), by: strOr(e.by, null), byId: keyOr(e.byId, null), byKind: strOr(e.byKind, null)
+      });
+    });
+    return out;
   }
 
   function restore(G, data, deps) {
@@ -994,6 +1133,26 @@
         if (adR && typeof adR === 'object') G.adrift.push(flatCopy(adR));
       }
     }
+    /* The pods of lost ships, who a tender landed and the roll of the lost
+     * (shippod.js, 2026-12-28). Each entry must be an object; a save from
+     * before them has none. The pod's ship in the sky is put back by
+     * ShipPod.sync on the first frame, from the record. */
+    /* EACH IS READ FIELD BY FIELD, NOT TAKEN WHOLE (2026-12-28, the review
+     * of the finished stage). These three were kept if each entry was an
+     * object and trusted from there, and a save is a file anybody can
+     * have edited or half written. Loaded by the review: a pod with no
+     * orbit threw in every frame at its star; one whose passages held a
+     * null was landed again every frame, two more people ashore each
+     * time, the save fifteen times its size in ten seconds; a landed
+     * "person" with no role threw on every draw of that port's crew
+     * page. So an entry that cannot be what it says is dropped, and one
+     * that can is rebuilt from the fields it is known to have, each of
+     * the kind it should be. The readers do not trust it either
+     * (shippod.js, crew.js); this is so the bad record is not carried
+     * from save to save. */
+    G.pods = mendPods(data.pods);
+    G.ashore = mendAshore(data.ashore);
+    G.lost = mendLost(data.lost);
     var oTab = global.Outside;
     var repLo = (oTab && typeof oTab.REP_MIN === 'number') ? oTab.REP_MIN : -60;
     var repHi = (oTab && typeof oTab.REP_MAX === 'number') ? oTab.REP_MAX : 20;
@@ -1064,6 +1223,9 @@
     s.hot = (d.hot && typeof d.hot === 'object') ? d.hot : {};
     s.hotDrones = d.hotDrones || 0;
     s.passengers = d.passengers || 0;
+    /* Ships of your own design first (yarddesign.js): their hulls are drawn
+     * again from the save before anything asks what this one is. */
+    G.designsLost = global.YardDesign && global.StationPlans ? global.YardDesign.unpack(data.designs, d, data.fleet, data.orders) : 0;
     s.hullId = d.hullId; s.hullHp = d.hullHp;
     /* Her wings where they were left, not on their way there. */
     s.wingsFolded = d.wingsFolded === true; s.wingTravel = s.wingsFolded ? 1 : 0;
@@ -1161,8 +1323,19 @@
     G.allegiance = data.allegiance || null;
     G.owed = data.owed || [];
     G.fleet = data.fleet || [];
+    /* A following ship's count of shots is the counter in the label of
+     * every seeded draw her guns make (wingfight.js fire). Anything that
+     * is not a whole number that can still be counted up from is none
+     * (2026-12-28, the review: a string grew by a character a shot, and
+     * 2^53 never moved, so every shot drew the same roll). */
+    if (Array.isArray(G.fleet)) {
+      G.fleet.forEach(function (r) {
+        if (r && typeof r === 'object' && r.shots !== undefined && !(Number.isSafeInteger(r.shots) && r.shots >= 0)) r.shots = 0;
+      });
+    }
     G.formation = data.formation || null;
     G.orders = data.orders || [];
+    G.yardDraft = typeof data.yardDraft === 'string' && data.yardDraft.length < 400000 ? data.yardDraft : null;
     G.stationModules = Array.isArray(data.stationModules) ? data.stationModules : [];
     G.holdings = data.holdings || [];
     G.uplift = (data.uplift && typeof data.uplift === 'object') ? data.uplift : {};
@@ -1194,6 +1367,7 @@
     G.claims = (data.claims && typeof data.claims === 'object') ? data.claims : {};
     G.drones = Array.isArray(data.drones) ? data.drones : [];
     G.pips = Array.isArray(data.pips) ? data.pips : [];
+    G.reentry = global.Reentry ? global.Reentry.clean(data.reentry) : null;
     /* The pass in hand is this sitting's, not the save's (claims.js). */
     if (global.Claims && global.Claims.resetPips) global.Claims.resetPips();
     G.outposts = Array.isArray(data.outposts) ? data.outposts : [];

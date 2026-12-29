@@ -382,6 +382,9 @@
      * 2026-12-23). An untouched career has no `formation` at all. */
     delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
+    G.reentry = null; G.reentryLive = null; G.reentryStale = 0;   // where she was to come down (reentry.js)
+    G.reentryUI = { open: false, zoom: 0, sweep: 0, brake: true }; G.reentryBrake = null;
+    G.yardDraft = null; G.designsLost = 0;   // the drawing left at a yard (yarddesign.js)
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
     /* Owns no plants, and has changed no system. */
@@ -1469,6 +1472,13 @@
       var wingLeft = global.Wing.onJump(G, G.sys, G.t);
       for (var wli = 0; wli < wingLeft.length; wli++) say(wingLeft[wli], 7);
     }
+    /* And the fight stays behind (2026-12-28, Follow me stage 2). Who last
+     * hit you and whom you fired on are named by a patrol's id, and ids
+     * are numbered afresh at every star, so either mark carried across
+     * would name a stranger there and a follower waiting at the far star
+     * would take up a fight with a ship that never touched you. Each mark
+     * also carries its star (combat.js), the second lock on this door. */
+    G.hitBy = null; G.lockFiredOn = null;
     Sim.sleepAll(G.sys);
     HOOKS.sound('jump');
 
@@ -3564,7 +3574,9 @@
         return;
       }
       /* Walking a plan from the designer: Escape is back to the drawing. */
-      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') { G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
+      if (G.designer && G.walk && G.walk.design && e.key === 'Escape') {
+        if (G.walk.plan.deckId) global.Designer.toDeck(G, G.walk.plan.deckId);
+        G.walk = null; G.designer.msg = 'back from walking ' + G.designer.plan.name; return; }
       /* Space is the trigger, and left to itself a browser takes it as
        * "scroll the page" — which for a full-viewport canvas means a
        * gunfight that jiggles. */
@@ -5435,6 +5447,7 @@
 
       case 'system':
       case 'node':
+        if (modeId() === 'node' && G.reentryUI.open && global.Screens.reentryKey(key)) return true;
         if (key === 'i') {
           if (e.shiftKey) clearNode();
           else if (!G.node) placeNode();
@@ -5453,7 +5466,12 @@
         if (key === "'" || key === '"') { snapNode('apo'); return true; }
         if (key === '\\' || key === '|') { startNodeBurn(); return true; }
         /* Y: a polar survey orbit, planned for you (see planPolarOrbit). */
-        if (key === 'y') { planPolarOrbit(); return true; }
+        if (key === 'y') {
+          if (e.shiftKey) { if (modeId() === 'node' && G.reentryUI.open) G.reentryUI.open = false; else openReentry(); }
+          else if (modeId() === 'node' && G.reentryUI.open) planReentry();
+          else planPolarOrbit();
+          return true;
+        }
         return false;
     }
     return false;
@@ -5794,6 +5812,7 @@
   function startAutodock() {
     if (G.autodock) { cancelAutodock('cancelled'); return; }
     if (G.ship.docked) { say('Already docked', 2); return; }
+    if (G.nodeBurn) cancelNodeBurn(null);
     if (refuseInsideStation()) return;
     var nav = navTargetState();
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
@@ -7823,6 +7842,203 @@
         '.  \\ flies it', 9);
   }
 
+  /* ---- AIMING A RE-ENTRY (2026-12-29; reentry.js) -------------------------
+   * One target on the ground, set from the survey map or the planner's
+   * RE-ENTRY page: picked, typed or a port. Shift+Y opens that page from the
+   * orbit map, the planner and the survey map; on it, Y plans the burn. */
+  function reentryTarget() {
+    var g = G.reentry, here = (G.here && G.here.id) || null;
+    return g && g.star === here && G.sys.byId[g.body] ? g : null;
+  }
+  /* The world the page is of: the one she is orbiting, else the target's,
+   * else the one she has locked. */
+  function reentryBody() {
+    var Re = global.Reentry, near = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    if (Re.hasGround(near)) return near;
+    var tg = reentryTarget(), b = tg && G.sys.byId[tg.body];
+    if (!b && G.navTarget && G.navTarget.kind === 'body') b = G.sys.byId[G.navTarget.id];
+    return Re.hasGround(b) ? b : null;
+  }
+  function setReentry(body, lat, lon, name) {
+    if (!global.Reentry.hasGround(body)) { say((body ? body.name : 'That') + ' has no ground to come down on', 4); return false; }
+    G.reentry = global.Reentry.clean({ star: (G.here && G.here.id) || null, body: body.id, lat: lat, lon: lon, name: name || null });
+    G.reentryStale = 0; G.reentryBrake = null;
+    if (G.reentry) say('Re-entry target: ' + (name ? name + ', ' : '') + body.name + '   ' + global.Reentry.label(body, lat, lon), 4);
+    return !!G.reentry;
+  }
+  function clearReentry() { G.reentry = null; G.reentryBrake = null; G.reentryLive = null; say('Re-entry target cleared', 2); }
+  function openReentry() {
+    G.reentryUI.open = true;
+    G.reentryStale = 0;
+    selectPanel(modeIndex('node'));
+  }
+  function planReentry() {
+    var tg = reentryTarget();
+    if (!tg) { say('Pick or type a place to come down first', 4); return; }
+    if (G.ship.docked) { say('Nothing to plan from the clamps - undock first', 3); return; }
+    if (G.ship.landed) { say('Nothing to plan from the ground - lift off first', 3); return; }
+    if (G.nodeBurn) { say('A burn is already armed - \\ stands it down first', 3); return; }
+    var p = global.Reentry.plan(G.ship, G.sys, G.t, tg);
+    if (!p || p.why) { say('No re-entry to plan: ' + (p ? p.why : 'no answer'), 7); return; }
+    clearNode(true);
+    G.node = Sim.makeNode(p.t, p.dv);
+    G.nodeAxis = 0;
+    G.nodeStale = 0;
+    G.reentryStale = 0;
+    var np = Sim.nodePlan(G.ship, G.sys, G.t, G.node, {});
+    var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, np);
+    /* And the braking after it (descent.js), kept with the burn it follows:
+     * a node the pilot has since changed by hand is another way down. */
+    var end = global.Reentry.burnt(G.ship, G.sys, np), br = global.Descent.plan(G.ship, G.sys, end.t, end.pos, end.vel, p.body, tg);
+    if (br.ok && !Sim.nodeBurn(G.ship, br.dv + p.magnitude).feasible) br = { ok: false, why: 'not enough reaction mass to brake with' };
+    br.node = nodeSign(); br.body = p.body.id;
+    G.reentryBrake = br;
+    var brakes = G.reentryUI.brake && br.ok;
+    /* Kept short enough for a narrow window; the page has the rest. */
+    say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
+        ', ' + fmtSpeed(p.magnitude) +
+        (!p.burn.feasible ? ' - MORE THAN YOUR REACTION MASS' :
+         brakes ? '.  Then she brakes, and stops ' + fmtDist(global.Descent.HOLD) + ' over it.  \\ flies it' : out && out.burnt ? '.  Slow down before the air or SHE BURNS UP' :
+         ', down in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off.  \\ flies it'), 9);
+  }
+  function nodeSign() { return G.node ? JSON.stringify([G.node.t, G.node.dv]) : ''; }
+  /* The braking that will be flown after the planned burn, or null. */
+  function reentryBraking() {
+    var br = G.reentryBrake;
+    return br && G.node && br.node === nodeSign() ? br : null;
+  }
+  function toggleBraking() {
+    G.reentryUI.brake = !G.reentryUI.brake;
+    var nb = G.nodeBurn;
+    if (nb && nb.brake) { cancelNodeBurn('stood down'); return; }
+    say(G.reentryUI.brake ? 'Braking ON: the autopilot slows her and stops over the target' : 'Braking OFF: after the burn she is yours to slow down', 4);
+  }
+  /* No burn to fly, but she is already on her way down: brake from here. */
+  function brakeFromHere() {
+    var tg = reentryTarget(), body = tg && G.sys.byId[tg.body];
+    if (!tg || !G.reentryUI.brake) return false;
+    if (G.ship.docked || G.ship.landed || G.cruise) return false;
+    if (Sim.dominantBody(G.ship.pos, G.sys, G.t) !== body || !global.Reentry.outlook(G.ship, G.sys, G.t, body, null)) return false;
+    var br = global.Descent.plan(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, body, tg);
+    if (br.ok && !Sim.nodeBurn(G.ship, br.dv).feasible) br = { ok: false, why: 'not enough reaction mass to brake with' };
+    if (!br.ok) { say('Cannot brake onto it from here: ' + br.why, 6); return true; }
+    cancelAutodock(null);
+    G.nodeBurn = { phase: 'descent', remaining: 0, dir: null, spent: 0, brake: global.Descent.begin(body, tg, br.stop), at: br.brake };
+    say('Braking armed: starts in ' + fmtTime(Math.max(0, br.brake - G.t)) + ', stops ' + fmtDist(global.Descent.HOLD) + ' over the target', 6);
+    return true;
+  }
+  /* What the braking autopilot is doing, in words, or ''. */
+  function brakingWords() {
+    var nb = G.nodeBurn, st = nb && nb.phase === 'descent' && nb.brake;
+    if (!st) return '';
+    var where = st.target.name || 'the target';
+    if (st.phase === 'coast') return 'FALLING TOWARDS ' + where + (nb.at > G.t ? ', braking in ' + fmtTime(nb.at - G.t) : ', braking soon');
+    if (st.phase === 'brake') return 'BRAKING, ' + fmtTime(Math.max(0, st.end - G.t)) + ' to go';
+    var alt = V.dist(G.ship.pos, Sim.bodyPosition(st.body, G.sys, G.t)) - st.body.radius;
+    return st.phase === 'hold' ? 'HOLDING ' + fmtDist(alt) + ' OVER ' + where : 'COMING DOWN OVER ' + where + ', ' + fmtDist(alt) + ' up';
+  }
+  /* One frame of it: the push descent.js asks for, with the clock held to
+   * steps it can steer in and her nose turned the way that suits. */
+  function advanceBraking() {
+    var nb = G.nodeBurn, st = nb.brake, was = st.phase;
+    if (G.ship.landed || G.ship.docked) { cancelNodeBurn(null); return null; }
+    if (!(G.ship.thrusterFuel > 0)) { cancelNodeBurn('out of reaction mass'); return null; }
+    var fr = Math.max(G.frameReal || 1 / 60, 1 / 240);
+    var most = st.phase === 'coast' ? Math.max(1, (nb.at - G.t) / 4) : st.phase === 'brake' ? 1 : 0.5;
+    if (st.phase === 'coast' && st.need > 0.4) most = 1;
+    while (G.warpIndex > 0 && WARPS[G.warpIndex] * fr > most) G.warpIndex--;
+    var a = global.Descent.command(st, G.ship, G.sys, G.t, G.ship.maxAccel);
+    if (st.phase !== was) {
+      if (st.phase === 'brake') say('Braking for ' + fmtTime(st.end - G.t) + '.  Any thrust key takes her back', 5);
+      if (st.phase === 'hold') {
+        G.warpIndex = 0;
+        /* Left where a hand can take her: in the SHIP frame, with the hover
+         * to catch her where there is air for it to hold against. */
+        G.flightMode = 'ship';
+        if (st.body.atmosphere) { G.vector = true; G.hoverAlt = null; }
+        var port = global.Reentry.portsOn(st.body, G.sys).filter(function (p) { return p.lat === st.target.lat && p.lon === st.target.lon; })[0];
+        if (port) G.navTarget = { kind: 'body', id: port.id };
+        say('Holding ' + fmtDist(global.Descent.HOLD) + ' over ' + (st.target.name || 'the target') +
+            (port ? '.  T twice docks her, or any thrust key takes her' : '.  Any thrust key takes her'), 9);
+      }
+    }
+    var up = V.norm(V.sub(G.ship.pos, Sim.bodyPosition(st.body, G.sys, G.t)));
+    if (st.phase === 'brake' && a) turnNose(V.norm(a), up, fr);
+    else if (st.phase !== 'coast') turnNose(V.addScaled(G.ship.fwd, up, -V.dot(G.ship.fwd, up)), up, fr);
+    return a;
+  }
+  /* Bring her nose round to `to`, belly down, over a second or so. */
+  function turnNose(to, up, dt) {
+    var s = G.ship, k = Math.min(1, dt * 2.5);
+    if (V.len(to) < 0.05) to = V.cross(s.right, up);
+    to = V.norm(to);
+    if (V.dot(s.fwd, to) < -0.99) to = V.norm(V.addScaled(to, s.right, 0.2));
+    s.fwd = V.norm(V.addScaled(V.scale(s.fwd, 1 - k), to, k));
+    var u = V.addScaled(up, s.fwd, -V.dot(up, s.fwd));
+    if (V.len(u) < 0.05) u = s.up;
+    u = V.addScaled(V.scale(s.up, 1 - k), V.norm(u), k);
+    s.right = V.cross(s.fwd, u);
+    s.right = V.len(s.right) > 1e-6 ? V.norm(s.right) : V.norm(V.cross(s.fwd, { x: 0.3, y: 0.5, z: 0.8 }));
+    s.up = V.cross(s.right, s.fwd);
+    s.angRate = { pitch: 0, yaw: 0, roll: 0 };
+  }
+  /* Where she comes down as things stand. A fall is flown on the integrator,
+   * so it is asked for once a second on the pages that show it, and every
+   * third second elsewhere while there is a target. */
+  function refreshReentry(dtReal) {
+    var page = modeId() === 'node' && G.reentryUI.open || modeId() === 'scanner';
+    var tg = reentryTarget(), body = page || tg ? reentryBody() : null;
+    if (!body || (!page && !tg) || G.ship.docked || G.ship.landed || G.ship.arrival) { G.reentryLive = null; return; }
+    G.reentryStale -= dtReal;
+    if (G.reentryStale > 0) return;
+    G.reentryStale = page ? 1 : 3;
+    var nb = G.nodeBurn, lit = nb && nb.phase === 'burn' && nb.dir && nb.remaining > 0
+      ? { dv: V.scale(nb.dir, nb.remaining), seconds: nb.remaining / Math.max(G.ship.maxAccel, 1e-12) } : null;
+    var plan = G.node && G.nodePlan && !G.nodePlan.truncated ? G.nodePlan : null;
+    var oe = page && Sim.dominantBody(G.ship.pos, G.sys, G.t) === body ? Sim.oscElements(G.ship, G.sys, G.t) : null;
+    var down = global.Reentry.outlook(G.ship, G.sys, G.t, body, plan, lit);
+    var st = nb && nb.phase === 'descent' && nb.brake, brk = null;
+    if (st && st.phase !== 'hold') brk = global.Descent.fly(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, st.body, st.target, st.stop, st);
+    else if (!st && G.reentryUI.brake) brk = nb && nb.brake && lit ? G.reentryBrake : reentryBraking();
+    G.reentryLive = { body: body.id, down: down, planned: !!(plan && !lit), brake: brk, words: brakingWords(),
+      miss: down && tg && tg.body === body.id ? global.Reentry.apart(body, down, tg) : null,
+      track: oe && oe.body === body && oe.closed && isFinite(oe.period)
+        ? global.Reentry.track(G.ship, G.sys, G.t, body, oe.period) : [] };
+  }
+  /* The target on the world itself, so the orbit line has something to meet:
+   * solid on the near side, dashed when the world is in the way. */
+  function drawReentryMark(ctx, cam) {
+    var tg = reentryTarget();
+    if (!tg || G.ship.docked || G.ship.landed) return;
+    var body = G.sys.byId[tg.body], bp = Sim.bodyPosition(body, G.sys, G.t);
+    var off = Sim.surfaceOffset(body, { lat: tg.lat, lon: tg.lon, elevation: 0 }, G.t).pos, at = V.add(bp, off);
+    var p = cam.project(at);
+    if (!p || !isFinite(p.x) || Math.abs(p.x) > 1e5 || Math.abs(p.y) > 1e5) return;
+    var near = V.dot(V.sub(cam.eye, at), off) > 0;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (!near) ctx.setLineDash([3, 3]);
+    for (var i = 0; i < 2; i++) {
+      ctx.strokeStyle = i ? '#ffd36b' : 'rgba(2,8,12,0.85)';
+      ctx.lineWidth = i ? 2 : 4.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 9, 0, 6.2832);
+      ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x - 5, p.y); ctx.moveTo(p.x + 5, p.y); ctx.lineTo(p.x + 14, p.y);
+      ctx.moveTo(p.x, p.y - 14); ctx.lineTo(p.x, p.y - 5); ctx.moveTo(p.x, p.y + 5); ctx.lineTo(p.x, p.y + 14);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    var live = G.reentryLive;
+    var text = 'RE-ENTRY ' + (tg.name || global.Reentry.label(body, tg.lat, tg.lon)) + (near ? '' : '  (far side)') +
+               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '') + (live && live.down && live.down.burnt && !(live.brake && live.brake.ok) && !live.words ? '   BURNS UP: slow down' : '');
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.strokeStyle = 'rgba(2,8,12,0.9)'; ctx.lineWidth = 3.5;
+    ctx.strokeText(text, p.x + 18, p.y + 4);
+    ctx.fillStyle = '#ffd36b';
+    ctx.fillText(text, p.x + 18, p.y + 4);
+    ctx.restore();
+  }
+
   function clearNode(quiet) {
     if (!G.node) { if (!quiet) say('No node to clear', 1.5); return; }
     cancelNodeBurn(null);
@@ -8002,7 +8218,8 @@
    * anything at all resumes with the right amount left rather than the
    * amount the plan predicted at ignition. */
   function startNodeBurn() {
-    if (!G.node) { say('No node to fly', 2); return; }
+    if (!G.node && !G.nodeBurn && G.reentryUI.open && brakeFromHere()) return;
+    if (!G.node && !G.nodeBurn) { say('No node to fly', 2); return; }
     if (G.nodeBurn) { cancelNodeBurn('cancelled'); return; }
     if (G.ship.docked) { say('Release the clamps first', 2.5); return; }
     if (G.cruise) { say('Drop out of cruise first', 3); return; }
@@ -8015,6 +8232,13 @@
     }
     cancelAutodock(null);
     G.nodeBurn = { phase: 'align', remaining: plan.magnitude, dir: null, spent: 0 };
+    var br = reentryBraking();
+    if (br && br.ok && G.reentryUI.brake && reentryTarget()) {
+      G.nodeBurn.brake = global.Descent.begin(plan.body, reentryTarget(), br.stop);
+      G.nodeBurn.at = br.brake;
+      say('Autopilot armed: burn in ' + fmtTime(Math.max(0, plan.countdown)) + ', then braking to a stop over the target', 7);
+      return;
+    }
     /* The autopilot flies the plan it is given, including one that ends in
      * the ground — a deorbit is a real manoeuvre. But it says so, loudly,
      * at the moment of arming, rather than letting the first sign be the
@@ -8033,13 +8257,14 @@
     if (!G.nodeBurn) return;
     G.nodeBurn = null;
     G.ship.thrust = V.zero();
-    if (why) say('Node autopilot ' + why, 3);
+    if (why) say('Autopilot ' + why, 3);
   }
 
   /* Returns the commanded acceleration, or null when it has nothing to
    * command this frame (still waiting for the clock, or finished). */
   function advanceNodeBurn(dtSim) {
     var nb = G.nodeBurn, plan = G.nodePlan;
+    if (nb.phase === 'descent') return advanceBraking();
     if (!plan) return null;
 
     /* The burn direction is FROZEN AT IGNITION. Recomputing it every frame
@@ -8136,10 +8361,22 @@
   }
 
   function finishNodeBurn() {
-    var spent = G.nodeBurn ? G.nodeBurn.spent : 0;
+    var spent = G.nodeBurn ? G.nodeBurn.spent : 0, brake = G.nodeBurn && G.nodeBurn.brake;
     G.nodeBurn = null;
     G.ship.thrust = V.zero();
     G.node = null; G.nodePlan = null; G.nodeAfter = null; G.nodeHandles = null;
+    if (brake) {
+      /* From where the burn really left her, not where it was meant to. */
+      var br = global.Descent.plan(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, brake.body, brake.target);
+      if (br.ok) {
+        G.nodeBurn = { phase: 'descent', remaining: 0, dir: null, spent: spent, brake: global.Descent.begin(brake.body, brake.target, br.stop), at: br.brake };
+        say('Burn complete.  Braking in ' + fmtTime(Math.max(0, br.brake - G.t)) + ', on the autopilot', 6);
+        return;
+      }
+      say('Burn complete, but she cannot brake from here: ' + br.why + '.  She is yours', 9);
+      HOOKS.sound('warn');
+      return;
+    }
     var oe = Sim.oscElements(G.ship, G.sys, G.t);
     say('Burn complete — ' + fmtSpeed(spent) + ' delivered'
         + (oe ? '.  Periapsis ' + fmtDist(oe.periAlt) + ', apoapsis '
@@ -11161,6 +11398,9 @@
               text: 'impact predicted: ' + G.impactForecast.body.name + ' in ' + fmtTime(farOut) };
           }
         }
+        /* Not while the braking autopilot is on its way to stop above that
+         * same ground; a real collision course (danger) still shows. */
+        if (G.impactWarning && !G.impactWarning.danger && brakingWords()) G.impactWarning = null;
       } else {
         G.impactForecast = null;
       }
@@ -11373,6 +11613,18 @@
       var arrived = Fleet.tick(G, G.sys, G.t);
       for (var ai = 0; ai < arrived.length; ai++) logTrade(arrived[ai]);
     }
+    /* THE PODS OF SHIPS OF YOURS THAT WERE LOST (shippod.js, 2026-12-28):
+     * a tender lands the people of one nobody has collected, on the clock
+     * and at whatever star, as the fleet's arrivals above are. It says
+     * its own line, and only for a pod at the star you are at. */
+    /* GUARDED (2026-12-28, the review), as the ships' own turns further
+     * down are: a pod's record comes out of a save, and one that made
+     * this throw took the rest of the frame with it, every frame. A fault
+     * here now costs the pods their turn and is reported. */
+    if (global.ShipPod && global.ShipPod.tick) {
+      try { global.ShipPod.tick(G, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
     /* Stations you founded open on the day, wherever you are; a forged
      * licence here is looked at once a week (stations.js). */
     if (global.Stations && G.stations && G.stations.length) Stations.update(G, G.sys, G.t, HOOKS);
@@ -11398,6 +11650,10 @@
     /* AND THE ONES ON THE SLIPS. A commissioned hull is handed over at her
      * yard when her build time is up, wherever you are — said, and logged,
      * so a pilot three stars away hears that she is ready. */
+    if (G.designsLost) {
+      say(G.designsLost + (G.designsLost === 1 ? ' ship' : ' ships') + ' of your own design could not be read from the save, and came back as a stock hull of that size', 12);
+      G.designsLost = 0;
+    }
     if (Combat.deliverOrders && G.orders && G.orders.length) {
       var handed = Combat.deliverOrders(G, G.t);
       for (var hi = 0; hi < handed.length; hi++) { logTrade(handed[hi]); say(handed[hi], 9); }
@@ -11441,6 +11697,7 @@
       say('Node time passed — plan dropped', 4);
     }
     refreshNodePlan(dtReal);
+    refreshReentry(dtReal);
 
     /* Markets. Ports close to the ship step forward continuously; everything
      * else stays on its closed form and costs nothing. Economy.update is
@@ -11478,6 +11735,16 @@
       var wingSaid = global.Wing.sync(G, G.sys, G.t);
       for (var wsi = 0; wsi < wingSaid.length; wsi++) say(wingSaid[wsi], 6);
     }
+    /* AND THE PODS (shippod.js, 2026-12-28): each one at this star is a
+     * ship in the sky, put where its orbit says it is now, before Sim
+     * steps the sky it is part of. Its lines are said as the wing's are. */
+    if (global.ShipPod && global.ShipPod.sync) {
+      /* Guarded, as its tick above is (2026-12-28). */
+      try {
+        var podSaid = global.ShipPod.sync(G, G.sys, G.t, HOOKS);
+        for (var psi = 0; psi < podSaid.length; psi++) say(podSaid[psi], 6);
+      } catch (e) { if (global.console) console.error(e); }
+    }
     G.encounter = Sim.updateEncounters(G.sys, G.t, G.lastDtSim || 0, G.ship);
     /* Radiation: the stars' light and storms, into the ship (stellar.js).
      * Its warp hold joins the encounter's, so one clamp below serves both. */
@@ -11491,6 +11758,14 @@
     /* Who hunts whom among the ships you can see (aggression.js). */
     if (global.Aggression && !G.paused) {
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
+    /* A ship on your wing fires the guns fitted to her (wingfight.js,
+     * 2026-12-28). After Aggression.update, so the strangers' fire and
+     * hers are dealt in one order every frame, and after Wing.sync above,
+     * which is what judged this frame whether she is fighting at all. */
+    if (global.WingFight && global.WingFight.fire && !G.paused) {
+      try { global.WingFight.fire(G.sys, G, G.t, HOOKS); }
       catch (e) { if (global.console) console.error(e); }
     }
     /* The navy, if your notoriety has reached it (hunters.js). */
@@ -11638,6 +11913,14 @@
      * decision measured in seconds of your life and hours of theirs. */
     if (global.Outside && !G.paused && G.lastDtSim > 0) {
       global.Outside.step(G, G.lastDtSim, HOOKS);
+    }
+    /* And the pod of a ship of yours (shippod.js, 2026-12-28) is collected
+     * by the same rule, under the same guard: alongside, engine cold. It
+     * says its own line. */
+    if (global.ShipPod && !G.paused && G.lastDtSim > 0) {
+      /* Guarded, as its tick and sync are (2026-12-28). */
+      try { global.ShipPod.step(G, G.sys, G.t, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
     }
 
     /* Scooping. Drift onto a canister slowly enough and it is yours — the
@@ -13978,7 +14261,14 @@
        * to our station cutaway for ships which are inside stations?"
        * Merged 2026-10-30 with the trial line's reach test (an eye inside
        * the hull's reach also counts). */
-      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home);
+      var enclosing = near < reach || V.dist(pos, cam.eye) < reach || (body === home) ||
+                      /* ...and a sea port is drawn whichever way you face
+                       * until the eye is ten kilometres off (2026-12-29,
+                       * Astra's figure). Its pads stand at twice its radius
+                       * or more, so a ship on any of them, nose out to sea,
+                       * had the middle behind the eye and lost the lot: her
+                       * dome, the deck under her and the rig. */
+                      (body.seaPlatform && V.dist(pos, cam.eye) < SEA_PORT_SEEN_KM);
       /* ...AND A WORLD YOU ARE STANDING OVER IS NOT CULLED ON IT EITHER.
        *
        * The same centre-point test, the other way up. Seventy-five km over
@@ -14085,6 +14375,7 @@
     }
 
     drawNodeOverlay(ctx, cam);
+    if (!inside) drawReentryMark(ctx, cam);
 
     /* Wakes BEFORE the traffic, so a freighter climbing out toward its own
      * jump point is drawn in front of the cloud it is about to make rather
@@ -19808,7 +20099,7 @@
     /* A station's berth lift (startBerthLift): you change ends in the
      * dark, halfway. */
     if (r.kind === 'berthlift') {
-      if (!r.moved && r.t >= r.dur / 2) { w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
+      if (!r.moved && r.t >= r.dur / 2) { if (r.to.plan) { w.plan = r.to.plan; if (w.ship) w.deck = w.plan.deck; } w.x = r.to.x; w.z = r.to.z; w.yaw = r.to.yaw; w.pitch = 0; r.moved = true; }
       if (r.t >= r.dur) { w.ride = null; if (r.said) say(r.said, 4); }
       return;
     }
@@ -19887,6 +20178,17 @@
     }
   }
 
+  /* A lift, stair or ladder between a design's decks, aboard her or in the
+   * designer's Walk it: dark for as long as it takes, and out on the other
+   * deck where you went in. */
+  function rideDeckway(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive.plan) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: it.via === 'lift' ? BERTH_LIFT_S : 1.4, moved: false, said: it.arrive.plan.deckLabel,
+               to: { plan: it.arrive.plan, x: it.arrive.x, z: it.arrive.z, yaw: w.yaw } };
+    w.near = null;
+  }
+
   /* The doorway the cockpit is seen through from where you stand, as it is
    * open right now, on screen: from the bridge deck the helm's arch; from
    * the passage the bridge door; from anywhere else, none of it. */
@@ -19918,7 +20220,7 @@
     var here = global.Walk.roomAt(p, w.x, w.z);
     var d = null;
     if (here && here.kind === 'bridgedeck') d = byId('helm');
-    else if (here && here.kind === 'passage') d = byId('bridge');
+    else if (here && (here.kind === 'passage' || here.nose)) d = byId('bridge');   // `nose`: the room behind a designed ship's glass
     else if (!here) d = byId('helm') && w.z > byId('helm').wall[0] - 0.01 ? byId('helm') : byId('bridge');
     if (!d) return [];
     var gap = d.arch ? SD.DOOR_HW : (SD ? SD.leafTravel(d.open) : 0);
@@ -21535,7 +21837,8 @@
     if (conc.detain) { stepDetain(C, port, w, dt); return; }
     if (conc.appr && stepApproach(C, port, w, dt, busy)) return;
     conc.paAt -= dt;
-    if (conc.paAt <= 0 && !busy && !conc.argue) {
+    /* Nor is there a PA aboard a ship you are only drawing. */
+    if (conc.paAt <= 0 && !busy && !conc.argue && !(w.design && G.designer && G.designer.mode === 'ship')) {
       var line = null;
       try { line = C.paLine(G, port, G.sys, G.t, conc.said); } catch (e) { line = null; }
       conc.n++;
@@ -22284,6 +22587,7 @@
      * whose they are; her hold says what is really in it (her manifest). */
     if (w.ship && G.aboard) {
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       if (it.kind === 'liftbtn' || it.kind === 'hoistbtn') { if (!held) openLiftPanel(it); return; }
       if (it.kind === 'berthctl' || it.kind === 'stowctl') { say('Her stowage  —  her crew\'s to work, not yours', 4); return; }
       if (it.kind === 'surveyconsole' || it.kind === 'briefing') { say('Her command section  —  her master\'s plot, not yours', 4); return; }
@@ -22384,6 +22688,7 @@
       /* The airlock's controls, the ramp in its floor, and the post at the
        * ramp's foot (2026-10-26). */
       if (it.kind === 'hatch' || it.kind === 'ramp' || it.kind === 'rampctl') { lockUse(it); return; }
+      if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }        // a ship you designed
       return;
     }
     /* Your own hatch on the station deck brings you aboard at the airlock. */
@@ -22396,6 +22701,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A design's own lift, stair or ladder (stationplans.js walkAll). */
+    if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
     if (it.kind === 'fablift') { if (!held) startFabLift(!w.plan.float); return; }
     if (it.kind === 'fablock') { if (!held) fabLock(); return; }
@@ -23659,7 +23966,7 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     ctx.fillText(clipText(
-      'I node · Y polar orbit · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
+      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
       Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -24869,7 +25176,7 @@
       ctx.fillText('; \'  snap to periapsis / apoapsis', 10, y + 68);
       ctx.fillText('\\    fly it   ·   shift-I clears', 10, y + 82);
       ctx.fillStyle = '#7dffb0';
-      ctx.fillText('Y    plan a polar survey orbit for me', 10, y + 96);
+      ctx.fillText('Y    plan a polar survey orbit   ·   ⇧Y  aim a re-entry', 10, y + 96);
       ctx.fillStyle = MFD_HOT;
       ctx.fillText('on the F2 orbit map  ·  LEFT ALT drags the handles', 10, y + 112);
       return;
@@ -25920,12 +26227,17 @@
           /* Coloured against YOUR guns: red if theirs would out-shoot
            * yours, amber if it is close, green if you have the edge — the
            * question the line exists to answer. See npcArmament.vsYou. */
+          /* The two lines (1.25 and 0.8) were written out here. Since
+           * 2026-12-28 they are Combat.armsBand, because a ship on your
+           * wing decides whether to fight on the same comparison and the
+           * panel must not call "even" what her rule calls out-gunned.
+           * The words and the inks are as they were. */
           var vs = scan.arms.vsYou;
+          var band = scan.arms.armed ? Combat.armsBand(vs) : null;
           var ink = !scan.arms.armed ? MFD_DIM
-                  : vs === undefined ? '#ffb86b'
-                  : vs > 1.25 ? '#ff8a76' : vs < 0.8 ? '#7dffb0' : '#ffb86b';
-          var tag = !scan.arms.armed || vs === undefined ? ''
-                  : vs > 1.25 ? '  out-guns you' : vs < 0.8 ? '  you out-gun them' : '  even';
+                  : band === 'out-guns' ? '#ff8a76' : band === 'edge' ? '#7dffb0' : '#ffb86b';
+          var tag = band === 'out-guns' ? '  out-guns you' : band === 'edge' ? '  you out-gun them'
+                  : band === 'even' ? '  even' : '';
           mfdRow(ctx, sy + pitch * 3, 'arms', clipText(scan.arms.text + tag, 40), ink);
         }
       }
@@ -27194,6 +27506,8 @@
              up: cutBasis ? cutBasis.up : null };
   }
 
+  var SEA_PORT_SEEN_KM = 10;
+
   function drawBody(ctx, cam, item, starScreen) {
     /* A barycentre is a point, not a thing (2026-11-03). It is kept out of
      * sys.bodies, so it never reaches here; if one ever did, it is skipped
@@ -27754,9 +28068,8 @@
   /* ---- THE DOMES AT A SEA PLATFORM (2026-11-02) ---------------------------
    * Sim.seaDomeTargets says which should be open and why; the petals run
    * toward that on the WALL clock, as the shed's doors do (doorPhase), so a
-   * time warp does not turn them into a flicker. On the rail the rail's own
-   * value is used as it stands - it is already a smooth function of the
-   * rail's elapsed time, and it is what the hull is choreographed against. */
+   * time warp does not turn them into a flicker. On the rail they follow the
+   * rail's own value, within Sim.easeSeaDomes's two rules. */
   var DOME_SECONDS = 4.0;
   function seaDomes(port) {
     var tg = Sim.seaDomeTargets ? Sim.seaDomeTargets(port, G.sys, G.t, G.ship, {
@@ -27769,12 +28082,7 @@
     if (!st) { st = port._domes = { at: tg.map(function (x) { return x.open; }), t: now }; }
     var step = Math.min(1, Math.max(0, now - st.t)) / DOME_SECONDS;
     st.t = now;
-    for (var k = 0; k < tg.length; k++) {
-      if (typeof tg[k].rail === 'number') { st.at[k] = tg[k].rail; continue; }
-      var want = tg[k].open;
-      if (st.at[k] < want) st.at[k] = Math.min(want, st.at[k] + step);
-      else if (st.at[k] > want) st.at[k] = Math.max(want, st.at[k] - step);
-    }
+    Sim.easeSeaDomes(st.at, tg, step);
     port._domeWhy = tg;
     return st.at;
   }
@@ -28747,9 +29055,10 @@
      * Astra, 2026-09-18: "it's not clear to the player that you have to hit
      * SHIFT+F2". The keys are on the orbit map now, which has a slot on the
      * bar; while a node exists this line says so from the cockpit. */
-    if (G.node && flying() && !G.hyper) {
+    var brkText = brakingWords();
+    if ((G.node || brkText) && flying() && !G.hyper) {
       var np = G.nodePlan;
-      var nbText = G.nodeBurn
+      var nbText = brkText ? 'AUTOPILOT  ' + brkText + '   \u00b7   any thrust key takes over' : G.nodeBurn
         ? 'NODE AUTOPILOT ' + (G.nodeBurn.phase === 'burn' ? 'BURNING' : 'ARMED') +
           '   ·   any thrust key takes over'
         : (!np || np.magnitude < 1e-9)
@@ -29222,6 +29531,10 @@
              ride: !stop ? null : stop.already ? 'stopping' : stop.ok ? 'open' : 'late',
              guide: gd ? { port: gd.port.id, says: global.LandGuide.SAYS[gd.S.state][0] } : null,
              autodock: !!G.autodock, autodockPhase: G.autodock ? G.autodock.phase : null,
+             /* Whether F5's FLEET tab is the fleet desk in this seat: asked
+              * by the fleet cards only (tutorial.js atHand), so it is a
+              * function and costs nothing on the others. */
+             deskAtHand: function () { return !!(global.Screens && global.Screens.fleetAtHand && global.Screens.fleetAtHand()); },
              now: nowSeconds() };
   }
 
@@ -32504,6 +32817,14 @@
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
       ['', ''],
+      ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
+      ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
+      ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['B', 'braking on / off  ·  on, the autopilot slows her and stops 5 km over it'],
+      ['', 'the page then shows where she really comes down, and how far off'],
+      ['', 'with braking off it is a fall with nobody flying: slow her down before the air, or'],
+      ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
+      ['', ''],
       ['SLIPSPACE', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
@@ -32843,6 +33164,7 @@
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
+      reentry: { target: reentryTarget, body: reentryBody, set: setReentry, clear: clearReentry, open: openReentry, plan: planReentry, brake: toggleBraking, fly: startNodeBurn },
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and
@@ -32971,7 +33293,7 @@
       try {
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
-        if (G.designer && !G.walk && global.Designer) { global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
         /* So does the star view (starviewer.js): it draws the star itself,
          * through the world layer, and the world is paused behind it. */
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
@@ -33109,6 +33431,7 @@
    * insides is lent out. The launcher (devlaunch.js) also needs the chase
    * camera's distance for the hull it has just built, as showcaseStart
    * does. */
+  if (global.YardDesign) global.YardDesign.signed = function (t) { say(t, 9); };
   global.GameDev = { startShipWalk: startShipWalk, say: say, deckLabel: deckLabel, chaseDist: chaseDist };
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
