@@ -9,7 +9,9 @@ otherwise. Stage 1's plan is
 **Stage 1 was built and measured on 2026-12-28 and 29: see "Stage 1 as
 built" at the end. The measurement corrected some figures below; each is
 marked where it stands, with the old figure kept. The least stake, and
-whether she stays on the terms she trades on, wait for the owner.**
+whether she stays on the terms she trades on, were put to the owner with
+the tables; she ruled on 2026-12-29 that the terms stand and the least
+stake is 5,000 cr.**
 
 Checked the same day by three independent readers against the code (a
 builder's read, a balance and exploit read with a 90-day simulation over
@@ -438,7 +440,13 @@ and written down with it.
 > rating 2 and 143,916 at rating 3). The plan's answer to a measurement
 > outside the target is to tune nothing and put it to the owner, which
 > is what was done. The floor was set (150 cr and 4 %); the least stake
-> was not, and stays provisional at 5,000 cr until she has ruled.
+> was not, and stayed provisional at 5,000 cr until she had ruled.
+>
+> **Ruled 2026-12-29.** With the tables in front of her the owner kept
+> the house's terms as they are and set the least stake at 5,000 cr. The
+> reasoning put to her: in play a house is not kept to one system, and a
+> sound one trading between stars still out-earns her; and four ships in
+> one system each make about 44 % of one alone.
 
 ### 10. Saves
 
@@ -525,8 +533,10 @@ built, where it differs from the design or the plan, and what waits for
 the owner. Rulings are restated in plain prose; the code and its tests
 are the authority where this section and the plan differ.
 
-**Two things are not settled and wait for the owner: the least stake,
-and whether she stays on the terms she trades on.** The measurement puts
+**Two things were not settled by the build and were put to the owner:
+the least stake, and whether she stays on the terms she trades on. She
+ruled on 2026-12-29: the house's terms stand, and the least stake is
+5,000 cr.** The measurement puts
 a Talon on 50,000 cr at 262,028 cr a quarter after berth (255,840 after
 her pilot's wages) against houses kept to one system at 6,773, 143,916
 and 252,260 cr after commission (ratings 2, 3 and 5). The target in
@@ -692,7 +702,8 @@ developed civilian port, on the house's terms as ruled on 2026-12-28.
   that chose it (`floor`, one ship alone on 20,000 cr): at 4 % a Talon
   lost on 0 of 1,201 runs and a Mule on 0 of 1,218; none lost at 2, 6 or
   8 % either.
-- **The least stake: 5,000 cr. NOT final; it waits for the owner.** The
+- **The least stake: 5,000 cr, fixed by the owner's ruling of 2026-12-29
+  (it was left open until then).** The
   rule: the smallest listed stake at which a Talon's median income a day
   is more than parked berth and wages together (282 cr) and she is idle
   on under a quarter of days in at least nine careers of ten. By the
@@ -701,8 +712,8 @@ developed civilian port, on the house's terms as ruled on 2026-12-28.
   It was not set, because 2,000 cr clears its line by 17 cr a day on
   terms that are themselves in question, and any term changed in reply
   moves that row first. 5,000 cr (1,038 cr a day) meets the rule with
-  room. The code marks it provisional and two checks hold that mark
-  until it is fixed.
+  room. The code marked it provisional and two checks held that mark
+  until the ruling; they are now the plan's own two.
 
 Headline figures:
 
@@ -766,18 +777,16 @@ would take to change.
    262,028 cr a quarter after berth and 255,840 after wages; a rating-2
    house 6,773, a rating-3 house 143,916, a rating-5 house 252,260. That
    is about 1.8 times the rating-3 house, with no office, no commission
-   and no minimum. **Whether she stays on these terms is the owner's
-   call and has not been made.** The other readings this design already
+   and no minimum. **Whether she stays on these terms was the owner's
+   call: on 2026-12-29 she kept them.** The other readings this design already
    names: harder terms (a cut, a shallower market, a longer turn), a
    limit on ships trading in one system, or danger. To change: a term in
    one place (`TradingFirm.orderTerms`) or a new rule, then the tables
    again; the least stake is fixed only after that.
 3. **The least stake and the floor.** The floor is fixed at 150 cr and
-   4 % from the `floor` row above. **The least stake is provisional at
-   5,000 cr and waits for the owner**; its rule gives 2,000 cr on today's
-   table. To fix it: rule on item 2, run `least` on the terms as ruled,
-   set the figure and replace the two holding checks with the plan's
-   two. Also to know: four ships in one system lose money on about one
+   4 % from the `floor` row above. **The least stake is 5,000 cr, ruled
+   2026-12-29**; its rule would give 2,000 cr on that day's table. To
+   change it: run `least` again and set the figure. Also to know: four ships in one system lose money on about one
    run in ten, which the floor's rule (a ship alone) does not read; a
    higher floor for crowded systems was not measured.
 4. **A worn-down stake** (decision 4). Built: the order ends when a run

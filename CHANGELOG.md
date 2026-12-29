@@ -105,8 +105,9 @@ The order by radio is stage 2 and is not in this build.
   The design aimed her between the rating-2 and rating-3 houses. Kept to
   one system those houses make far less than they do free to cross
   between stars, and **she lands above the rating-3 house and level with
-  the rating-5 one**. Nothing was tuned to move her: whether she stays on
-  these terms is waiting for the owner. Four ships trading one system get
+  the rating-5 one**. Nothing was tuned to move her. Put to the owner with
+  the tables, she kept these terms on 2026-12-29: in play a house crosses
+  between stars, and a sound one still out-earns her. Four ships trading one system get
   in each other's way: each makes about 44 % of what one makes alone and
   loses money on about one run in ten, where a ship alone lost on none.
 - **What it costs.** She pays berth out of the stake as a house's hull
@@ -115,10 +116,10 @@ The order by radio is stage 2 and is not in this build.
   passes her over while she trades and picks up where it stood when the
   order was given. Her crew's wages are yours as before. No commission,
   no insurance and no reaction mass is charged.
-- **The least stake is 5,000 cr for now.** The measurement would allow
-  2,000 cr, by a margin of 17 cr a day; the figure is left where it was
-  until the owner has ruled on the terms above, since any change to them
-  moves that row first. The most is 10,000,000 cr or your purse.
+- **The least stake is 5,000 cr.** The measurement would allow 2,000 cr,
+  by a margin of 17 cr a day. The owner ruled on 2026-12-29, with the
+  tables in front of her, that the terms above stand and the least stake
+  is 5,000 cr, where a Talon makes about 1,000 cr a day. The most is 10,000,000 cr or your purse.
 - **Where the order is given.** At the **fleet desk**: under a new heading
   TRADE, a row for each stake offered (the least stake, then the round
   sums up to 200,000 cr that your purse covers and she could put to

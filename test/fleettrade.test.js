@@ -839,7 +839,7 @@ check('an unreadable order ended twenty days on: her clock holds what it held', 
  * today's table (2,000 cr) clears its line by 17 cr a day, so it would
  * not survive any change to those terms, and it is left provisional at
  * 5,000 cr until she rules. When she has, the two checks marked WAITING
- * below are replaced by the plan's own:
+ * below are replaced by the plan's own (done 2026-12-29, see below):
  *     'the least stake is the measured one'  FT.TUNE.leastStake === <the figure>
  *     'nothing is still provisional'         !/PROVISIONAL/.test(srcT)
  * Replacing them then is the task finished, not a test weakened. */
@@ -852,10 +852,13 @@ check('the floor is no longer marked provisional',
 check('the table is written beside them', /measure-trade\.cjs/.test(srcT) && /2026-12-\d\d/.test(srcT));
 check('and it is the floor\'s table, with its rule', /measure-trade\.cjs floor/.test(srcT) && /fewer than 5 %/.test(srcT));
 check('the cost is recorded, and as a cloud machine\'s', /measure-trade\.cjs cost/.test(srcT) && /cloud machine/.test(srcT));
-/* WAITING for the owner's ruling on the target (see above). */
-check('WAITING: the least stake is still marked provisional, and says whose call it waits for',
-  /leastStake\s+PROVISIONAL/.test(srcT) && /waits for the owner/.test(srcT));
-check('WAITING: and it has not moved from 5,000 cr meanwhile', FT.TUNE.leastStake === 5000);
+/* 2026-12-29: the owner ruled the same day, with the tables in front of
+ * her: she stays on the house's terms, and the least stake is 5,000 cr.
+ * These two are the plan's own checks, in place of the two that held the
+ * provisional mark while the question was open. */
+check('the least stake is the one ruled on', FT.TUNE.leastStake === 5000);
+check('nothing is still provisional', !/PROVISIONAL/.test(srcT));
+check('and the ruling is written beside it, with its date', /leastStake\s+FIXED 2026-12-29/.test(srcT));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

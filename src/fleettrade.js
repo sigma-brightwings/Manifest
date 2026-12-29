@@ -99,7 +99,7 @@
   /* The three limits of the order. Read live at each call and never
    * captured, so a test or the tool may move one.
    *
-   * History. All three were PROVISIONAL from the day this file was
+   * History. All three were guesses, and marked so, from the day this file was
    * written (2026-12-28) until the measuring tool had run (doctrine 6,
    * measure before choosing a threshold): the least stake a guess at
    * 5,000 cr, the floor the house's own. On 2026-12-29 stage 1's task 8
@@ -129,7 +129,14 @@
    *               where one alone loses on none. Whether a higher floor
    *               would mend that was not measured.
    *
-   *   leastStake  PROVISIONAL still, at 5,000 cr: it waits for the owner.
+   *   leastStake  FIXED 2026-12-29 at 5,000 cr, by the owner's ruling. It
+   *               was left open on that day's first pass, because the
+   *               measurement put her above the design's target and the
+   *               terms were hers to rule on. She ruled the same day,
+   *               with these tables in front of her: the house's terms
+   *               stand, and the least stake is 5,000 cr, where a Talon
+   *               makes about 1,038 cr a day, not the 2,000 cr the rule
+   *               below would allow with 17 cr a day to spare.
    *               The plan's rule is the smallest listed stake at which
    *               a Talon's median income a day is more than her berth
    *               and wages a day together and, in at least 90 % of
