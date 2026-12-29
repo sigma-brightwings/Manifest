@@ -74,6 +74,8 @@ console.log('--- saved ---');
 var file = global.Save.snapshot ? global.Save.snapshot(G) : null;
 if (file) check('the target is in the save', JSON.stringify(file.reentry) === JSON.stringify(G.reentry));
 
+H.key('b'); frames(1);
+check('B turns the braking off', G.reentryUI.brake === false);
 console.log('--- planned and flown ---');
 H.key('y'); frames(3);
 check('Y puts the burn on the planner', !!G.node && !!G.nodePlan, G.message);

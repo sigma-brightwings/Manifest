@@ -153,6 +153,15 @@
     }
     return fall(ship, sys, tn - burn.lead, g.pos, g.vel, body, limit + burn.duration, { dv: dv, seconds: burn.duration }, warm);
   }
+  /* Where she is, and how fast, the moment that burn goes out. */
+  function burnt(ship, sys, plan) {
+    var Sim = global.Sim, g = Sim.makeShip(plan.pos, plan.vel), tt = plan.node.t, h;
+    g.mass = Sim.shipMass(ship); g.dragArea = ship.dragArea; g.thrust = V.zero();
+    for (var left = plan.burn.lead; left > 1e-9; left -= h, tt -= h) { h = Math.min(left, 5); Sim.stepShip(g, sys, tt, -h); }
+    g.thrust = V.scale(plan.dvVec, 1 / plan.burn.duration);
+    for (left = plan.burn.duration; left > 1e-9; left -= h, tt += h) { h = Math.min(left, 5); Sim.stepShip(g, sys, tt, h); }
+    return { t: tt, pos: g.pos, vel: g.vel };
+  }
   function place(Sim, body, sys, t, g) {
     var s = Sim.landSpot(body, sys, t, g.pos);
     return { lat: s.lat, lon: s.lon, t: t, speed: V.dist(g.vel, Sim.surfaceVelocity(body, g.pos, sys, t)) };
@@ -325,7 +334,7 @@
              lat: o.lat, lon: o.lon, name: typeof o.name === 'string' ? o.name.slice(0, 60) : null };
   }
 
-  global.Reentry = { plan: plan, fall: fall, outlook: outlook, track: track, parse: parse, label: label, toXY: toXY, fromXY: fromXY,
+  global.Reentry = { plan: plan, fall: fall, outlook: outlook, track: track, burnt: burnt, parse: parse, label: label, toXY: toXY, fromXY: fromXY,
                      portsOn: portsOn, hasGround: hasGround, apart: apart, clean: clean };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.Reentry;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -40,6 +40,22 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, braking a re-entry)
+
+- **The re-entry autopilot now brakes for you.** After the burn it waits,
+  slows down before the air can heat the hull, comes down over the target and
+  holds 5 km above it. Any thrust key hands her back to you.
+- **Over a port,** it locks the port as it arrives. Press T twice to dock.
+- **The page shows the braking before you commit:** when it starts, when she
+  stops, and how hot she gets. If it cannot be done, it says why, for example
+  when her engine is too weak to hold her up on that world.
+- **B turns braking off** if you would rather fly the descent yourself.
+- Already falling towards the target? `\` on the re-entry page brakes from
+  where you are.
+
+**Saves:** carry on. The autopilot itself is not saved: load a game in the
+middle of a descent and you have to start it again.
+
 ### Added (2026-12-29, aiming a re-entry)
 
 - **A re-entry can be aimed at a place on the ground.** Press Shift+Y on the
