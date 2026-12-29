@@ -4,7 +4,8 @@ Date: 2026-12-29. Status: **design, not yet approved. The five things
 under "What was decided" are the owner's decisions of 2026-12-29. Everything
 else is this design's call, listed under "For the owner to check" for her to
 overrule.** Amended the same day for the fifth, her ruling on where wars are
-fought (section 5a).
+fought (section 5a), and mended the same day after two checks of the amended
+rule ("Reviewed").
 
 Branch `ftl-link-buoy`, on top of stage 1 of the fleet Trade order.
 
@@ -185,7 +186,8 @@ of the kawartha map went quiet: 131 days before the first war.
 
 **Wars, thirteen years, no player deeds, by the ore rule the game has
 today.** 27 / 18 / 18 wars over 14 / 9 / 6
-stars; the first at year 1.33 / 1.50 / 1.58; a war on 58 / 28 / 40% of days.
+stars; the first at year 1.33 / 1.50 / 1.58; a war on 58.5 / 28.3 / 40.5% of
+days.
 The same stars are fought over again and again (on kawartha Perostai 8 times; *corrected
 2026-12-29, counted again from the game's own history: the draft said 9;*
 Aelis 4). Kawartha has three empires; the other two seeds have two, so every
@@ -218,36 +220,45 @@ within 16 ly of either.
 
 **The same thirteen years by the worth rule** (*ruled 2026-12-29;* section
 5a for the wars, section 6 for the raids, which are now weighted by worth).
-26 / 18 / 18 wars over 24 / 17 / 16 stars; the first in the same month as
-today on every seed; a war on 48 / 37 / 37% of days. At 12 ly, the ore rule
-with coin-toss raids before the arrow, the worth rule with raids by worth
-after:
+26 / 18 / 17 wars over 24 / 17 / 15 stars; the first in the same month as
+today on every seed; a war on 48.2 / 36.6 / 47.6% of days. At 12 ly, the ore
+rule with coin-toss raids before the arrow, the worth rule with raids by
+worth after. A median in this table and in every war table of this document
+is the lower of the two middle values when the count is even:
 
 | thirteen years, 12 ly | kawartha | ontario | manifest |
 |---|---|---|---|
-| buoys destroyed per war, median / most | 7 / 13 > 9 / 18 | 12 / 18 > 9 / 19 | 11 / 16 > 11 / 16 |
-| days the start is cut from 5 or more stars | 2.2% > 2.1% | 2.1% > 0.7% | 1.2% > 9.4% |
-| such spells | 5 > 4 | 3 > 2 | 4 > 6 |
-| a spell's days, median / longest | 18 / 37 > 25 / 40 | 38 / 42 > 12 / 20 | 9 / 29 > 34 / 206 |
-| most stars parted from the largest piece | 63 > 22 | 9 > 6 | 12 > 18 |
-| days the start's own buoy is gone | 0 > 40 | 58 > 20 | 0 > 69 |
-| the start's 12 ly neighbours ever gone | 0 > 6 of 15 | 13 > 16 of 18 | 0 > 8 of 15 |
-| spans on a capital's buoy | 5 > 7 | 2 > 2 | 0 > 2 |
+| buoys destroyed per war, median / most | 7 / 13 > 9 / 18 | 12 / 18 > 8 / 19 | 11 / 16 > 10 / 17 |
+| days the start is cut from 5 or more stars | 2.2% > 2.3% | 2.1% > 0.7% | 1.2% > 9.9% |
+| such spells | 5 > 4 | 3 > 2 | 4 > 7 |
+| a spell's days, median / longest | 18 / 37 > 25 / 40 | 38 / 42 > 12 / 20 | 9 / 29 > 36 / 206 |
+| most stars parted from the largest piece | 63 > 22 | 9 > 6 | 12 > 17 |
+| days the start's own buoy is gone | 0 > 40 | 58 > 20 | 0 > 97 |
+| the start's 12 ly neighbours ever gone | 0 > 6 of 15 | 13 > 16 of 18 | 0 > 11 of 15 |
+| spans on a capital's buoy | 5 > 7 | 2 > 2 | 0 > 3 |
+
+*Found 2026-12-29 by a check:* the figures after each arrow were measured
+again under the rule as the checks left it (section 5a: every lawful
+power's capital shut, the floor counted over stars that can be fought over;
+section 6: a pirate hold's buoy is not raided). Kawartha and ontario barely
+move; manifest's wars changed and its column with them.
 
 Three things in that table are new and are the ruling at work, not noise.
 On manifest the second worthiest star, Beta Kaaq, is also the buoy whose
 loss cuts the most (17 stars): it is besieged twice, for 107 days from day
-1,745 and for 206 days from day 3,227, and raided twice more. That is the
-9.4%. On kawartha and manifest the start's own buoy is raided for the first
-time (kawartha once, day 4,445 to 4,485, in the war for Cyira 15 ly away;
-manifest twice in thirteen years, 36 and 33 days), and while it is gone she
-reaches nobody outside her system. On ontario it was raided three times in
-fifteen years under the ore rule and is raided once under worth. And on
-kawartha Goraq and Noven still get no span: they hold little (150th and
-196th of 221 by worth), their two powers are not rivals of each other, and
-the nearest war to Goraq in fifteen years is 24 ly off (45 today). A link
-that matters to the map is not thereby a star worth a war. Not measured
-again under the worth rule: the 10 ly row, and war and fuel together.
+1,745 and for 206 days from day 3,227, and raided twice more. That is 375
+of the 472 days behind the 9.9%; the rest are the raids on her own buoy. On
+kawartha and manifest the start's own buoy is raided for the first time
+(kawartha once, day 4,445 to 4,485, in the war for Cyira 15 ly away;
+manifest three times in thirteen years, for 36, 22 and 39 days), and while
+it is gone she reaches nobody outside her system. On ontario it was raided
+three times in fifteen years under the ore rule and is raided once under
+worth. And on kawartha Goraq and Noven still get no span: they hold little
+(150th and 196th of 221 by worth), their two powers are not rivals of each
+other, and the nearest war to Goraq in fifteen years is 24 ly off (45
+today). A link that matters to the map is not thereby a star worth a war.
+Not measured again under the worth rule: the 10 ly row, and war and fuel
+together.
 
 **In-system line of sight** (the game's own `connectedTo` and `linked`, 12
 claimed systems, 20 dates): no live relay in sight when docked at an orbital
@@ -289,12 +300,22 @@ worst, 14 hops, 56 s.
 - Wars that move because of buoys. Buoys follow the wars, never the reverse.
   *Ruled 2026-12-29:* the wars do move in this design, because of what stars
   hold (section 5a). No buoy, cut or route is an input to that rule.
-- When wars start, how long they last and who wins. Scarcity, chaos, the
-  rest year, the length and the result's draw are as they are; only the
-  choice of star changes, and a power's strength by a bounded amount.
+- The rule for when a war starts, how long it lasts and who wins. Scarcity,
+  chaos, the rest year, the length and the result's draw are as they are;
+  only the choice of star changes, and a power's strength by a bounded
+  amount. *Found 2026-12-29 by a check:* the rule is untouched and the dates
+  are not. Once other stars have changed hands each empire's count, its
+  scarcity and its pressure differ, so later wars fall in other months; and
+  an empire whose only rival stands at its floor rests longer than twelve
+  months (section 5a, "What the rule does not do"). The first war of every
+  measured galaxy keeps its month.
 - Wars at unclaimed stars, and powers claiming new ones.
 - Anything else that might read a war. Patrols, pirate raids, prices,
-  missions and rumours read none today and read none after this.
+  missions and rumours read none today and read none after this. *Found
+  2026-12-29 by a check,* one exception: the relay's own war answer, which
+  today says at every star that no fighting is reported there. Stage 5
+  feeds that one line (section 6), or the radio would deny the war that has
+  just cut it.
 - Relay-speed war news (`warstory.js` `relayLines`). It can be wired to the
   same route later; this design only makes sure the hop map it wants exists.
 - The "Comms relay" station crate (`src/construction.js:79-80`): unchanged,
@@ -347,9 +368,11 @@ From the repo's doctrines, with the exact hazards here.
 - **`test/wars-pin.json`** pins the war histories. `Wars.summaries` generates
   every star with `{ faction, allFactions, noFab: true }` and sums ore rows of
   ports with markets; a market-less buoy leaves it unchanged, and it must.
-  *Ruled 2026-12-29:* the pin does move, once and on purpose, in stage 4
-  (the worth rule), by the steps in section 12. In every other stage it must
-  be byte for byte the same, and the worth rule's sums are over ports with
+  *Found 2026-12-29 by a check, and changed:* the amendment had this file
+  recorded again in stage 4. It is not. The file is the pin of the ore
+  rule, it is read with a bare career as it is today, and in every stage it
+  must be byte for byte the same; stage 4 adds a second file for the worth
+  rule beside it (section 12). The worth rule's sums are over ports with
   markets too, so the buoy is as invisible to them as to the ore sum.
 - **Far things keep moving on rails.** The buoy has a Kepler orbit like any
   body. Its state (lit, dark, gone) is a function of the clock, the seed and
@@ -476,7 +499,7 @@ and looked at.
 - **What the universe pin must show.** In every sampled claimed system exactly
   one added line, `b:<host>lb`. No `p:` line added. Nothing moved, nothing
   removed, on both seeds. `test/wars-pin.json` byte for byte the same (the
-  buoy never moves it; only stage 4 does). The universe pin
+  buoy never moves it, and no stage does). The universe pin
   is then recorded again with the buoys in it. *Found 2026-12-29 by a check,*
   on a prototype outside the repo: all 512 systems of three seeds compared
   whole, with and without the buoy, differ in nothing (ports, traffic, lanes,
@@ -512,7 +535,7 @@ would change play, so that "nothing in play differs" holds for stage 1:
 - Speed hold and approach (`main.js:7101, 10201-10279`): kept; a buoy is
   held against like a station, standing off by its radius.
 - Read in stage 1, each with its line in the plan: `main.js:15168, 26198`
-  (the nav page's flag, from the owner reader of section 6),
+  (the nav page's flag, from the flag reader of section 6),
   `src/screens.js:1056, 2532` (a station's channel options: a buoy has its
   row and no desk), `src/icons.js:51` (`portKind`: its own glyph),
   `src/survey.js:156`, `src/devlaunch.js:519`.
@@ -537,8 +560,8 @@ COMMS row, range by distance like any station:
 - `FTL link buoy  ·  DARK - on reserve, no desk; tender due day 565`
 - `FTL link buoy  ·  DESTROYED - a replacement is due day 1,203`
 
-Its colour and flag come from the owner reader of section 6, not from the
-generated `faction`.
+Its colour and flag come from the flag reader of section 6, which is
+`star.factionId`, not from the generated `faction`.
 
 It can be targeted and flown to. It cannot be docked with: asking gives
 `"No berth on a link buoy."`.
@@ -578,7 +601,7 @@ and `'... - it fails in <N> days'`.
   for good unless she bridges them (owner item 7).
   10 ly is the alternative if she wants a more fragile net: 17 chokepoints,
   and the war rule below cuts the kawartha start off on 21% of days instead
-  of 2%.
+  of 2% (measured under the ore rule's wars, and not again under worth).
 - **One network, one length.** The standing price feed uses the same links.
   Its `SAT_HOPS = 3` rule stays, on the feed only. With 12 ly links one
   com-sat at the start reads 69 / 82 / 93 stars within three hops where today
@@ -839,7 +862,7 @@ the unclaimed ground a star is the door to.
 among the unclaimed stars, of fissile deposit (megatonnes, `Survey.deposits`
 over its worlds, moons and belts), of gas and ice giants, and of habitable
 worlds. 285 / 290 / 284 unclaimed stars have one (the pass skips the six
-magnetars a galaxy, as it does today); the median is 3.1
+magnetars a galaxy, as it does today); the median is 3.2 / 3.0 / 3.1
 thousandths and the largest 18.6 / 24.7 / 22.8 (Aeluun, 6,275 Mt of fissile
 ground; Gamma Orul, 8,276 Mt; Seftaren, 8,011 Mt). **No war is fought at an
 unclaimed star.** A war's prize is a star changing hands, and an unclaimed
@@ -857,8 +880,13 @@ same port loop, one test of the market's role, one field of the star, and
 for an unclaimed star its deposits. No draw is made: generation and
 `Survey.deposits` are functions of the star's seed, and nothing here reads
 the clock, the player or any saved field. `wars.js` therefore comes to
-depend on `survey.js`; `index.html` already loads it first (line 90 before
-line 105), and `tools/pin-wars.cjs` and the two war tests must load it too.
+depend on `survey.js`, and takes it the way `generate.js` takes its own
+modules (`global.Survey || require('./survey.js')`, `src/generate.js:17-20`),
+so that no tool and no test has to remember to load it: `index.html`
+already loads it first (line 90 before line 105), and under node
+`tools/pin-wars.cjs`, `tools/measure-warstory.cjs` and the war tests get it
+through `wars.js`. *Found 2026-12-29 by a check:* the amendment listed the
+files that must load it and missed one.
 The buoy has no market, so it stays out of every one of these sums (the
 constraint under "Existing systems must not move" holds as written).
 
@@ -902,31 +930,40 @@ Sytaror (hold), Beta Veynx, Unost, Veynx, Veadeai, Ishostis, Thalvenen
 (hold), Taade (hold). The start's own star ranks 122nd of 221, 150th of 216
 and 60th of 222.
 
-**How a war picks its ground.** *When* an empire declares is untouched:
-scarcity times chaos against the line at 0.55, the twelve months of rest,
-the player's deeds and bribes, the length and the result, all as today. Only
-the choice of star changes. In the month an empire declares, for each rival:
+**How a war picks its ground.** The rule for *when* an empire declares is
+untouched: scarcity times chaos against the line at 0.55, the twelve months
+of rest, the player's deeds and bribes, the length and the result, all as
+today. Only the choice of star changes. In the month an empire declares,
+for each rival:
 
 1. *The candidates* are the rival's stars within 30 ly of any star the
    attacker holds that month (today's reach), less four kinds: a pirate-held
-   star (today's rule, kept); a capital of an empire; a star with a war
-   still running over it; and every star of a rival that is down to two
-   thirds of the stars it began the game with. An empire at that floor is
-   not attacked. It still attacks.
+   star (today's rule, kept); the capital of any lawful power, an empire's
+   or a minor power's; a star with a war still running over it; and every
+   star of a rival that stands at its floor. *The floor:* a rival is not
+   attacked in a month in which three times the stars it holds is no more
+   than twice the stars it began the game with, counting on both sides only
+   stars that can be fought over. Pirate holds are counted on neither side:
+   no war can take them, so they are no cushion. An empire at its floor
+   still attacks. The floor stops new declarations only; a war already
+   running when a rival reaches it runs on, so a rival can end one star
+   under it for each war then running.
 2. *The pull* of a candidate is `worth * 0.5 ^ n / (1 + d / 20)`: `n` is the
    number of wars already fought over that star, whoever began them, and `d`
    the distance from the attacker's nearest star.
 3. *The contested star* is the candidate with the largest pull. Between two
    rivals, the attacker goes for the one whose best candidate has the larger
-   `worth * 0.5 ^ n`.
+   `worth * 0.5 ^ n`. Every tie, in the pick and between rivals, goes to the
+   lower star number. (*Found 2026-12-29 by a check:* the rule was given for
+   the pick alone. No tie arises on the measured seeds.)
 
 There is nothing random in the choice, so it needs no stream at all. The
 only draws in a war remain the two it has today, the length (`seed + '|len|'
 + id`) and the result (`seed + '|win|' + id`), each a hash of a name of its
-own and untouched. If the builder finds a tie that must be broken, it is
-broken by star id, not by a draw. Nothing read is unsaved play state: the
-seed, the month, and the history so far, which is itself the seed, the
-clock, her dated deeds (`G.warDeeds`) and her bribes.
+own and untouched. A tie is broken by star number, never by a draw. Nothing
+read is unsaved play state: the seed, the month, the one saved month below,
+and the history so far, which is itself the seed, the clock, her dated
+deeds (`G.warDeeds`) and her bribes.
 
 *Fronts and follow-on targets.* There is no stored front. A front is what
 the distance term makes: when an empire takes a star it is from then on one
@@ -934,7 +971,7 @@ of its own, so `d` to everything round it falls and the next pick leans
 there; a star it failed to take has had a war fought over it, so its pull is
 halved and the empire looks along the border for the next best. On kawartha
 the median distance between one empire's consecutive wars falls from 21 ly
-to 13. On the two-empire seeds it rises (16 to 23 ly, 4 to 25): today's rule
+to 13. On the two-empire seeds it rises (16 to 23 ly, 4 to 24): today's rule
 has those empires hammering one star, and the worth rule walks the border.
 
 *What each term is for, as measured* (kawartha / ontario / manifest, fifteen
@@ -942,27 +979,42 @@ years, eleven seeds where said):
 
 - *The halving.* With no fall-off the worth rule is today's fault again:
   11 / 5 / 4 stars fought over, one of them 6 / 10 / 13 times. At 0.7: 24 /
-  12 / 14 stars, three wars at most over one. At 0.5: 28 / 19 / 18
+  12 / 13 stars, three wars at most over one. At 0.5: 28 / 19 / 18
   stars and never more than two wars over one star on any of eleven seeds.
   At 0.35: never more than one. 0.5 is chosen: a star worth fighting for is
   worth a second war, and not an eighth.
 - *The floor.* **The first rule tried had none, and it was changed for this
   reason.** With no floor the smallest empire on kawartha, the Notar Union,
   holds 39% of its stars at year 40 (54 to 21); under today's rule it holds
-  57%. With the floor the worst empire on any of eleven seeds holds 66% at
-  year 40, and the median seed's weakest holds 89% (today 95%). The floor
-  never binds in the first fifteen years on any of the eleven, so nothing in
-  the tables below depends on it. It answers PLAN.md Phase 8's note that a
-  power should have a floor.
-- *Capitals.* Open, one capital is fought over on kawartha in fifteen years
-  and none elsewhere. They are shut because a capital that falls takes its
-  power's office, courts and fleet home with it, and nothing in the game is
-  written for that.
+  57%. With the floor it holds 67% (36 of 54). The worst on any of eleven
+  seeds is the Gorath Concord on halden, 66% (43 of 65), and the median
+  seed's weakest holds 89% (today 95%). Three seeds reach a floor in forty
+  years (kawartha in year 21, beaverton and halden in year 34) and none in
+  the first fifteen, so nothing in the fifteen-year tables depends on it.
+  It answers PLAN.md Phase 8's note that a power should have a floor.
+  *Found 2026-12-29 by a check, twice.* The amendment said no empire falls
+  under two thirds. It can, by one star for each war running when it gets
+  there: 35 of 54 on kawartha in its worst month, 43 of 65 on halden. And
+  the floor first counted pirate holds, which no war can take: the Mirysh
+  Charter's floor of 63 stars was then met by its 53 holds and 10 others.
+  It now counts only what can be fought over (42 stars for the Charter, so
+  a floor of 28). On the eleven seeds the empires that reach a floor have
+  no holds, so the figures here are the same either way. What the floor
+  costs is under "What the rule does not do", below.
+- *Capitals.* Shut, for every lawful power. Open, two fall on kawartha in
+  fifteen years (Thalis, the Thalun Council's seat, in year 5, and Beta
+  Linex, a minor power's, in year 12), none on ontario, and on manifest
+  Ishostis, a minor power's capital and the 8th worthiest star, is taken
+  twice. They are shut because a capital that falls takes its power's
+  office, courts and fleet home with it, and nothing in the game is written
+  for that. *Found 2026-12-29 by a check, and changed:* the amendment shut
+  only the empires' capitals, and a minor power keeps an office at its
+  capital like any other (`src/radio.js:1435`).
 - *Pirate holds.* Shut, as today: a hold is where the law has already gone,
   and its buoy, platforms and police follow other rules (section 6). The
   cost is real and is the owner's to weigh: 10 / 9 / 12 of the 25 worthiest
   stars are holds, so on kawartha the wars reach only 4 of the top 25. Open,
-  they reach 7 / 15 / 15 instead of 4 / 13 / 10.
+  they reach 7 / 15 / 14 instead of 4 / 13 / 9.
 - *A star with a war running* is never picked for a second. It changes
   nothing in fifteen years on the three seeds; it is a guard, so that two
   sieges of one buoy are never one war's doing.
@@ -974,7 +1026,7 @@ one thing it does not.
   stars where the law still holds. It becomes the sum over those stars of
   `clamp(0.5 + 0.5 * worth / mean worth, 0.5, 2)`: a poor star counts half,
   an average star one, the richest two. Taking a rich star therefore helps
-  in the next war, a little: over 292 wars on eleven seeds the chance of
+  in the next war, a little: over 289 wars on eleven seeds the chance of
   winning moves by 0.009 at the median and 0.041 at the most, against the
   0.12 that the player's own deeds may move it (`ODDS_CAP`). In fifteen years it
   changes one result on one of eleven seeds and no choice of star.
@@ -990,27 +1042,93 @@ seeds, today's rule before the arrow, the worth rule after:
 
 | seed | wars in 15 y | stars fought over | of the 25 worthiest | most wars over one star | first war, year | attacker wins, by empire | weakest empire keeps, year 15 | year 40 |
 |---|---|---|---|---|---|---|---|---|
-| kawartha | 30 > 32 | 14 > 28 | 1 > 4 | 8 > 2 | 1.33 > 1.33 | 9/10 4/9 5/11 > 7/11 6/10 7/11 | 81% > 87% | 57% > 67% |
-| ontario | 21 > 21 | 11 > 19 | 1 > 13 | 4 > 2 | 1.50 > 1.50 | 2/10 8/11 > 8/11 5/10 | 93% > 98% | 95% > 97% |
-| manifest | 21 > 22 | 7 > 18 | 0 > 10 | 6 > 2 | 1.58 > 1.58 | 7/11 4/10 > 6/10 5/12 | 98% > 99% | 99% > 93% |
-| driftwood | 31 > 33 | 14 > 29 | 2 > 15 | 5 > 2 | 1.25 > 1.25 | 8/10 4/10 3/11 > 9/11 7/11 6/11 | 95% > 96% | 97% > 92% |
+| kawartha | 30 > 32 | 14 > 28 | 1 > 4 | 8 > 2 | 1.33 > 1.33 | 9/10 4/9 5/11 > 7/11 6/10 8/11 | 81% > 85% | 57% > 67% |
+| ontario | 21 > 21 | 11 > 19 | 1 > 13 | 4 > 2 | 1.50 > 1.50 | 2/10 8/11 > 8/11 5/10 | 93% > 98% | 95% > 98% |
+| manifest | 21 > 20 | 7 > 18 | 0 > 9 | 6 > 2 | 1.58 > 1.58 | 7/11 4/10 > 5/10 6/10 | 98% > 99% | 99% > 100% |
+| driftwood | 31 > 32 | 14 > 28 | 2 > 15 | 5 > 2 | 1.25 > 1.25 | 8/10 4/10 3/11 > 9/11 8/10 6/11 | 95% > 94% | 97% > 91% |
 | beaverton | 31 > 31 | 14 > 26 | 3 > 11 | 5 > 2 | 1.33 > 1.33 | 8/10 5/10 7/11 > 6/10 6/11 5/10 | 84% > 91% | 67% > 67% |
 | alpha | 21 > 21 | 7 > 20 | 1 > 13 | 5 > 2 | 1.42 > 1.42 | 5/10 4/11 > 8/10 3/11 | 99% > 96% | 92% > 89% |
 | halden | 31 > 30 | 10 > 26 | 1 > 9 | 7 > 2 | 1.42 > 1.42 | 8/10 5/11 6/10 > 4/9 4/10 7/11 | 95% > 89% | 80% > 66% |
-| orrery | 30 > 30 | 9 > 29 | 2 > 12 | 11 > 2 | 1.42 > 1.42 | 8/10 4/10 4/10 > 2/10 7/10 4/10 | 99% > 87% | 95% > 71% |
-| tallyman | 20 > 21 | 7 > 18 | 1 > 10 | 6 > 2 | 1.42 > 1.42 | 4/10 5/10 > 2/10 8/11 | 99% > 93% | 98% > 94% |
+| orrery | 30 > 30 | 9 > 29 | 2 > 12 | 11 > 2 | 1.42 > 1.42 | 8/10 4/10 4/10 > 2/10 7/10 4/10 | 99% > 87% | 95% > 69% |
+| tallyman | 20 > 21 | 7 > 18 | 1 > 10 | 6 > 2 | 1.42 > 1.42 | 4/10 5/10 > 2/10 8/11 | 99% > 93% | 98% > 95% |
 | sydorai | 21 > 20 | 12 > 18 | 3 > 12 | 4 > 2 | 1.50 > 1.50 | 6/10 8/11 > 5/10 5/10 | 98% > 100% | 99% > 98% |
-| wren | 30 > 31 | 12 > 29 | 4 > 17 | 5 > 2 | 1.42 > 1.42 | 5/10 2/10 2/10 > 7/10 6/10 7/11 | 98% > 93% | 84% > 76% |
+| wren | 30 > 31 | 12 > 29 | 4 > 17 | 5 > 2 | 1.42 > 1.42 | 5/10 2/10 2/10 > 7/10 6/10 7/11 | 98% > 93% | 84% > 78% |
+
+*Found 2026-12-29 by a check:* the table was run again under the rule as
+mended. Seven seeds' rows moved by a war, a win or a few points; the first
+war's month and the two wars at most over one star did not.
 
 No power always wins: the best record of any attacker is 9 of 11 (today 9 of
 10), and the records move both ways (on ontario the Ishor Order wins 2 of 10
 today and 8 of 11 under worth; on orrery one empire goes from 8 of 10 to 2
 of 10). That is the hash of each war's new name, not a lean in the rule: a
-war over another star is another war, with another draw. No map collapses: with the floor, no empire is under two thirds of
-its stars at year 40. The first war of every galaxy keeps its month. What
-does not hold everywhere: on kawartha, halden and orrery one empire is worn
-down further by year 40 than it is today (to 67, 66 and 71%), and the floor
-is what stops it.
+war over another star is another war, with another draw. No map collapses:
+with the floor the worst empire on any seed holds 66% of its stars at year
+40 (halden) and 65% in its worst month (kawartha, 35 of 54). The first war
+of every galaxy keeps its month.
+
+**What the rule does not do.** *Found 2026-12-29 by a check of the amended
+rule, each measured again and each put to the owner (owner item 5).* None
+is mended by a change of rule here, because each cure is a choice about
+what kind of galaxy this is.
+
+- *Conquest is nearly one-way.* The halving makes a star just lost a poor
+  thing to fight for again. In thirty years 34 / 23 / 20 stars are taken
+  and 4 / 1 / 1 of them are back with the power that began with them; 18 /
+  12 / 9 stars stand under another empire than their seed's at year 15 and
+  30 / 22 / 19 at year 30 (today 10 / 6 / 3 and 17 / 7 / 4). PLAN.md Phase 8
+  asks that a flip can be flipped back, because a map that only moves one
+  way has an end state. The floor bounds the loss; nothing reverses it. A
+  cure was measured: doubling a star's pull for the empire that lost it.
+  It brings the wars to take a star back from 4 / 2 / 1 in fifteen years to
+  7 / 6 / 8, which is where today's rule has them, at the cost of three wars
+  over one star on six of eleven seeds and 10 and 8 of the top 25 reached
+  on ontario and manifest where the rule here reaches 13 and 9.
+- *The halving never fades, and worth never runs out.* A star's worth is a
+  fact of the seed, the same in year 40 as on day one, and a star's count
+  of wars is never forgotten. So the fighting works down the list as a
+  career ages: the median rank of a contested star by decade is 52, 66, 80
+  on kawartha, 19, 27, 59 on ontario and 15, 38, 54 on manifest, and the
+  wars over a top-25 star on ontario number 10, 6 and 3. A count of recent
+  wars only (the last twenty years, say) would bring them back; it is not
+  measured.
+- *A truce can stretch.* An empire whose only rival stands at its floor
+  has nobody to declare on, and waits. On kawartha, after the Notar Union
+  reaches its floor in year 21, 9 of 67 rests between an empire's wars are
+  longer than twelve months (20 to 61 months), and forty years hold 70 wars
+  where today's rule has 87 (by decade 20, 22, 15, 13 against 19, 22, 23,
+  23). On halden 2 rests stretch; on the other nine seeds none. The Mirysh
+  Charter is attacked twice in forty years on kawartha and not once in the
+  first thirty: the Notar Union has little of its ground in reach.
+- *The frontier is fought for before anybody can take it.* No power can
+  claim a star until PLAN.md Phase 8 is built, and the door to unclaimed
+  ground counts now. It is the largest part of the contested star's worth
+  in 0 of 57 / 2 of 44 / 5 of 43 wars in thirty years (7 of 64 on halden);
+  on manifest Unost is the 5th worthiest star by its door alone (104th
+  without it) and is fought over twice in fifteen years. With the frontier
+  at 0 the list itself changes and the wars reach 6 / 16 / 11 of its top 25.
+- *The cause and the prize are now different things.* An empire still goes
+  to war because it is short of ore (scarcity, unchanged); what it goes for
+  is no longer ore. The stories may say so in those words.
+- *The start is not sheltered.* Below, under the home region.
+
+**The three seeds, fifteen years.** The wars themselves, every one with its
+dates, its belligerents, the star and what it holds, are in the appendix at
+the end of this document, before and after.
+
+| fifteen years | kawartha | ontario | manifest |
+|---|---|---|---|
+| wars / stars fought over | 30 / 14 > 32 / 28 | 21 / 11 > 21 / 19 | 21 / 7 > 20 / 18 |
+| a war running, share of days | 56% > 52% | 29% > 37% | 38% > 46% |
+| contested stars among the 25 / 50 worthiest | 1 / 2 > 4 / 10 | 1 / 3 > 13 / 17 | 0 / 1 > 9 / 15 |
+| median worth rank of a contested star | 89 > 60 | 137 > 19 | 97 > 25 |
+| most wars over one star | 8 (Perostai) > 2 | 4 (Linade) > 2 | 6 (Karanis) > 2 |
+| wars to take back a star the attacker held at the start | 7 > 4 | 7 > 2 | 6 > 1 |
+| stars held at year 15, of those at year 0 | Thalun Council 79 > 72 of 72; Notar Union 44 > 46 of 54; Mirysh Charter 98 > 103 of 95 | Ishor Order 85 > 93 of 91; Orax Mandate 131 > 123 of 125 | Draven Empire 88 > 84 of 85; Pereth Mandate 134 > 138 of 137 |
+
+*Found 2026-12-29 by a check:* the take-back row counts a war whose
+attacker held the star when the game began. Counting any attacker that had
+lost the star earlier gives 10 > 4, 7 > 2 and 10 > 1.
 
 **The three seeds, fifteen years.** The wars themselves, every one with its
 dates, its belligerents, the star and what it holds, are in the appendix at
@@ -1044,51 +1162,102 @@ the end of this document, before and after.
   day), Untar (16th), Unost (5th: the door to three unclaimed stars).
 
 The stars fought over twice in fifteen years: Aelysh, Ishost, Cyira and Taul
-on kawartha; Ishadeen and Belysh on ontario; Veynx, Unost, Beta Kaaq and
-Ishostis on manifest.
+on kawartha; Ishadeen and Belysh on ontario; Unost and Beta Kaaq on
+manifest.
 
 *How often her home region is touched.* More. This is the largest change in
 play and it is the owner's to weigh (owner item 5).
 
 | fifteen years, from the start | kawartha (Mirven) | ontario (Noven) | manifest (Ishex) |
 |---|---|---|---|
-| nearest war, ly | 26.5 > 7.9 | 12.3 > 7.1 | 27.5 > 12.8 |
-| wars within 16 ly / 30 ly | 0 / 3 > 3 / 15 | 4 / 15 > 6 / 12 | 0 / 6 > 4 / 14 |
-| days with a war within 16 ly, of 5,475 | 0 > 337 | 367 > 764 | 0 > 245 |
-| days with a war within 30 ly | 398 > 1,557 | 1,314 > 1,558 | 794 > 1,101 |
+| nearest war, ly | 26.5 > 7.9 | 12.3 > 7.1 | 27.5 > 10.9 |
+| wars within 16 ly / 30 ly | 0 / 3 > 3 / 15 | 4 / 15 > 6 / 12 | 0 / 6 > 4 / 11 |
+| days with a war within 16 ly, of 5,475 | 0 > 337 | 367 > 764 | 0 > 611 |
+| days with a war within 30 ly | 398 > 1,557 | 1,314 > 1,558 | 794 > 1,374 |
 
 Under today's rule the kawartha start never has a war within 26 ly in
 fifteen years. Under worth the Notar Union comes for the Thalun Council's
 rich stars, which are the ones round her: Peraq at 18.8 ly in year 2.8, Unis
 at 22.2 in year 4.1, Syvena at 17.8 in year 8.1, Cyira at 15.0 in years 12
-and 13, Kauunen at 7.9 at the end of year 14. The start itself is never the
-contested star on any of the three seeds; it holds little.
+and 13, Kauunen at 7.9 at the end of year 14.
+
+*The start is not sheltered. Found 2026-12-29 by a check.* On these three
+seeds the start is never the contested star: on kawartha and ontario it
+holds little, and on manifest it is a capital. That is the luck of the
+three and not the rule. On two of eleven seeds the start is fought over. On
+tallyman it is the 4th worthiest star of its galaxy and is besieged in the
+fifth war, from day 1,527 for 95 days, and held. On halden it is taken in
+year 18 after a siege of 178 days, and her home star changes hands on the
+chart. Under today's rule neither happens. Her own buoy is
+first destroyed, by a raid or a siege, between day 642 (manifest) and day
+9,710 (alpha), and by day 2,505 on eight of the eleven; in thirty years it
+is gone for 20 days (ontario) to 546 (halden). The design shelters nothing:
+the ruling is a general rule, and a start that war cannot touch would be
+the one exception to it. The other answer is cheap and is hers (owner item
+5a).
 
 **An existing career.** A war in progress must not jump, and neither may
-the past. One additive saved field, `G.warsWorthFrom`, a month number: the
-history steps every month up to and including it by the ore rule the game
-has today, and every later month by worth. A new career is begun with 0. A
-save that has no such field is given the month it is loaded in,
-`floor(G.t / MONTH)`, once, and keeps it. So every war that has begun in an
-old save, running or over, keeps its star, its dates and its result, and the
-first war declared after the load is the first to be picked by worth.
-Checked on the prototype: with the switch after month 60 the 8 / 6 / 6 wars
-begun by then are the same to the byte; saved in a month with wars running
-(kawartha month 34, two running; month 103, two; ontario month 37, two;
-manifest month 34, one) each ends on its own date with its own result, and
-the next war after it is the first to differ (kawartha, month 41: the Thalun
-Council goes for another star than it would have, in the same month).
+the past. One additive saved field, `G.warsWorthFrom`, a month number: a
+war that fell due in a month up to and including it is picked by the ore
+rule the game has today, and a war that fell due later is picked by worth.
+A new career is begun with 0. A save that has no such field is given the
+month it is loaded in, `floor(G.t / MONTH)`, and keeps it. So every war
+that has begun in an old save, running or over, keeps its star, its dates
+and its result, and the first war that falls due after the load is the
+first to be picked by worth. Checked on the prototype: with the switch
+after each of the first 180 months in turn, on the three seeds, every war
+begun by that month is the same to the byte (id, dates, odds, result);
+saved in a month with wars running (kawartha month 34, two running; month
+103, two; ontario month 37, two; manifest month 34, one) each ends on its
+own date with its own result, and the next war after it is the first to
+differ (kawartha, month 41: the Thalun Council goes for another star than
+it would have, in the same month).
+
+*Found 2026-12-29 by a check, and settled here.* Five things the amendment
+left open or had wrong.
+
+- *What "no field" means, and to whom.* To the engine a career with no
+  `G.warsWorthFrom` is read by the ore rule for every month: the engine
+  told nothing is today's engine. That is the safe way to fail (a caller
+  that forgets the career, a read before the loader has run, a test's bare
+  `{}` all give today's history) and it is why `test/wars-pin.json` stands
+  unchanged. Only two places write the field: the place a new career is
+  begun writes 0, and the loader writes the saved value if it is a whole
+  number of 0 or more, and otherwise the load month.
+- *The loader assigns; it does not fill in.* A load passes through the
+  new-career path first (`src/main.js:343-345`), so "set it if absent"
+  would leave an old save holding the new career's 0 and replace its whole
+  past. The loader assigns the field after `G.t` is restored, every time,
+  and `blank` clears it with the deeds (`src/save.js:845-851`).
+- *Which values are good.* Any whole number of 0 or more, including one
+  later than the present month: that is how a career that keeps the ore
+  rule for good would be written. Not a number, negative or fractional is
+  bad and gets the load month. The cost of a spoiled field is said plainly:
+  a career begun under worth has its past re-read by the ore rule, up to
+  the month of that load.
+- *Due, not begun.* A deed can put a war off. If the rule went by the month
+  a war begins, a war due before the switch and put off past it would be
+  picked again by worth and become another war. So the rule goes by the
+  month the war fell due (the month in its id). Checked on the prototype:
+  the first 12 wars of each seed, each put off three months and the save
+  loaded in the month it was due, are the same war after the load in 12 of
+  12 on every seed; by the month of beginning they were another war in 10,
+  12 and 12. No shipped build can hold such a deed today: `Wars.addDeed` is
+  called only from `src/warstory.js`, which nothing calls.
+- *The old war must be told.* `Wars.targetOf(gal, att, def, t, skip)` takes
+  no career, and `Warstory.oldWars(gal)` is cached on the galaxy alone
+  (`src/wars.js:509`, `src/warstory.js:558-575`), so neither can know the
+  field. Stage 4 gives `targetOf` the month as one more argument and
+  `oldWars` the career, and caches the old wars by galaxy and month.
 
 The field joins the history's cache key beside the deeds and the bribes
 (`src/wars.js:209-221`). Halving counts every earlier war over a star,
 whichever rule picked it, and the floor counts from the stars of the seed,
 so a career that crosses the switch needs nothing else. The old war of the
-stories (`Wars.targetOf` at day 0, read by `warstory.js`) uses the ore rule
-unless the field is 0, so the lost star an existing career's people remember
-stays the one they remembered. The save version stays 6. A value that is not
-a whole number from 0 up to the present month is treated as absent, and the
-cost of that is said plainly: a career begun under worth whose field was
-spoiled would have its past re-read by the ore rule. Section 9 has the row.
+stories (`Wars.targetOf` at day 0, read by `warstory.js`) is read by worth
+when the field is 0 and by the ore rule otherwise, so the lost star an
+existing career's people remember stays the one they remembered. The save
+version stays 6. Section 9 has the row.
 
 ### 6. War, and the player, take buoys down
 
@@ -1107,6 +1276,15 @@ spoiled would have its past re-read by the ore rule. Section 9 has the row.
   `back` is written. Two wars can hold one buoy at once (two such overlaps
   on kawartha in thirteen years); a core delivered inside a span ends that
   span only.
+
+*Found 2026-12-29 by a check:* a buoy can be destroyed and out of fuel at
+once (377 / 404 / 300 buoy-days in thirty years), and the amendment did not
+say which it is. **`'gone'` wins.** While a buoy is gone its fuel contract
+is not posted and its lapse is not announced. The lapse's dates do not
+move, being hashed. A replacement, and a core carried in, arrive fuelled:
+if the day falls inside a dark spell that spell is ended as a tonne of fuel
+would end it (`fixLapse`), so a buoy never comes back from a war only to be
+dark.
 
 **By simulation.** *Design's call, on the owner's ruling of 2026-12-29 that
 the cuts follow the wars and the wars follow worth.* Derived, never stored:
@@ -1128,8 +1306,12 @@ its first day and `k = gal.seed + '|buoy|' + w.id + '|'`:
   `10 + 20 * hash01(k + 'rep')` days after `w.t1`, by whoever holds the star
   then.
 - **Raids.** Each other buoy of either belligerent within **16 ly** of the
-  contested star is a candidate. *Ruled 2026-12-29:* the chance is no longer
-  a coin toss. The candidates of a war are ranked by worth (section 5a), and
+  contested star is a candidate, except a buoy at a pirate-held star.
+  (*Found 2026-12-29 by a check, and changed:* holds are never fought over,
+  yet the amendment raided their buoys, and a hold was the worthiest
+  candidate of 1 / 8 / 7 wars of 57 / 44 / 43 in thirty years.) *Ruled
+  2026-12-29:* the chance is no longer a coin toss. The candidates of a war
+  are ranked by worth (section 5a; a tie to the lower star number), and
   a buoy is raided when `hash01(k + 'raid|' + starId) < p`, with `p` running
   evenly from **0.75** for the worthiest candidate down to **0.25** for the
   least (0.5 when there is only one), so the mean stays one half. It falls at
@@ -1141,15 +1323,16 @@ under their own `'|buoy|'` label, so no existing draw is touched. War ids are
 stable across a reload (`src/wars.js:446`), so nothing but `G.buoys` needs
 saving. A bribe or a deed of hers can change which wars happen from that day
 on, which is the existing rule for wars, and so which buoys fall. 16 ly and
-a mean of one half were measured against the alternatives (section "The
-numbers"). Under the worth rule: 9 / 9 / 11 buoys destroyed in a median war
-(18 / 19 / 16 at most), and from the start's own seat a cut of 5 or more
-stars 4 / 2 / 6 times in thirteen years, median 25 / 12 / 34 days, longest
-40 / 20 / 206. Weighting the raids by worth, against the coin toss on the
-same wars, is a small thing: 2.1 against 2.5% of days on kawartha, 0.7
-against 0.9% on ontario, no difference on manifest, one buoy fewer in the
-worst war. It is kept because the ruling asks that worth decide which buoys
-are cut, and the siege, which is where the weight is, already obeys it.
+a mean of one half were measured against the alternatives under the ore
+rule's wars (section "The numbers"), and not again under worth. Under the
+worth rule: 9 / 8 / 10 buoys destroyed in a median war (18 / 19 / 17 at
+most), and from the start's own seat a cut of 5 or more stars 4 / 2 / 7
+times in thirteen years, median 25 / 12 / 36 days, longest 40 / 20 / 206.
+Weighting the raids by worth, against the coin toss on the same wars, is a
+small thing: 2.3 against 2.7% of days on kawartha, no difference on ontario
+(0.7%) or manifest (9.9%), one or two buoys fewer in the worst war. It is
+kept because the ruling asks that worth decide which buoys are cut, and the
+siege, which is where the weight is, already obeys it.
 14, 10 to 30 and 20 to 45 days are guesses, measured in stage 5 against how
 long a contract to replace one takes to fly.
 
@@ -1159,12 +1342,13 @@ start she lost 5 or more stars for 1 to 2% of days. Under worth **the front
 comes to where the worth is, and on two of the three seeds that is near
 her.** Every war still silences the star being fought over and about half of
 the buoys round it, for weeks, and a ship of hers there is out of reach. The
-net behind the front still has other ways round on kawartha and ontario (2.1
+net behind the front still has other ways round on kawartha and ontario (2.3
 and 0.7% of days). Two things are new. A star can be both rich and a
 chokepoint, and then the siege, which lasts the war and 10 to 30 days more,
 is a long cut: Beta Kaaq on manifest, 17 stars for 107 days and again for
-206. And her own buoy can be among the raided: 40 / 20 / 69 days in thirteen
-years, against 0 / 58 / 0. Both can be cured by her (a com-sat bridges a
+206. Over thirty years a siege keeps its buoy down for a median 133 / 145 /
+135 days and 210 at most. And her own buoy can be among the raided: 40 / 20
+/ 97 days in thirteen years, against 0 / 58 / 0. Both can be cured by her (a com-sat bridges a
 gap; a core carried in ends a span), and both are what the first decision
 asked for, a war that can cut systems off. Whether a siege should be capped
 is owner item 5. Two stronger rules were measured under the ore rule and not
@@ -1192,20 +1376,39 @@ Kaaq. A rule that sent raiders for whatever would cut the most is not what
 was ruled, is not measured, and is left out.
 
 Capitals are never the star a war is fought over (section 5a), and their
-buoys are raided like any other: 7 / 2 / 2 spans on a capital's buoy in
+buoys are raided like any other: 7 / 2 / 3 spans on a capital's buoy in
 thirteen years. A power's office cannot be raised for those weeks and the
 refusal names its capital. That is the rule working, not a fault.
 
-**Whose buoy it is.** One reader, `Buoys.ownerOf(gal, G, star, t)`, for the
-flag, the COMMS colour, the crime and the core contract: `star.factionId`,
-unless a won war has moved the star, and then the empire that took it.
-`Wars.ownerAt` alone will not do. It answers with the parent empire, never a
-minor power, the Syndicate or a pirate band (`src/wars.js:476-482`), and so
-disagrees with `star.factionId` on 74 claimed stars a seed before any war.
-For the war rule only, "belligerent" means empire membership (`empireOf`),
-which is what was measured. The generated `faction` on the body is never
-rewritten and nothing shown reads it. Whether a star *has* a buoy stays on
-`star.factionId`, which generation fixed.
+**Whose buoy it is.** *Found 2026-12-29 by a check, and changed.* The
+amendment had one reader, which gave a conquered star's buoy to the empire
+that took it, for the flag, the crime and the contract alike. But nothing
+else in a taken system changes sides: its ports, its platforms and its
+police read `star.factionId` (`src/milsats.js`), so she would shoot one
+power's buoy and be chased by another's platforms, and by year 30 that
+would be so at 30 / 22 / 19 stars. There are two readers.
+
+- `Buoys.flagOf(star)` is `star.factionId`, always: the flag, the COMMS
+  colour, whose alarm the first hit raises and with whom the kill is a
+  crime. A buoy flies what its system flies. That a taken star flies its
+  seed's flag everywhere but the chart is a gap older than this design
+  (section 12), and the buoy does not open a second one.
+- `Buoys.holderOf(gal, G, star, t)` is who replaces the buoy after a war
+  and at whose ports the core contract is posted: the empire `Wars.ownerAt`
+  names, unless that empire is the one `star.factionId` belongs to
+  (`empireOf`), and then `star.factionId` itself. So a minor power's star
+  taken by a rival and taken back by its own empire is the minor power's
+  again (4 / 5 / 2 minor powers' stars are taken in thirty years, and one,
+  Ishadeen on ontario, is taken and retaken).
+
+`Wars.ownerAt` alone will not do for either. It answers with the parent
+empire, never a minor power, the Syndicate or a pirate band
+(`src/wars.js:476-482`), and so disagrees with `star.factionId` on 74
+claimed stars a seed before any war. For the war rule only, "belligerent"
+means empire membership (`empireOf`), which is what was measured. The
+generated `faction` on the body is never rewritten and nothing shown reads
+it. Whether a star *has* a buoy stays on `star.factionId`, which generation
+fixed.
 
 **By the player.** *Design's call.*
 
@@ -1214,7 +1417,8 @@ rewritten and nothing shown reads it. Whether a star *has* a buoy stays on
 - Hit through the same hook the platforms use (`Combat.api.platformOnRay`
   chained, or a `buoyOnRay` beside it): the buoy is a `station` body that
   ships already fly through (`sim.js:6709`), so only shots touch it.
-- **The first hit is an assault on its owner**, as on a platform, and raises
+- **The first hit is an assault on the power whose flag it flies**, as on a
+  platform, and raises
   the same alarm and warship response where a platform would.
 - **Destroying it is a crime of its own**, at the weight of a navy-class
   kill with that power, and it is always witnessed, lit or dark: the buoy's
@@ -1231,7 +1435,7 @@ rewritten and nothing shown reads it. Whether a star *has* a buoy stays on
   not shot reads as scenery; it does not claim a reason to do it.
 - State: `G.buoys[starId] = { hull, dead: t }`, written only for buoys she
   has damaged or destroyed, like `G.milsats`.
-- **It comes back.** The owner replaces it `30 + 30 * hash01(...)` days
+- **It comes back.** Its holder replaces it `30 + 30 * hash01(...)` days
   after its death (a guess; stage 5), sooner if somebody carries a core.
 - A buoy she has damaged but not destroyed mends to full hull in 10 days.
 
@@ -1255,6 +1459,13 @@ rewritten and nothing shown reads it. Whether a star *has* a buoy stays on
   `No link buoy at <Star>. Your set reaches this system only.`
   and, for a dark one, `<Star> link buoy is dark: no desk, no price feed.
   Calls still pass.`
+- The relay's war answer. *Found 2026-12-29 by a check.* Today a `<Star>
+  relay` asked about the war says `No fighting reported at <Star>.` at
+  every star (`src/radio.js:1961`). Stage 5 feeds that line from
+  `Wars.contested`: at a contested star it names the war and who came, and
+  elsewhere it stands. She will mostly meet the war as a refusal instead,
+  since the contested star's buoy falls within 14 days and its relay
+  cannot then be raised; the refusal names the war (section 4).
 
 **What she can do.**
 
@@ -1268,8 +1479,11 @@ rewritten and nothing shown reads it. Whether a star *has* a buoy stays on
 - **Carry the mail**: go there. In the system, held letters are handed over
   and orders given in person.
 - **Carry a replacement.** A new contract in the form of the fuel one
-  (`missions.js` `relayOffers`), posted at the owner's nearest lit port
-  while one of its buoys is gone: `'A link buoy core, 8 t, for <Star>, to
+  (`missions.js` `relayOffers`), posted while a buoy is gone at its
+  holder's nearest port whose own buoy is lit, and at the ports of the
+  system whose buoy is gone (*found 2026-12-29 by a check:* with her own
+  buoy gone she stood in the one system that could not hear of the
+  contract; a port's board is in the system and needs no chain): `'A link buoy core, 8 t, for <Star>, to
   <port> - the chain is BROKEN there'`. Delivery relights it that day and
   writes `G.buoys[starId].back = t`. It is not offered to her for a buoy
   she destroyed (`G.buoys[starId].dead` is her mark), so she cannot be paid
@@ -1387,7 +1601,9 @@ needs.
 - **Reach is per ship.** The group's read-back counts only those with a
   route and names the rest:
   `an order to 3 ships: trade, up to 20,000 cr each, 60,000 cr at most`
-  `not sent to "Wren" — cut at Noven till day 1,203 — buoy lost, the war for Perostai`
+  `not sent to "Wren" — cut at Beta Kaaq till day 1,852 — buoy lost, the war for Beta Kaaq`
+  (a span the worth rule really makes, on manifest; *found 2026-12-29 by a
+  check:* the draft's example named a war the worth rule does not fight)
   A ship with nobody aboard is named the same way. "Up to", because each
   stake is settled where it lands.
   With none in reach the row is not ready: `none of them can be raised`, and
@@ -1407,13 +1623,15 @@ All additive. `VERSION` stays 6.
 | `G.ftl.held` | `[{ letter, from: starId, ship?, written: t }]`, at most 200 | `[]` | `[]` |
 | `G.ftl.cutTold` | `{ [shipId]: stamp }`, the cut already written about; an entry goes when its ship leaves the fleet | `{}` | `{}` |
 | order `.stake`, `.group` | inside `G.ftl.orders`, saved whole already | absent | order refused on landing |
-| `G.warsWorthFrom` (stage 4) | a whole number of months, 0 or more: the last month whose wars are picked by the ore rule | absent: set once, on load, to `floor(G.t / MONTH)` | treated as absent |
+| `G.warsWorthFrom` (stage 4) | a whole number of months, 0 or more: the last month whose wars are picked by the ore rule | absent: the loader assigns `floor(G.t / MONTH)` | not a number, negative or fractional: as absent |
 
 `G.buoys` joins the saved keys beside `milsats` (`src/save.js:728-730, 848,
 1398`). `G.relaysGone` is not saved and is not read any more. War spans, the
 route and the net stamp are never saved. `G.warsWorthFrom` is saved beside
-`warDeeds` (`src/save.js:616, 851, 1331`): a new career writes 0, and it is
-the only thing about the worth rule that is stored. The worth of every star,
+`warDeeds` (`src/save.js:616, 851, 1331`): a new career writes 0, the loader
+assigns it on every load after `G.t` is restored, `blank` clears it, and it
+is the only thing about the worth rule that is stored (section 5a, "An
+existing career", has why each of those is as it is). The worth of every star,
 the wars and their stars are worked out again from the seed each time.
 
 **An existing save.** Nothing is rewritten. On load: a ship at a star with no
@@ -1424,12 +1642,22 @@ that reaches only that system, and the first line the set shows says so.
 
 *Ruled 2026-12-29: an existing save and the wars.* Every war that has begun,
 finished or still running, keeps its star, its dates and its result; the
-star chart shows the same past. The first war declared after the load is
-picked by worth (section 5a, "An existing career"). The buoys that fall in a
-running war are that war's, round the star it already has. A save made by
-the build with the worth rule and loaded by an older build loses nothing but
-the field, and the older build shows the ore rule's history, as it would
-have anyway.
+star chart shows the same past. The first war that falls due after the load
+is picked by worth (section 5a, "An existing career"). The buoys that fall
+in a running war are that war's, round the star it already has.
+
+*Found 2026-12-29 by a check:* three ways a past is read again, none with a
+cheap cure inside "additive, version 6", so each is said here.
+
+- A spoiled field gets the load month (above).
+- A career begun under worth, opened and saved by an older build, has lost
+  the field. The older build shows the ore rule's history, as it would have
+  anyway; loaded again by the new build the career gets its load month, and
+  its past up to then is the ore rule's.
+- Two saves of one old career, first loaded in different months, get
+  different switch months and from then on are different histories. Each
+  is steady in itself: once a save has been loaded and saved again it
+  carries its month.
 
 ### 10. Cost
 
@@ -1461,15 +1689,20 @@ have anyway.
   called cold from a draw path or a radio call. No war begins before year
   1.3 on any measured seed, which is room, not an excuse.
 - **The worth** (*ruled 2026-12-29;* stage 4). It rides the cold pass above
-  and adds no second generation of anything. The cold `Wars.summaries` took
-  2.3 to 3.2 s as it is and 2.5 to 3.6 s with the worth, three runs each on
-  three seeds on a cloud machine, which is inside the run-to-run spread of
-  either. The one new piece of work that can be timed alone, the fissile
-  ground of the 284 to 290 unclaimed systems, is 11 to 13 ms a galaxy, once.
-  The door of each unclaimed star is 290 by 220 distances, once. A history
-  to year 15, warm, is 7 to 17 ms today and 9 to 24 ms under worth; to year
-  40, 20 to 33 ms. Nothing is added per frame or per tick: the worth is
-  cached with the summaries, per galaxy, and never changes.
+  and adds no second generation of anything. *Found 2026-12-29 by a check,*
+  timed again in a fresh process with the generator warm, three runs on
+  three seeds on a cloud machine: the cold `Wars.summaries` takes 2.35 to
+  3.07 s as it is and 2.58 to 3.12 s with the worth (the amendment's own
+  runs: 2.3 to 3.2 and 2.5 to 3.6), which is inside the run-to-run spread
+  of either. The new work that can be timed alone: the fissile ground of
+  the 284 to 290 unclaimed systems, 13 to 20 ms a galaxy, once; the shares
+  and the doors, 2.4 to 5.6 ms, once. A history to year 15, warm, is 4.5 to
+  7.5 ms today and 6.2 to 10.7 ms under worth; to year 40, 10.4 to 19.3 and
+  15.8 to 27.5 ms. A history is built again from month 1 each time a later
+  month is asked for (`src/wars.js:389` on), today and after, so the warm
+  figure is paid once a game month and not once a career. Nothing is added
+  per frame or per tick: the worth is cached with the summaries, per
+  galaxy, and never changes.
 - **Bounded by construction:** 200 held letters; one cut letter per ship per
   cut; no per-frame walk of the galaxy.
 
@@ -1496,22 +1729,28 @@ arrives into a game where being out of reach already means something.
 3. **The Trade order by radio and group rows.** Section 8. It does not wait
    for a follow order.
 4. **Where wars are fought: worth.** *Ruled 2026-12-29; a stage of its own.*
-   Section 5a, in `src/wars.js` alone with `tools/pin-wars.cjs`, the two war
-   tests, the saved month and the star chart's words: the worth read in
-   `Wars.summaries`, the pick, strength by worth, the floor,
-   `G.warsWorthFrom`, `Wars.worthOf`, both pins (section 12). It touches no
-   buoy, no radio and no route, and nothing in stages 1 to 3 depends on it,
-   so it may be built beside them or before them. It must land **before
-   stage 5**, for three reasons: the sieges of stage 5 are at the stars this
-   stage picks; the stage 5 guesses (how long a buoy is gone, what a core
-   pays) are measured against these wars, not the ore rule's; and the wars
-   pin should move once, on purpose, in a stage that changes nothing else.
-   It ends with the three before-and-after tables of the appendix run again
-   from the repo's own code, and the stories' words that say what a war is
-   over put right ("What this changes in designs already agreed").
+   Section 5a: the worth read in `Wars.summaries`, the pick, strength by
+   worth, the floor, `G.warsWorthFrom`, `Wars.worthOf`, the second pin
+   (section 12). *Found 2026-12-29 by a check:* the amendment said
+   `src/wars.js` alone. The files are `src/wars.js`; `src/save.js` (the
+   field saved, shape-checked, assigned on load, cleared by `blank`); the
+   place a new career is begun; `src/warstory.js` (the old wars take the
+   career, and the words that say what a war is over);
+   `tools/pin-wars.cjs` and `tools/measure-warstory.cjs`; and
+   `test/wars.test.js`, `test/warstory.test.js` and
+   `test/saveroundtrip.test.js`. The star chart is not touched. The stage
+   touches no buoy, no radio and no route, and nothing in stages 1 to 3
+   depends on it, so it may be built beside them or before them. It must
+   land **before stage 5**, for three reasons: the sieges of stage 5 are at
+   the stars this stage picks; the stage 5 guesses (how long a buoy is
+   gone, what a core pays) are measured against these wars, not the ore
+   rule's; and the worth pin should be recorded in a stage that changes
+   nothing else. It ends with the three before-and-after tables of the
+   appendix run again from the repo's own code.
 5. **War and destruction.** `nodeState` with `'gone'`, `Buoys.warSpans` with
    raids by worth, `G.buoys`, the hull and the crime, replacement, the map
-   mark, the core contract; the tender and its escort last.
+   mark, the core contract, the relay's war answer; the tender and its
+   escort last.
 6. **The system channel and distress.** Section 7.
 
 *Ruled 2026-12-29:* the stages were five and are six. What was stage 4 is
@@ -1522,7 +1761,7 @@ Stage 2 is the one that changes how the radio plays for everybody, on the day
 it lands, with no war needed. It should not ship without the owner having
 seen owner items 1 to 4, 6 and 7. Stage 4 changes the war history of every
 new career and the future of every saved one. It should not ship without her
-having seen owner item 5 and the appendix.
+having seen owner item 5, all of it, and the appendix.
 
 ### 12. Tests
 
@@ -1552,25 +1791,35 @@ having seen owner item 5 and the appendix.
    reaches her letter; the purse is untouched until landing; a group's
    read-back counts only ships in reach; the two orders a group refuses.
 4. Worth (*ruled 2026-12-29*): the worth of every claimed star of a seed
-   sums to 1,000 and is the same on a second build of the galaxy; a
-   hand-built galaxy of six stars in which each ingredient in turn decides
-   the pick; the halving (a star fought over once is picked again only when
-   its halved pull still leads); no capital, no pirate hold and no star with
-   a war running is ever the contested star, on ten seeds and thirteen
-   years; no star sees more than three wars in thirteen years (two is the
-   most measured); an empire at two thirds of its stars is not attacked and
-   still attacks; the first war of each of the ten seeds is in the month the
-   ore pin has it; strength by worth lies between half and twice the star
-   count; both pins; the switch (below); `Wars.worthOf` answers for a
-   claimed and an unclaimed star and gives nothing for a magnetar; the
-   history asked in steps equals the history asked at once.
+   sums to 1,000 within 1e-6 on the ten seeds (a hand-built galaxy that
+   lacks an ingredient sums to less) and is the same on a second build of
+   the galaxy; a hand-built galaxy of six stars in which each ingredient in
+   turn decides the pick; a tie goes to the lower star number; the halving
+   (a star fought over once is picked again only when its halved pull still
+   leads); no capital of a lawful power, no pirate hold and no star with a
+   war running is ever the contested star, on ten seeds and thirteen years;
+   no star sees more than three wars in thirteen years (two is the most
+   measured); an empire at its floor is not attacked and still attacks, a
+   war running when it gets there runs on, and pirate holds count on
+   neither side of the floor; the first war of each of the ten seeds is in
+   the month the ore pin has it; strength by worth lies between half and
+   twice the star count; a bare career gives today's history (the existing
+   pin, untouched) and a career with the field at 0 gives the second pin;
+   the switch (below); `Wars.worthOf` answers for a claimed and an
+   unclaimed star and gives nothing for a magnetar; the history asked in
+   steps equals the history asked at once.
 5. War: `warSpans` is the same for the same seed, clock and deeds, and
    different deeds change it only through the wars; the contested star is
    gone inside its dates; a route through it is refused naming it; the
    player's kill writes `G.buoys`, is a crime, and is undone by a core or by
    time; a core inside a war span ends that span and not an overlapping
-   one; no core contract is offered to her for her own kill; one owner
-   reader answers for a Syndicate star and for a conquered one; a damaged
+   one; no core contract is offered to her for her own kill; the flag
+   reader answers `star.factionId` for a Syndicate star and for a conquered
+   one, and the holder reader answers the conqueror, and the minor power
+   again once its own empire has the star back; no hold's buoy is raided;
+   a buoy gone and out of fuel reads `'gone'` and comes back lit; the core
+   contract is on the board in the system whose buoy is gone; the relay at
+   a contested star says so; a damaged
    buoy mends; nothing here is saved but `G.buoys`; the worthiest candidate
    of a war is raided at 0.75 and the least at 0.25, and a lone candidate
    at 0.5.
@@ -1622,50 +1871,62 @@ single test files against the prototype (the game's `wars.js` patched at
 load, outside the repo) and by grep of `src`, `test` and `tools` for `Wars`,
 `targetOf` and `wars-pin`.
 
-- **`test/wars-pin.json` moves, on all ten seeds.** In thirteen years the
-  wars number 27, 26, 18, 27, 17, 26, 25, 18, 17, 26 today and 26, 27, 18,
-  28, 18, 26, 25, 18, 17, 27 under worth (kawartha, driftwood, manifest,
-  beaverton, alpha, halden, orrery, tallyman, sydorai, wren), and every hash
-  changes because the stars do. It is recorded again in three steps, each a
-  commit of its own so the review can read them apart.
-  1. *Keep the old pin as the ore pin.* Today's file is copied, unchanged, to
-     `test/wars-pin-ore.json`, and the test that reads it runs the history
-     with `G.warsWorthFrom` past month 156. It must still pass to the byte.
-     That test is the proof that an existing career's past cannot move, and
-     it is the test the wars-with-faces design asked for, kept. Checked on
-     the prototype: with the rule switched off the ten hashes are today's.
-  2. *Record the worth pin.* `node tools/pin-wars.cjs --write`, the tool as
-     it is (it prints without `--write`, and takes the path of another
-     `wars.js` to compare), with `survey.js` added to the modules it loads.
-  3. *Review it as a table, not as hashes.* The tool gains a `--compare`
-     that prints, for each seed, both pins side by side: wars, the month of
-     the first, stars fought over, most wars over one star, each empire's
-     wins and the stars it holds at year 13. The reviewer checks the table
-     against the eleven-seed table of section 5a and the bounds in test 4
-     above, and reads the kawartha, ontario and manifest wars one by one
-     against the appendix. The header's warning stands: the pin is recorded
-     again only on purpose, and this is the purpose, dated.
-- **`test/wars.test.js`**: 51 of its 53 checks pass against the prototype.
-  `war for war, on ten seeds, thirteen years` fails as it must, and becomes
-  two checks, one a pin (steps 1 and 2). `a new deed is a new history
-  without anybody resetting the cache` fails because its fixture hangs a
-  deed on a date found in the ore rule's kawartha history; it is anchored
-  again on a war found in the history it is given. The checks on when wars
-  start, on deeds, bribes, relief, delay and the cap on odds pass untouched.
-- **`test/warstory.test.js`**: 98 of 99 pass. `and the war is called by its
-  number` wants a star with three wars to its name, and under worth a star
-  has two at most in the years it reads, three with the old war. It asserts
-  the name for the count it finds. `the first new war is often over an old
-  war's star`, `an old war for every pair of rivals` and the odds check pass.
-- **`test/growth.test.js`** (39 checks) and **`test/saveroundtrip.test.js`**
-  (82) pass untouched against the prototype. The round trip gains
-  `G.warsWorthFrom`: kept through a save, 0 in a new career, set to the
-  month of loading in a save without it, and a spoiled value treated as
-  absent.
-- **A switch test, new.** A career saved in a month with two wars running
-  (kawartha, month 34): after the load the wars begun are the same to the
-  byte, each ends on its date with its result, and the next war declared is
-  the worth rule's.
+- **`test/wars-pin.json` does not move.** *Found 2026-12-29 by a check, and
+  changed:* the amendment copied this file to a second name and recorded it
+  again. There is no need. The tool and the test read each history with a
+  bare career (`tools/pin-wars.cjs:37-39`), and to the engine a career with
+  no `G.warsWorthFrom` is the ore rule for every month (section 5a). So
+  the file and its test stand byte for byte, and from stage 4 on they are
+  the proof that an existing career's past cannot move, which is the test
+  the wars-with-faces design asked for. It holds only while a war's record
+  and a quarter's stats row gain no new key, because the pin hashes the
+  JSON of both the wars and `h.stats`: the builder stores neither the
+  strength nor the rule on a record. Checked on the prototype: with the
+  rule off, the ten histories are the repo engine's line for line.
+- **A second pin, `test/wars-pin-worth.json`, is recorded,** with the field
+  at 0, by a flag the tool gains, in a commit of its own. What its reviewer
+  should expect, as measured: in thirteen years the wars number 27, 26, 18,
+  27, 17, 26, 25, 18, 17, 26 under ore and 26, 27, 17, 28, 18, 26, 25, 18,
+  17, 27 under worth (kawartha, driftwood, manifest, beaverton, alpha,
+  halden, orrery, tallyman, sydorai, wren). Not one line of the ore pin
+  survives on any seed. Three wars keep their id, their dates and their
+  result (one each on driftwood, tallyman and sydorai), and their odds
+  still move because strength is by worth: tallyman's `gf1>s27@17` goes
+  from 0.472050 to 0.461185. The quarterly stats part from the ore pin's
+  between quarter 6 and quarter 13 of 52, as soon as another star changes
+  hands.
+- **It is reviewed as a table, not as hashes.** The tool gains a `--compare`
+  that prints, for each seed, both pins side by side: wars, the month of
+  the first, stars fought over, most wars over one star, each empire's
+  wins, the least and greatest odds, and the stars each holds at year 13.
+  The reviewer checks the table against the eleven-seed table of section 5a
+  and the bounds in test 4 above, and reads the kawartha, ontario and
+  manifest wars one by one against the appendix. The header's warning
+  stands: a pin is recorded only on purpose, and this is the purpose, dated.
+- **`test/wars.test.js` and `test/warstory.test.js` build bare careers,**
+  so under the rule for an absent field they run the ore rule and pass as
+  they are. Run against the prototype with worth forced on for every
+  career, 51 of 53 and 98 of 99 passed, and the three that failed say what
+  the worth cases stage 4 adds beside them, with the field at 0, must do
+  differently: `war for war, on ten seeds, thirteen years` reads the second
+  pin; `a new deed is a new history without anybody resetting the cache`
+  hangs its deed on a war found in the history it is given, not on a date
+  from the ore rule's kawartha; `and the war is called by its number`
+  asserts the name for the count it finds, since under worth a star has two
+  wars at most in the years it reads, three with the old war.
+- **`test/saveroundtrip.test.js`** (82 checks) passes untouched against the
+  prototype and gains the field: kept through a save; 0 in a new career; an
+  old save loaded straight after a new career gets its load month and not
+  the 0; a new career begun after an old save was loaded gets 0; a spoiled
+  value gets the load month; a value later than the present month is kept.
+  `test/growth.test.js` passes too, and that says nothing: it names `Wars`
+  only in a comment (*found 2026-12-29 by a check*).
+- **A switch test, new.** For each of the first 180 load months on three
+  seeds the wars begun by that month are the same to the byte. A career
+  saved in a month with two wars running (kawartha, month 34): each ends on
+  its date with its result, and the next war that falls due is the worth
+  rule's. A war due before the load and put off past it by a deed is the
+  same war after the load.
 - **`tools/measure-warstory.cjs`** calls `Wars.targetOf` and reports the
   stories' figures; it is run again and its figures in the wars-with-faces
   design are dated.
@@ -1679,8 +1940,8 @@ load, outside the repo) and by grep of `src`, `test` and `tools` for `Wars`,
 - **Everything else that might read a war reads none, before and after:**
   pirate raids and aggression, patrols and their routes, defence platforms
   (`src/milsats.js` reads `star.factionId`, never `Wars.ownerAt`), missions,
-  rumours, the relay's war answer (always that no fighting is reported),
-  prices and the economy. `src/houses.js` and `src/save.js` name `Wars` only
+  rumours, the relay's war answer (always that no fighting is reported,
+  until stage 5 feeds it), prices and the economy. `src/houses.js` and `src/save.js` name `Wars` only
   for the record of deeds. So nothing in those systems is different on the
   day stage 4 lands, and a taken star still flies its seed's flag everywhere
   but the chart, as today. That gap is older than this design and is not
@@ -1759,57 +2020,94 @@ still hers to overrule.
    stage ships cuts before any war exists.
 5. **How the ruling of 2026-12-29 is carried out** (section 5a). The ruling
    is hers and is decided. These are the design's calls under it, the ones
-   that change most first.
-   - *a. Her home region sees war.* On her own seed no war comes within
-     26 ly of the start in fifteen years today; under worth three are fought
-     within 16 ly and fifteen within 30, the nearest at 7.9 ly, and her own
-     buoy is raided once (40 days with no radio out of the system). If
-     wrong: the start should be sheltered for some years, which is a rule
-     the design has not written.
-   - *b. A siege lasts the war.* Where a rich star is also a narrow place
-     the cut is long: on manifest 17 stars for 107 days and again for 206.
-     If wrong: the holder relights a besieged buoy after a set number of
-     days, and the war goes on without the cut.
-   - *c. What worth is made of, and the weights.* Fissiles made, AI cores
+   that change most first. Items a, b, e, g, i, m and n were added or
+   changed on 2026-12-29 by the checks of the amended rule.
+   - *a. Her home region sees war, and the start is not sheltered.* On her
+     own seed no war comes within 26 ly of the start in fifteen years
+     today; under worth three are fought within 16 ly and fifteen within
+     30, the nearest at 7.9 ly, and her own buoy is raided once (40 days
+     with no radio out of the system). On two of eleven other seeds the
+     start itself is besieged, and on one of them taken, in year 18. The
+     design's answer: no shelter, because the ruling is a general rule. If
+     wrong, the cheap answer is that the start is never the contested star
+     (it changes nothing on her seed, ontario or manifest); sheltering the
+     region for some years is a rule the design has not written.
+   - *b. A star once taken mostly stays taken.* In thirty years 34 / 23 /
+     20 stars change hands and 4 / 1 / 1 come back; today fewer are taken
+     and more come back. PLAN.md Phase 8 asks for a map that can be flipped
+     back. The design's answer: keep the rule, bounded by the floor, and
+     leave taking back to the player's own work in Phase 8. If wrong: a
+     star's pull is doubled for the empire that lost it (measured: wars to
+     take a star back return to today's number, and a star can see three
+     wars), or the halving counts only recent wars (not measured).
+   - *c. A siege lasts the war.* Where a rich star is also a narrow place
+     the cut is long: on manifest 17 stars for 107 days and again for 206,
+     and a siege's median is 133 to 145 days. If wrong: the holder relights
+     a besieged buoy after a set number of days, and the war goes on
+     without the cut.
+   - *d. What worth is made of, and the weights.* Fissiles made, AI cores
      made, yards, fuel, each counted once, and the unclaimed ground a star
-     is the door to, counted a quarter. If wrong: the list of focal systems
-     changes; the stars named in section 5a are the ones to look at.
-   - *d. Pirate holds are never fought over,* as today. 10 / 9 / 12 of the 25
-     worthiest stars are holds, so on her seed the wars reach 4 of the top
-     25 where they would reach 7. If wrong: empires go to war over
-     Syndicate ground, and what a hold is after it is taken has to be
-     written.
-   - *e. Capitals are never fought over.* If wrong: one capital is contested
-     on her seed in fifteen years, and a power can lose its seat.
-   - *f. A star's pull halves with each war fought over it.* No star sees
-     more than two wars in fifteen years, where today one sees eight. If
-     wrong: at 0.7 a star sees three and the stories' "third war for" a
-     place comes back, over fewer stars.
-   - *g. An empire at two thirds of its stars is not attacked.* It never
-     binds in fifteen years. Without it one empire on her seed is at 39% by
-     year 40. If wrong: a power can be ground down, slowly.
-   - *h. A power is stronger for what it holds,* each star counting between
+     is the door to, counted a quarter. It is a fact of the seed and never
+     runs out: a star is worth in year 40 what it was on day one. If wrong:
+     the list of focal systems changes; the stars named in section 5a are
+     the ones to look at.
+   - *e. The door to unclaimed ground counts now, before any power can
+     claim a star.* It is the largest part of the prize in 0 / 2 / 5 wars of
+     thirty years, and on manifest one star is fought over twice for it.
+     The design's answer: keep it at a quarter, since her ruling names an
+     economy that supports taking more. If wrong: it counts nothing until
+     Phase 8 lets a power claim, and the wars lean a little further toward
+     fissiles and AI cores.
+   - *f. Pirate holds are never fought over,* as today, and their buoys are
+     not raided. 10 / 9 / 12 of the 25 worthiest stars are holds, so on her
+     seed the wars reach 4 of the top 25 where they would reach 7. If
+     wrong: empires go to war over Syndicate ground, and what a hold is
+     after it is taken has to be written.
+   - *g. No capital of a lawful power is ever fought over,* an empire's or a
+     minor power's. If wrong: two capitals fall on her seed in fifteen
+     years, one of them an empire's seat, and a power can lose its office.
+   - *h. A star's pull halves with each war fought over it,* for the whole
+     career. No star sees more than two wars in fifteen years, where today
+     one sees eight, and the fighting works down the list as the decades
+     pass. If wrong: at 0.7 a star sees three and the stories' "third war
+     for" a place comes back, over fewer stars.
+   - *i. An empire at two thirds of the stars it can lose is not attacked.*
+     It never binds in fifteen years. Without it one empire on her seed is
+     at 39% by year 40. With it that empire stops at 35 or 36 of 54, and
+     from year 21 her seed has fewer wars (70 in forty years against 87)
+     because the others have nobody to declare on and rest for up to five
+     years. If wrong: no floor and a power ground down slowly, or a floor
+     with some other outlet for the idle empires, not designed.
+   - *j. A power is stronger for what it holds,* each star counting between
      half and twice. It moves a war's odds by 0.04 at most. If wrong:
      strength stays a count of stars and one result in eleven seeds changes
      back.
-   - *i. A win does not hasten the next war.* The rest year stands. If
-     wrong: a rule for pressing on was measured, and it let one empire win
-     ten wars of eleven on one seed.
-   - *j. No war is fought at an unclaimed star.* Unclaimed ground counts
+   - *k. A win does not hasten the next war.* The rest year stands. If
+     wrong: a rule for pressing on was measured, and an earlier form of it
+     let one empire win ten wars of eleven on one seed.
+   - *l. No war is fought at an unclaimed star.* Unclaimed ground counts
      only through the claimed star beside it. If wrong: powers must be able
      to claim stars, which is PLAN.md Phase 8.
-   - *k. Raids are weighted by worth,* 0.75 to 0.25, in place of the coin
+   - *m. A saved career keeps its past and takes the worth rule from the
+     next war that falls due.* If wrong, one of two things: old careers
+     keep the ore rule for good (the saved month is written far ahead), or
+     they take worth from day one and the wars on their chart are replaced.
+     With it go three small costs (section 9): a spoiled field, an older
+     build in between, and two saves of one career can each re-read a past.
+   - *n. A taken star's buoy keeps its system's flag.* Shooting it is a
+     crime with the power whose ports and platforms stand there, and only
+     the contract to replace it comes from the conqueror. If wrong: the
+     buoy alone in its system changes sides, and its platforms defend a
+     buoy that is not theirs.
+   - *o. Raids are weighted by worth,* 0.75 to 0.25, in place of the coin
      toss. A small effect. If wrong: the coin toss returns and nothing else
      changes.
-   - *l. A saved career keeps its past and takes the worth rule from its
-     next war.* If wrong, one of two things: old careers keep the ore rule
-     for good (the field is set past any date), or they take worth from day
-     one and the wars on their chart are replaced.
-   - *m. A warship yard counts as three more yards.* A guess.
-   - *n. Goraq and Noven are still never cut by a war* on her seed. Worth
+   - *p. A warship yard counts as three more yards.* A guess.
+   - *q. Goraq and Noven are still never cut by a war* on her seed. Worth
      does not send a war to a star that holds little. If she wants the
-     narrow places fought over as such, that is a second rule (a star's
-     worth gaining from what its loss would cut), not measured here.
+     narrow places fought over as such, as PLAN.md's notes on beacons lean,
+     that is a second rule (a star's worth gaining from what its loss would
+     cut), not measured here.
 6. **Money and the fleet pages do not wait for the chain.** A cut costs her
    orders, calls and letters; her purse, journal and Fleet tab stay live, as
    the Trade design approved on 2026-12-28 has them. If wrong: a cut costs
@@ -1876,17 +2174,23 @@ this one; stage 4 dates a note in each.
 
 | what was agreed | where | what happens to it |
 |---|---|---|
-| A war starts from scarcity times chaos; first wars in years two to three | `src/wars.js` header, 2026-10-18; wars-with-faces non-goal "retuning when wars start" | **Kept whole.** The first war of all eleven seeds is in the same month. |
-| Empires go to war over ore: the richest border star in reach | `pickTarget`; CHANGELOG.md | **Replaced** by worth, for wars declared after `G.warsWorthFrom`. Ore still counts through fissiles; common ores and rare metals no longer draw a war. |
+| A war starts from scarcity times chaos; first wars in years two to three | `src/wars.js` header, 2026-10-18; wars-with-faces non-goal "retuning when wars start" | **The rule is kept; later dates move.** The first war of all eleven seeds is in the same month. After it other stars have changed hands, so each empire's count and scarcity differ and its wars fall in other months (*found 2026-12-29 by a check;* the amendment said "kept whole"). |
+| Every later war starts twelve months after the last one ends; the rest year is the truce | wars-with-faces "How it works today" and its truce | **Kept for fifteen years on eleven seeds; stretched later on two.** An empire whose only rival is at its floor waits: on kawartha 9 of 67 rests after year 21 run 20 to 61 months, on halden 2 (owner item 5i). |
+| Empires go to war because they are short of ore | `src/wars.js` header; CHANGELOG.md | **Kept.** Scarcity is still the cause and the clock. |
+| What they go for is ore: the richest border star in reach | `pickTarget`; CHANGELOG.md | **Replaced** by worth, for wars that fall due after `G.warsWorthFrom`. Ore still counts through fissiles; common ores and rare metals no longer draw a war. |
 | No existing war may move, and a test must show the wars of today's seeds unchanged | wars-with-faces, Constraints | **Changed for new careers, kept for saved ones.** The test is kept as the ore pin and a second pin is added (section 12). With an empty list of deeds the history is no longer today's in a new career. This is the constraint her ruling overrides, and the largest thing for her to see. |
 | The past is pinned: a deed changes only wars that have not ended | wars-with-faces section 8 | **Kept,** and the switch is built the same way: a dated field, never a rewrite. |
-| The same stars are fought over again and again (5 to 11 a galaxy; 229 of 409 wars over a star already fought over), and a war is called the second or third war for its star | wars-with-faces "How it works today" and its battlegrounds | **Weakened.** 18 to 29 stars a galaxy in fifteen years and two wars at most over one, so "the third war for" a place needs the old war and both new ones. Owner item 5f is the dial. |
+| The same stars are fought over again and again (5 to 11 a galaxy; 229 of 409 wars over a star already fought over), and a war is called the second or third war for its star | wars-with-faces "How it works today" and its battlegrounds | **Weakened.** 18 to 29 stars a galaxy in fifteen years and two wars at most over one, so "the third war for" a place needs the old war and both new ones. Owner item 5h is the dial. |
 | The old war: each pair of rivals fought once before the game, over the star the engine would go for first | wars-with-faces section 3; `Wars.targetOf` | **Moves in new careers:** on kawartha the Notar Union's lost war was for Aelysh and is for Peraq, the Charter's for Rhoolm and is for Noame; on ontario Gamma Draost becomes Ishadeen; on manifest Beta Veuun becomes Veadeai and Ishostis becomes Veynx. **Unchanged in saved careers.** |
 | The war is over ore, and what the star is really worth is the secret the player can survey and tell | wars-with-faces section 6, the third job; the words in `src/warstory.js` | **The words change, the job gets better.** A war is over what the star holds, and the worth is a thing with parts she can go and count. Wherever the stories say ore they say the star's largest share: its fissiles, its AI cores, its yards, its fuel, or the ground beyond it. |
 | A push on the odds is capped at 0.12 | `ODDS_CAP` | **Kept.** Strength by worth moves the odds before the cap, by 0.04 at most. |
-| Pirate-held stars are never a war's target | `pickTarget` | **Kept** (owner item 5d). |
+| Pirate-held stars are never a war's target | `pickTarget` | **Kept** (owner item 5f). |
 | Powers should have a floor; worlds change hands as saved state, never generated state | PLAN.md Phase 8 | **Met in part:** the two-thirds floor. Nothing generated is rewritten; a taken star is still only `Wars.ownerAt`'s answer. |
-| Minor powers and the Syndicate fold into the empire they operate inside | `empireOf`; the factions' hierarchy | **Kept.** A minor power's rich star is its empire's to lose, as today. |
+| A flip must be reversible; a galaxy that can only be conquered has an end state | PLAN.md Phase 8, "The flip, and the flip back" and "Keep it reversible and bounded" | **Strained.** That passage is about the player's own flips, which this design does not build, but the principle is the map's. Under worth a taken star seldom comes back (4 / 1 / 1 of 34 / 23 / 20 in thirty years). Bounded, by the floor; not reversed (owner item 5b). |
+| A comms channel that cannot be jammed is the sort of thing Phase 8's wars should be fought over | PLAN.md, the notes on beacons | **Not met, on purpose.** Worth counts what a star holds, not what its loss would cut (owner item 5q). |
+| AI cores exist and may not be traded privately | LORE.md section 1 | **Agrees.** Worth counts the cores a star's ports make, which is the powers' own making; nothing here puts one in private hands. |
+| A call to a system's comms sat gives that system's war news as of now | wars-with-faces, "By radio" | **Narrowed from stage 5.** A contested star's buoy is gone for most of its war, so that relay cannot be raised; the refusal names the war, and the relay's own war answer is fed for the days it can (section 6). |
+| Minor powers and the Syndicate fold into the empire they operate inside | `empireOf`; the factions' hierarchy | **Kept.** A minor power's rich star is its empire's to lose, as today; its capital is not (section 5a). Taken back by its own empire, the star's buoy is the minor power's to replace again (section 6). |
 
 ## Left to the builder
 
@@ -1911,9 +2215,12 @@ this one; stage 4 dates a note in each.
   is refused.
 - For stage 4: the name of the reader (`Wars.worthOf` here) and the shape of
   its record; whether the door of an unclaimed star is found by a plain
-  double loop or the neighbour cache; the tie-break by star id, if a tie can
-  be made to happen; where a new career writes `G.warsWorthFrom = 0`; the
-  layout of the pin tool's `--compare` table.
+  double loop or the neighbour cache; a hand-built tie for the test of the
+  lower star number; where a new career writes `G.warsWorthFrom = 0`; the
+  name of the second pin and of the tool's flag for it; the layout of the
+  `--compare` table.
+- For stage 5: the names of the two buoy readers (`flagOf` and `holderOf`
+  here); the relay's words at a contested star.
 
 ## Reviewed
 
@@ -1942,6 +2249,25 @@ prototype. Not checked by anyone: the star chart with a war on the start's
 own sheet, the stories' words once they name what a star holds, and any
 career longer than forty years.
 
+*Mended 2026-12-29 after two checks of the amended rule,* one of its
+determinism and cost and one of the world it makes. Every finding was run
+again from the prototype before anything was changed, and the checks' own
+figures reproduced. Three rules were changed and everything measured again
+under them: every lawful power's capital is shut, not only an empire's;
+the floor counts the stars that can be fought over and is stated as what
+it is, a stop on new declarations; a pirate hold's buoy is not raided. Two
+calls were reversed: the existing wars pin stays as it is with a second
+pin beside it, and a buoy keeps its system's flag. The saved month was
+settled (what an absent field means, who writes it, which values are good,
+due and not begun). One finding was set aside with its evidence: that the
+engine should read an absent field as 0. That would make every bare career
+a worth career, move the existing pin, and replace an old save's past
+whenever the engine was asked before the loader had run; the other check
+found the same hazard from the loader's side, and absent is the ore rule.
+What no rule here cures is listed in section 5a under "What the rule does
+not do" and put to the owner. Not checked by anyone, still: the things
+listed above, the worth rule at 10 ly links, and war and fuel together.
+
 ## Appendix: the wars of the first fifteen years, before and after
 
 *Added 2026-12-29 for section 5a.* No player deeds. "Before" is the ore rule
@@ -1951,8 +2277,12 @@ over that star it is), whether the star was taken or held and the attacker's
 chance of winning, the star's rank by worth among the claimed stars with its
 worth in thousandths, what its ports make in tonnes a day with its count of
 yards (a warship yard counting three more) and the unclaimed stars it is
-the door to, and its distance from the start. Run from the game's own modules with
-`src/wars.js` patched at load; stage 4 runs them again from the repo.
+the door to ("gate to" in the rows), and its distance from the start. Run
+from the game's own modules with `src/wars.js` patched at load; stage 4 runs
+them again from the repo. *Found 2026-12-29 by a check:* the "after" tables
+were run again under the rule as mended. Kawartha's differs in three rows
+near the end, ontario's in none, and manifest's from year 5 on, where a
+minor power's capital is no longer fought over.
 
 ### kawartha (start Mirven, Thalun Council)
 
@@ -2018,13 +2348,13 @@ the door to, and its distance from the start. Run from the game's own modules wi
 | 10.50-10.92 | Mirysh Charter > Notar Union | Delta Peruun | taken 0.61 | 89 (4.6) | fis 44, AI 88, yards 3, H2 10, milfuel 26 | 64.1 |
 | 10.75-11.08 | Notar Union > Thalun Council | Sefostis | taken 0.46 | 91 (4.6) | fis 101, AI 38, yards 3, H2 38, milfuel 0, gate to 1 | 26.2 |
 | 10.83-11.00 | Thalun Council > Notar Union | Sefexa | taken 0.63 | 142 (3.6) | fis 45, AI 68, yards 0, H2 276, milfuel 54 | 31.2 |
-| 11.92-12.08 | Mirysh Charter > Notar Union | Beta Linex | held 0.60 | 76 (5.1) | fis 149, AI 82, yards 2, H2 158, milfuel 13 | 70 |
+| 11.92-12.08 | Mirysh Charter > Notar Union | Perven | taken 0.60 | 57 (5.6) | fis 48, AI 176, yards 0, H2 1146, milfuel 42 | 67.5 |
 | 12.00-12.25 | Thalun Council > Notar Union | Rhoran | held 0.61 | 162 (3.2) | fis 75, AI 41, yards 1, H2 446, milfuel 0, gate to 1 | 30.1 |
 | 12.08-12.50 | Notar Union > Thalun Council | Cyira | taken 0.48 | 35 (6.4) | fis 127, AI 144, yards 3, H2 660, milfuel 0 | 15 |
-| 13.08-13.33 | Mirysh Charter > Notar Union | Perven | taken 0.59 | 57 (5.6) | fis 48, AI 176, yards 0, H2 1146, milfuel 42 | 67.5 |
+| 13.08-13.33 | Mirysh Charter > Notar Union | Zuameor | held 0.59 | 66 (5.4) | fis 102, AI 20, yards 4, H2 0, milfuel 29 | 70 |
 | 13.25-13.67 | Thalun Council > Notar Union | Cyira (war 2) | held 0.58 | 35 (6.4) | fis 127, AI 144, yards 3, H2 660, milfuel 0 | 15 |
 | 13.50-13.92 | Notar Union > Thalun Council | Taul | taken 0.51 | 27 (6.7) | fis 77, AI 291, yards 1, H2 0, milfuel 25, gate to 1 | 20.5 |
-| 14.33-14.83 | Mirysh Charter > Notar Union | Zuameor | held 0.57 | 66 (5.4) | fis 102, AI 20, yards 4, H2 0, milfuel 29 | 70 |
+| 14.33-14.67 | Mirysh Charter > Notar Union | Beta Oruun | taken 0.57 | 112 (4.2) | fis 75, AI 193, yards 1, H2 10, milfuel 0 | 67 |
 | 14.67-15.17 | Thalun Council > Notar Union | Taul (war 2) | taken 0.55 | 27 (6.7) | fis 77, AI 291, yards 1, H2 0, milfuel 25, gate to 1 | 20.5 |
 | 14.92-15.08 | Notar Union > Thalun Council | Kauunen | held 0.54 | 30 (6.5) | fis 90, AI 150, yards 3, H2 334, milfuel 28 | 7.9 |
 
@@ -2110,7 +2440,7 @@ the door to, and its distance from the start. Run from the game's own modules wi
 | 13.75-14.00 | Pereth Mandate > Draven Empire | Veex (war 5) | held 0.56 | 97 (4.5) | fis 56, AI 51, yards 4, H2 30, milfuel 26 | 40.8 |
 | 14.83-15.00 | Draven Empire > Pereth Mandate | Kaorais | taken 0.53 | 107 (4.3) | fis 31, AI 129, yards 4, H2 56, milfuel 0 | 38.8 |
 
-**After (worth)**: 22 wars over 18 stars.
+**After (worth)**: 20 wars over 18 stars.
 
 | years | attacker > defender | star | result | worth rank (per mille) | holds (t/day) | ly from start |
 |---|---|---|---|---|---|---|
@@ -2120,19 +2450,17 @@ the door to, and its distance from the start. Run from the game's own modules wi
 | 3.33-3.75 | Draven Empire > Pereth Mandate | Beta Orora | taken 0.48 | 15 (8.3) | fis 34, AI 259, yards 3, H2 0, milfuel 78 | 35.9 |
 | 4.08-4.42 | Pereth Mandate > Draven Empire | Unost | taken 0.57 | 5 (10.3) | fis 7, AI 28, yards 3, H2 934, milfuel 27, gate to 3 | 24.8 |
 | 4.75-5.00 | Draven Empire > Pereth Mandate | Beta Kaaq | held 0.51 | 2 (11.2) | fis 34, AI 201, yards 6, H2 2680, milfuel 52 | 48.8 |
-| 5.42-5.58 | Pereth Mandate > Draven Empire | Ishostis | taken 0.58 | 8 (8.9) | fis 122, AI 205, yards 5, H2 708, milfuel 28 | 19.5 |
+| 5.42-5.58 | Pereth Mandate > Draven Empire | Karanis | taken 0.58 | 43 (6.3) | fis 318, AI 76, yards 1, H2 409, milfuel 0 | 27.5 |
 | 6.00-6.50 | Draven Empire > Pereth Mandate | Beta Veynx | taken 0.52 | 4 (10.8) | fis 152, AI 313, yards 5, H2 922, milfuel 0, gate to 1 | 51.1 |
-| 6.58-6.75 | Pereth Mandate > Draven Empire | Karanis | held 0.57 | 43 (6.3) | fis 318, AI 76, yards 1, H2 409, milfuel 0 | 27.5 |
+| 6.58-7.08 | Pereth Mandate > Draven Empire | Draost | held 0.57 | 25 (7.5) | fis 34, AI 154, yards 7, H2 1110, milfuel 0 | 17.5 |
 | 7.50-7.83 | Draven Empire > Pereth Mandate | Zuolm | held 0.52 | 32 (7) | fis 126, AI 123, yards 4, H2 1401, milfuel 0 | 40.5 |
-| 7.75-8.00 | Pereth Mandate > Draven Empire | Draost | held 0.56 | 25 (7.5) | fis 34, AI 154, yards 7, H2 1110, milfuel 0 | 17.5 |
+| 8.08-8.42 | Pereth Mandate > Draven Empire | Mirost | held 0.56 | 17 (8.2) | fis 42, AI 267, yards 1, H2 1101, milfuel 19, gate to 2 | 20.3 |
 | 8.83-9.33 | Draven Empire > Pereth Mandate | Beta Kaaq (war 2) | held 0.53 | 2 (11.2) | fis 34, AI 201, yards 6, H2 2680, milfuel 52 | 48.8 |
-| 9.00-9.17 | Pereth Mandate > Draven Empire | Mirost | held 0.56 | 17 (8.2) | fis 42, AI 267, yards 1, H2 1101, milfuel 19, gate to 2 | 20.3 |
-| 10.17-10.33 | Pereth Mandate > Draven Empire | Syynx | held 0.56 | 27 (7.3) | fis 96, AI 99, yards 1, H2 2058, milfuel 50 | 14.8 |
+| 9.42-9.92 | Pereth Mandate > Draven Empire | Syynx | held 0.56 | 27 (7.3) | fis 96, AI 99, yards 1, H2 2058, milfuel 50 | 14.8 |
 | 10.33-10.67 | Draven Empire > Pereth Mandate | Unost (war 2) | taken 0.53 | 5 (10.3) | fis 7, AI 28, yards 3, H2 934, milfuel 27, gate to 3 | 24.8 |
-| 11.33-11.50 | Pereth Mandate > Draven Empire | Uname | held 0.56 | 37 (6.5) | fis 0, AI 289, yards 2, H2 0, milfuel 42 | 15.8 |
+| 10.92-11.33 | Pereth Mandate > Draven Empire | Uname | taken 0.56 | 37 (6.5) | fis 0, AI 289, yards 2, H2 0, milfuel 42 | 15.8 |
 | 11.67-12.08 | Draven Empire > Pereth Mandate | Linynx | taken 0.53 | 69 (5.1) | fis 94, AI 157, yards 3, H2 90, milfuel 0 | 38.3 |
-| 12.50-12.67 | Pereth Mandate > Draven Empire | Syost | taken 0.56 | 38 (6.5) | fis 114, AI 117, yards 4, H2 0, milfuel 36 | 23.8 |
-| 13.08-13.33 | Draven Empire > Pereth Mandate | Ishostis (war 2) | taken 0.51 | 8 (8.9) | fis 122, AI 205, yards 5, H2 708, milfuel 28 | 19.5 |
-| 13.67-13.92 | Pereth Mandate > Draven Empire | Tataror | held 0.58 | 40 (6.4) | fis 26, AI 315, yards 0, H2 1539, milfuel 0 | 22.3 |
-| 14.33-14.58 | Draven Empire > Pereth Mandate | Veaq | taken 0.51 | 109 (4.3) | fis 144, AI 74, yards 2, H2 279, milfuel 0 | 39.4 |
-| 14.92-15.42 | Pereth Mandate > Draven Empire | Veynx (war 2) | taken 0.58 | 6 (10.3) | fis 17, AI 520, yards 1, H2 0, milfuel 68 | 12.8 |
+| 12.33-12.83 | Pereth Mandate > Draven Empire | Seful | taken 0.56 | 28 (7.2) | fis 128, AI 204, yards 3, H2 1024, milfuel 0 | 10.9 |
+| 13.08-13.25 | Draven Empire > Pereth Mandate | Veaq | taken 0.51 | 109 (4.3) | fis 144, AI 74, yards 2, H2 279, milfuel 0 | 39.4 |
+| 13.83-14.00 | Pereth Mandate > Draven Empire | Syost | taken 0.59 | 38 (6.5) | fis 114, AI 117, yards 4, H2 0, milfuel 36 | 23.8 |
+| 14.25-14.58 | Draven Empire > Pereth Mandate | Vetar | held 0.48 | 59 (5.6) | fis 225, AI 29, yards 0, H2 1949, milfuel 0 | 38.7 |
