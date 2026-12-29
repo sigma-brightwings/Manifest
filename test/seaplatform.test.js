@@ -382,6 +382,42 @@ try { require('../src/render.js'); Rn = global.Render; } catch (e) { Rn = null; 
   check('the hub is there to measure against', hubTris.length > 200, hubTris.length + ' triangles');
   check('an opening petal stays 8 m off the hub: its block, the derrick and the crane', hubNear >= 0.008,
         (hubNear * 1000).toFixed(1) + ' m at the closest, pad ' + (hubWho + 1));
+  /* NOR ANYTHING ELSE OF THE RIG: a neighbour's tube, drum or deck. The
+   * other sea-walk branch (PR 147) swept each dome's leaves as a solid of
+   * revolution against every vertex of the rig; that is the right question
+   * and too coarse an answer here - the leaves are eight, at fixed
+   * bearings, and the derrick stands on the seam between two of pad 6's,
+   * 13.7 m from either, where a solid of revolution has it inside. So the
+   * same question with the leaves as they are: every sample of every leaf
+   * through its swing against every triangle of the rig that is not the
+   * pad's own (its deck, drum and rail, and its tube, which runs in under
+   * the leaf that opens over it and always has). */
+  var rigNear = Infinity, rigWho = '';
+  L.pads.forEach(function (p) {
+    var hzP = L.deck + Rn.SEA_DRUM_KM, cp = Math.cos(p.a), spn = Math.sin(p.a);
+    function own(v) {
+      var rr = Math.hypot(v[0] - p.x, v[1] - p.y);
+      if (rr < p.dome * 1.6 && v[2] < hzP + 0.002) return true;
+      var al = v[0] * cp + v[1] * spn, ac = -v[0] * spn + v[1] * cp;
+      return Math.abs(ac) < 0.007 && al > 0 && al < p.ring && v[2] < L.deck + 0.012;
+    }
+    var reach = p.dome + 0.09;
+    var tris = [];
+    mesh.f.forEach(function (f) {
+      var v = [mesh.v[f[0]], mesh.v[f[1]], mesh.v[f[2]]];
+      if (v.every(own)) return;
+      if (!v.some(function (q) { return Math.hypot(q[0] - p.x, q[1] - p.y) < reach + 0.03; })) return;
+      if (v.every(function (q) { return q[2] < L.deck - 0.001; })) return;      // columns and pontoons under the decks
+      tris.push(v);
+    });
+    for (var i = 0; i < Rn.SEA_PETALS; i++) [0.25, 0.5, 0.75, 1].forEach(function (o) {
+      petalSamples(p, i, o).forEach(function (w) {
+        if (Math.hypot(w[0] - p.x, w[1] - p.y) < p.dome * 1.02) return;          // over her own drum
+        tris.forEach(function (tr) { var d = ptTri(w, tr); if (d < rigNear) { rigNear = d; rigWho = 'pad ' + (p.k + 1) + ' at ' + w.map(function (c) { return (c * 1000).toFixed(0); }).join(','); } });
+      });
+    });
+  });
+  check('nor comes within 3 m of anything else of the rig', rigNear >= 0.003, (rigNear * 1000).toFixed(1) + ' m at the closest (' + rigWho + ')');
 })();
 
 console.log('--- the domes ---');
