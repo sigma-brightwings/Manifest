@@ -1051,7 +1051,7 @@ that reaches only that system, and the first line the set shows says so.
   every star (`src/warstory.js:41`). Today the galaxy map pays that. Stage 4
   must not let the first radio call pay it: it is warmed where the map warms
   it or behind the load. *Found 2026-12-29 by a check:* a cold history to
-  year 13 took 3.1 to 3.4 s on a cloud machine, so `warSpans` is never
+  year 13 took 2.5 to 3.4 s over two runs on a cloud machine, so `warSpans` is never
   called cold from a draw path or a radio call. No war begins before year
   1.3 on any measured seed, which is room, not an excuse.
 - **Bounded by construction:** 200 held letters; one cut letter per ship per
