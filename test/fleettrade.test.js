@@ -825,5 +825,37 @@ check('an unreadable order ended twenty days on: her clock holds what it held', 
   check('the desk may take her cash less the stop\'s berth, and no more', !!lg && limit === 5000 - berthOf(r, lg.local), limit);
 })();
 
+/* The measured limits (stage 1, task 8, 2026-12-29). The floor is fixed
+ * from tools/measure-trade.cjs's `floor` table and is written here as a
+ * literal: it is the house's own 150 cr and 4 %, which stand because no
+ * run of a ship alone lost money at 4 % (the rule asks for fewer than
+ * 5 %).
+ *
+ * The least stake is NOT fixed, and that is pinned too so it cannot be
+ * forgotten. The same measurement put her outside the target the design
+ * set (above a confined rating-3 house, where the target is between a
+ * rating-2 and a rating-3 one), and that question is the owner's: the
+ * terms she trades on are not this stage's to move. The rule's answer on
+ * today's table (2,000 cr) clears its line by 17 cr a day, so it would
+ * not survive any change to those terms, and it is left provisional at
+ * 5,000 cr until she rules. When she has, the two checks marked WAITING
+ * below are replaced by the plan's own:
+ *     'the least stake is the measured one'  FT.TUNE.leastStake === <the figure>
+ *     'nothing is still provisional'         !/PROVISIONAL/.test(srcT)
+ * Replacing them then is the task finished, not a test weakened. */
+console.log('\nthe measured limits');
+var srcT = require('fs').readFileSync(require('path').join(__dirname, '../src/fleettrade.js'), 'utf8');
+check('the floor is the measured one', FT.TUNE.floorMin === 150 && FT.TUNE.floorFrac === 0.04);
+check('the floor is the house\'s own, as the table let it stand', FT.TUNE.floorMin === TF.MARGIN_MIN && FT.TUNE.floorFrac === TF.MARGIN_FRAC);
+check('the floor is no longer marked provisional',
+  !srcT.split('\n').some(function (l) { return /floorMin|floorFrac/.test(l) && /PROVISIONAL/.test(l); }));
+check('the table is written beside them', /measure-trade\.cjs/.test(srcT) && /2026-12-\d\d/.test(srcT));
+check('and it is the floor\'s table, with its rule', /measure-trade\.cjs floor/.test(srcT) && /fewer than 5 %/.test(srcT));
+check('the cost is recorded, and as a cloud machine\'s', /measure-trade\.cjs cost/.test(srcT) && /cloud machine/.test(srcT));
+/* WAITING for the owner's ruling on the target (see above). */
+check('WAITING: the least stake is still marked provisional, and says whose call it waits for',
+  /leastStake\s+PROVISIONAL/.test(srcT) && /waits for the owner/.test(srcT));
+check('WAITING: and it has not moved from 5,000 cr meanwhile', FT.TUNE.leastStake === 5000);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

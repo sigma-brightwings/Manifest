@@ -96,15 +96,86 @@
 
   var DAY = 86400;
 
-  /* PROVISIONAL, all three, until the measuring tool has run (stage 1,
-   * task 8 fixes them from its table and writes the table here with its
-   * date; doctrine 6, measure before choosing a threshold). Read live at
-   * each call and never captured, so a test or the tool may move one.
-   *   leastStake  PROVISIONAL: the smallest stake she will take.
-   *   floorMin    PROVISIONAL: a run must clear this many credits after
-   *               berth. The house's own floor (TradingFirm.MARGIN_MIN).
-   *   floorFrac   PROVISIONAL: and this fraction of what the lot cost.
-   *               The house's own (TradingFirm.MARGIN_FRAC). */
+  /* The three limits of the order. Read live at each call and never
+   * captured, so a test or the tool may move one.
+   *
+   * History. All three were PROVISIONAL from the day this file was
+   * written (2026-12-28) until the measuring tool had run (doctrine 6,
+   * measure before choosing a threshold): the least stake a guess at
+   * 5,000 cr, the floor the house's own. On 2026-12-29 stage 1's task 8
+   * read the tables of tools/measure-trade.cjs (20 seeds, seed0 to
+   * seed19, 91 days, a rating-3 pilot, the home system's most developed
+   * civilian port, on the house's terms as ruled on 2026-12-28) and what
+   * follows is what they settled and what they did not.
+   *
+   *   the floor   FIXED 2026-12-29 at 150 cr and 4 % of what the lot
+   *               cost: a run must clear both after its stop's berth.
+   *               They are the house's own (TradingFirm.MARGIN_MIN and
+   *               MARGIN_FRAC), and the plan's rule lets them stand if
+   *               fewer than 5 % of runs lose money at 4 %.
+   *               `node tools/measure-trade.cjs floor`, one ship alone
+   *               on 20,000 cr, the share moved for each row:
+   *                 share  talon cr/day  runs lost   mule cr/day  runs lost
+   *                  2 %      2,514      0 of 1,253     2,937     0 of 1,276
+   *                  4 %      2,219      0 of 1,201     2,478     0 of 1,218
+   *                  6 %      2,289      0 of 1,133     2,433     0 of 1,114
+   *                  8 %      2,379      0 of 1,080     2,290     0 of 1,081
+   *               No run lost money at any share, half the house's
+   *               included, so the row that decides is the 4 % one and
+   *               the answer does not turn on the open question below.
+   *               What the rule does not read, kept here so it is not
+   *               lost: four ships in one system on 50,000 cr each
+   *               (`four`) lose on 8.5 to 15 % of their runs, a ship,
+   *               where one alone loses on none. Whether a higher floor
+   *               would mend that was not measured.
+   *
+   *   leastStake  PROVISIONAL still, at 5,000 cr: it waits for the owner.
+   *               The plan's rule is the smallest listed stake at which
+   *               a Talon's median income a day is more than her berth
+   *               and wages a day together and, in at least 90 % of
+   *               seeds, she is idle on fewer than a quarter of days.
+   *               `node tools/measure-trade.cjs least` (the least stake
+   *               lowered to 1 cr for the table and put back):
+   *                 stake   median cr/day   p10   parked berth + wages   seeds idle < 1/4   ended
+   *                  1,000        -4         -9          282                3 of 20        17 of 20
+   *                  2,000       299        145          282               20 of 20         0 of 20
+   *                  5,000     1,038        412          282               20 of 20         0 of 20
+   *                 10,000     1,557        485          282               20 of 20         0 of 20
+   *                 20,000     2,219        544          282               20 of 20         0 of 20
+   *               (282 is what the harbour bills the same hull a day
+   *               lying idle, 214, and her one rating-3 pilot, 68. Her
+   *               income is already net of the berth she paid at her
+   *               stops, 132 cr a day at 2,000.) By that rule the figure
+   *               is 2,000 cr. It is not set, because it clears its line
+   *               by 17 cr a day on terms that are themselves in
+   *               question: `beside` (17 seeds, a Talon on 50,000 cr for
+   *               a quarter) has her at 262,028 cr after berth and
+   *               255,840 after her crew's wages, where a house kept to
+   *               one system makes 6,773 at rating 2, 143,916 at rating
+   *               3 and 252,260 at rating 5, each after commission. The
+   *               design's target is between the rating-2 and rating-3
+   *               houses; she is above the rating-3 one. The plan's
+   *               answer to that is to tune nothing and put the table to
+   *               the owner, and any term changed in reply moves the
+   *               2,000 row first. 5,000 cr meets the rule too, with
+   *               room, so it stays until the ruling; then this entry is
+   *               fixed from a `least` table run on the terms as ruled.
+   *
+   * The cost of a decision, judged against the plan's limits (one
+   * decision under 5 ms, a desk refresh of five previews under 16 ms).
+   * `node tools/measure-trade.cjs cost`, 2026-12-29, on a cloud machine
+   * (linux, node 22), NOT the machine the game is played on, where
+   * stage 1's task 10 reads it again:
+   *     one decision (best), by hull   median 3.17 to 3.34 ms, worst 4.89 to 7.06
+   *     one preview, a Talon           median 2.98 ms, worst 17.49
+   *     a desk refresh, five previews  median 15.23 ms, worst 35.88
+   *     first systemFor of a system    median 10.43 ms, worst 24.12
+   * The medians are inside both limits and the worst calls are not.
+   * Nothing is cached for it here: a memo of preview would outlive
+   * another ship's purchase on the same shelf, and the preview and her
+   * first run must agree; the desk's own one-second cache is the only
+   * one. A figure over a limit on the target machine goes to the owner,
+   * it is not mended in this stage. */
   var TUNE = { leastStake: 5000, floorMin: 150, floorFrac: 0.04 };
 
   /* The one refusal everything else gives while she trades. A sentence,
