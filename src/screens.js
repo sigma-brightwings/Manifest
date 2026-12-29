@@ -11668,13 +11668,14 @@
   function reentryKey(key) {
     var body = reentry.body();
     if (key === 'enter' && body) { reentryType(body); return true; }
+    if (key === 'b' || key === 'B') { reentry.brake(); return true; }
     return false;
   }
 
   function drawReentryScreen(ctx, w, bottom) {
     var Sv = global.Survey, Re = global.Reentry, ui = G.reentryUI, body = reentry.body();
     var top = modeFrame(ctx, w, bottom, 'RE-ENTRY TARGETING' + (body ? '  \u00b7  ' + body.name.toUpperCase() : ''),
-                        'click or Enter sets the target   \u00b7   Y plan   \u00b7   \\ fly   \u00b7   \u21e7Y back to the planner');
+                        'click or Enter sets the target   \u00b7   Y plan   \u00b7   \\ fly   \u00b7   B braking   \u00b7   \u21e7Y back to the planner');
     if (!body) {
       ctx.save();
       ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
@@ -11791,6 +11792,7 @@
     var tg = reentry.target(), mine = tg && tg.body === body.id ? tg : null, plan = G.nodePlan;
     var lines = [];
     if (G.ship.docked || G.ship.landed) lines.push(['A burn is planned once she is flying.', '#5d8fa4']);
+    else if (live && live.words) lines.push(['AUTOPILOT   ' + live.words, '#ffd27a']);
     else if (G.nodeBurn) lines.push([G.nodeBurn.phase === 'burn' ? 'BURNING   ' + fmtSpeed(G.nodeBurn.remaining) + ' to go'
                                     : 'AUTOPILOT ARMED   burn in ' + fmtTime(Math.max(0, plan ? plan.countdown : 0)), '#ffd27a']);
     else if (G.node && plan) lines.push(['BURN PLANNED   ' + fmtSpeed(plan.magnitude) + ' in ' + fmtTime(Math.max(0, plan.countdown)) + ', ' +
@@ -11799,9 +11801,13 @@
       var dn = live.down;
       lines.push([(live.planned ? 'AFTER THE BURN she comes down at ' : 'SHE COMES DOWN at ') + Re.label(body, dn.lat, dn.lon) + ' in ' + fmtTime(Math.max(0, dn.t - G.t)) +
                   (live.miss !== null ? ', ' + fmtDist(live.miss) + ' from the target' : ''), '#cfeaf4']);
+      var bk = live.brake;
+      if (bk && bk.ok) lines.push([(bk.brake > G.t ? 'SHE BRAKES in ' + fmtTime(bk.brake - G.t) + ' and' : 'BRAKING: she') + ' stops ' + fmtDist(global.Descent.HOLD) + ' over the target in ' + fmtTime(Math.max(0, bk.hold - G.t)) + (bk.heat > 1 ? ', hull at ' + Math.round(bk.heat) + '% of its heat limit' : ', and stays cool'), '#7dffb0']);
+      else if (bk) lines.push(['CANNOT BRAKE ONTO IT: ' + bk.why, '#ff8a76']);
+      if (bk && bk.ok) dn = { air: null, quiet: true };
       if (dn.burnt) lines.push(['Hands off, SHE BURNS UP ' + fmtDist(dn.burnt.alt) + ' above the ground. Slow her down before the air.', '#ff8a76']);
       if (dn.air) lines.push(['Meets the air in ' + fmtTime(Math.max(0, dn.air.t - G.t)) + ' at ' + fmtSpeed(dn.air.speed), '#cfeaf4']);
-      if (!dn.burnt) lines.push(['Hands off, she reaches the ground at ' + fmtSpeed(dn.speed) + (dn.hurt > 0.005 ? ' with ' + Math.round(dn.hurt * 100) + '% of her hull burnt away' : '') + '. Slow her down before then.', '#ffb86b']);
+      if (!dn.burnt && !dn.quiet) lines.push(['Hands off, she reaches the ground at ' + fmtSpeed(dn.speed) + (dn.hurt > 0.005 ? ' with ' + Math.round(dn.hurt * 100) + '% of her hull burnt away' : '') + '. Slow her down before then.', '#ffb86b']);
     } else if (live) lines.push([mine ? 'This path does not come down. Y plans a burn that does.' : 'This path does not come down.', '#5d8fa4']);
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
@@ -11823,21 +11829,22 @@
     if (editState()) drawEditField(ctx, x + 10, y + 58, bw, 37);
     else btn(ctx, x + 10, y + 64, bw, 26, 'Enter  TYPE X AND Y', function () { reentryType(body); }, { bold: true, font: 12 });
     btn(ctx, x + 10, y + 96, bw, 26, 'Y  PLAN THE BURN', reentry.plan, { bold: true, font: 12, disabled: !mine });
-    btn(ctx, x + 10, y + 128, bw, 26, G.nodeBurn ? '\\  STAND THE BURN DOWN' : '\\  FLY THE BURN', reentry.fly, { bold: true, font: 12, disabled: !G.node });
-    btn(ctx, x + 10, y + 160, half, 24, 'CLEAR TARGET', reentry.clear, { bold: true, font: 11, disabled: !tg });
-    btn(ctx, x + 16 + half, y + 160, half, 24, '\u21e7Y  PLANNER', function () { ui.open = false; }, { bold: true, font: 11 });
+    btn(ctx, x + 10, y + 128, bw, 26, G.nodeBurn ? '\\  STAND THE BURN DOWN' : '\\  FLY THE BURN', reentry.fly, { bold: true, font: 12, disabled: !G.node && !G.nodeBurn && !(mine && live && live.down) });
+    btn(ctx, x + 10, y + 160, bw, 24, 'B  BRAKING: ' + (ui.brake ? 'ON' : 'OFF'), reentry.brake, { bold: true, font: 11, hot: ui.brake });
+    btn(ctx, x + 10, y + 190, half, 24, 'CLEAR TARGET', reentry.clear, { bold: true, font: 11, disabled: !tg });
+    btn(ctx, x + 16 + half, y + 190, half, 24, '\u21e7Y  PLANNER', function () { ui.open = false; }, { bold: true, font: 11 });
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
-    ctx.fillText(ports.length ? 'PORTS ON THE GROUND' : 'NO PORTS ON THE GROUND', x + 10, y + 208);
+    ctx.fillText(ports.length ? 'PORTS ON THE GROUND' : 'NO PORTS ON THE GROUND', x + 10, y + 238);
     ctx.restore();
-    var room = Math.max(0, Math.floor((bottom - pad - (y + 216) - 18) / 26)), shown = ports.slice(0, room);
+    var room = Math.max(0, Math.floor((bottom - pad - (y + 246) - 18) / 26)), shown = ports.slice(0, room);
     shown.forEach(function (p, i) {
-      btn(ctx, x + 10, y + 216 + i * 26, bw, 23, clipText((p.name || 'port') + (p.seaPlatform ? '  (at sea)' : ''), 38),
+      btn(ctx, x + 10, y + 246 + i * 26, bw, 23, clipText((p.name || 'port') + (p.seaPlatform ? '  (at sea)' : ''), 38),
           function () { reentry.set(body, p.lat, p.lon, p.name); }, { font: 11, hot: !!(mine && mine.name && mine.name === p.name) });
     });
     if (ports.length > shown.length) {
       ctx.save(); ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
-      ctx.fillText((ports.length - shown.length) + ' more on the map', x + 10, y + 216 + shown.length * 26 + 12); ctx.restore();
+      ctx.fillText((ports.length - shown.length) + ' more on the map', x + 10, y + 246 + shown.length * 26 + 12); ctx.restore();
     }
   }
 
