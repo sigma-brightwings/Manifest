@@ -124,6 +124,8 @@ require(ROOT + '/src/throttle.js');
 require(ROOT + '/src/starviewer.js');
 require(ROOT + '/src/tube.js');
 require(ROOT + '/src/wing.js');           // Follow me; on its own line for the same reason
+require(ROOT + '/src/warfront.js');
+require(ROOT + '/src/works.js');
 require(ROOT + '/src/wingfight.js');      // Follow me, stage 2; on its own line for the same reason
 require(ROOT + '/src/shippod.js');        // the pod a lost ship leaves; on its own line for the same reason
 require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is one line that every new file edits
@@ -131,8 +133,7 @@ require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is 
 require(ROOT + '/src/stationburn.js');
 require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/reentry.js');        // likewise
-require(ROOT + '/src/warfront.js');
-require(ROOT + '/src/works.js');
+require(ROOT + '/src/descent.js');        // likewise
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
 H.frame = function (dt) { H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf'); H.texts = []; H.calls = {}; H.textBoxes = []; draw.tx = draw.ty = 0; draw.sx = draw.sy = 1; draw.rot = false; draw.clip = null; draw.path = null; draw.stack = []; if (H.boxes) ctxStub.globalAlpha = 1; fn(H.clock); };

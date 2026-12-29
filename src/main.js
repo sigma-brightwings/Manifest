@@ -383,7 +383,7 @@
     delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
     G.reentry = null; G.reentryLive = null; G.reentryStale = 0;   // where she was to come down (reentry.js)
-    G.reentryUI = { open: false, zoom: 0, sweep: 0 };
+    G.reentryUI = { open: false, zoom: 0, sweep: 0, brake: true }; G.reentryBrake = null;
     G.yardDraft = null; G.designsLost = 0;   // the drawing left at a yard (yarddesign.js)
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
@@ -5809,6 +5809,7 @@
   function startAutodock() {
     if (G.autodock) { cancelAutodock('cancelled'); return; }
     if (G.ship.docked) { say('Already docked', 2); return; }
+    if (G.nodeBurn) cancelNodeBurn(null);
     if (refuseInsideStation()) return;
     var nav = navTargetState();
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
@@ -7858,11 +7859,11 @@
   function setReentry(body, lat, lon, name) {
     if (!global.Reentry.hasGround(body)) { say((body ? body.name : 'That') + ' has no ground to come down on', 4); return false; }
     G.reentry = global.Reentry.clean({ star: (G.here && G.here.id) || null, body: body.id, lat: lat, lon: lon, name: name || null });
-    G.reentryStale = 0;
+    G.reentryStale = 0; G.reentryBrake = null;
     if (G.reentry) say('Re-entry target: ' + (name ? name + ', ' : '') + body.name + '   ' + global.Reentry.label(body, lat, lon), 4);
     return !!G.reentry;
   }
-  function clearReentry() { G.reentry = null; G.reentryLive = null; say('Re-entry target cleared', 2); }
+  function clearReentry() { G.reentry = null; G.reentryBrake = null; G.reentryLive = null; say('Re-entry target cleared', 2); }
   function openReentry() {
     G.reentryUI.open = true;
     G.reentryStale = 0;
@@ -7881,12 +7882,102 @@
     G.nodeAxis = 0;
     G.nodeStale = 0;
     G.reentryStale = 0;
-    var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, Sim.nodePlan(G.ship, G.sys, G.t, G.node, {}));
+    var np = Sim.nodePlan(G.ship, G.sys, G.t, G.node, {});
+    var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, np);
+    /* And the braking after it (descent.js), kept with the burn it follows:
+     * a node the pilot has since changed by hand is another way down. */
+    var end = global.Reentry.burnt(G.ship, G.sys, np), br = global.Descent.plan(G.ship, G.sys, end.t, end.pos, end.vel, p.body, tg);
+    if (br.ok && !Sim.nodeBurn(G.ship, br.dv + p.magnitude).feasible) br = { ok: false, why: 'not enough reaction mass to brake with' };
+    br.node = nodeSign(); br.body = p.body.id;
+    G.reentryBrake = br;
+    var brakes = G.reentryUI.brake && br.ok;
     /* Kept short enough for a narrow window; the page has the rest. */
     say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
         ', ' + fmtSpeed(p.magnitude) +
-        (!p.burn.feasible ? ' - MORE THAN YOUR REACTION MASS' : out && out.burnt ? '.  Slow down before the air or SHE BURNS UP' :
+        (!p.burn.feasible ? ' - MORE THAN YOUR REACTION MASS' :
+         brakes ? '.  Then she brakes, and stops ' + fmtDist(global.Descent.HOLD) + ' over it.  \\ flies it' : out && out.burnt ? '.  Slow down before the air or SHE BURNS UP' :
          ', down in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off.  \\ flies it'), 9);
+  }
+  function nodeSign() { return G.node ? JSON.stringify([G.node.t, G.node.dv]) : ''; }
+  /* The braking that will be flown after the planned burn, or null. */
+  function reentryBraking() {
+    var br = G.reentryBrake;
+    return br && G.node && br.node === nodeSign() ? br : null;
+  }
+  function toggleBraking() {
+    G.reentryUI.brake = !G.reentryUI.brake;
+    var nb = G.nodeBurn;
+    if (nb && nb.brake) { cancelNodeBurn('stood down'); return; }
+    say(G.reentryUI.brake ? 'Braking ON: the autopilot slows her and stops over the target' : 'Braking OFF: after the burn she is yours to slow down', 4);
+  }
+  /* No burn to fly, but she is already on her way down: brake from here. */
+  function brakeFromHere() {
+    var tg = reentryTarget(), body = tg && G.sys.byId[tg.body];
+    if (!tg || !G.reentryUI.brake) return false;
+    if (G.ship.docked || G.ship.landed || G.cruise) return false;
+    if (Sim.dominantBody(G.ship.pos, G.sys, G.t) !== body || !global.Reentry.outlook(G.ship, G.sys, G.t, body, null)) return false;
+    var br = global.Descent.plan(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, body, tg);
+    if (br.ok && !Sim.nodeBurn(G.ship, br.dv).feasible) br = { ok: false, why: 'not enough reaction mass to brake with' };
+    if (!br.ok) { say('Cannot brake onto it from here: ' + br.why, 6); return true; }
+    cancelAutodock(null);
+    G.nodeBurn = { phase: 'descent', remaining: 0, dir: null, spent: 0, brake: global.Descent.begin(body, tg, br.stop), at: br.brake };
+    say('Braking armed: starts in ' + fmtTime(Math.max(0, br.brake - G.t)) + ', stops ' + fmtDist(global.Descent.HOLD) + ' over the target', 6);
+    return true;
+  }
+  /* What the braking autopilot is doing, in words, or ''. */
+  function brakingWords() {
+    var nb = G.nodeBurn, st = nb && nb.phase === 'descent' && nb.brake;
+    if (!st) return '';
+    var where = st.target.name || 'the target';
+    if (st.phase === 'coast') return 'FALLING TOWARDS ' + where + (nb.at > G.t ? ', braking in ' + fmtTime(nb.at - G.t) : ', braking soon');
+    if (st.phase === 'brake') return 'BRAKING, ' + fmtTime(Math.max(0, st.end - G.t)) + ' to go';
+    var alt = V.dist(G.ship.pos, Sim.bodyPosition(st.body, G.sys, G.t)) - st.body.radius;
+    return st.phase === 'hold' ? 'HOLDING ' + fmtDist(alt) + ' OVER ' + where : 'COMING DOWN OVER ' + where + ', ' + fmtDist(alt) + ' up';
+  }
+  /* One frame of it: the push descent.js asks for, with the clock held to
+   * steps it can steer in and her nose turned the way that suits. */
+  function advanceBraking() {
+    var nb = G.nodeBurn, st = nb.brake, was = st.phase;
+    if (G.ship.landed || G.ship.docked) { cancelNodeBurn(null); return null; }
+    if (!(G.ship.thrusterFuel > 0)) { cancelNodeBurn('out of reaction mass'); return null; }
+    var fr = Math.max(G.frameReal || 1 / 60, 1 / 240);
+    var most = st.phase === 'coast' ? Math.max(1, (nb.at - G.t) / 4) : st.phase === 'brake' ? 1 : 0.5;
+    if (st.phase === 'coast' && st.need > 0.4) most = 1;
+    while (G.warpIndex > 0 && WARPS[G.warpIndex] * fr > most) G.warpIndex--;
+    var a = global.Descent.command(st, G.ship, G.sys, G.t, G.ship.maxAccel);
+    if (st.phase !== was) {
+      if (st.phase === 'brake') say('Braking for ' + fmtTime(st.end - G.t) + '.  Any thrust key takes her back', 5);
+      if (st.phase === 'hold') {
+        G.warpIndex = 0;
+        /* Left where a hand can take her: in the SHIP frame, with the hover
+         * to catch her where there is air for it to hold against. */
+        G.flightMode = 'ship';
+        if (st.body.atmosphere) { G.vector = true; G.hoverAlt = null; }
+        var port = global.Reentry.portsOn(st.body, G.sys).filter(function (p) { return p.lat === st.target.lat && p.lon === st.target.lon; })[0];
+        if (port) G.navTarget = { kind: 'body', id: port.id };
+        say('Holding ' + fmtDist(global.Descent.HOLD) + ' over ' + (st.target.name || 'the target') +
+            (port ? '.  T twice docks her, or any thrust key takes her' : '.  Any thrust key takes her'), 9);
+      }
+    }
+    var up = V.norm(V.sub(G.ship.pos, Sim.bodyPosition(st.body, G.sys, G.t)));
+    if (st.phase === 'brake' && a) turnNose(V.norm(a), up, fr);
+    else if (st.phase !== 'coast') turnNose(V.addScaled(G.ship.fwd, up, -V.dot(G.ship.fwd, up)), up, fr);
+    return a;
+  }
+  /* Bring her nose round to `to`, belly down, over a second or so. */
+  function turnNose(to, up, dt) {
+    var s = G.ship, k = Math.min(1, dt * 2.5);
+    if (V.len(to) < 0.05) to = V.cross(s.right, up);
+    to = V.norm(to);
+    if (V.dot(s.fwd, to) < -0.99) to = V.norm(V.addScaled(to, s.right, 0.2));
+    s.fwd = V.norm(V.addScaled(V.scale(s.fwd, 1 - k), to, k));
+    var u = V.addScaled(up, s.fwd, -V.dot(up, s.fwd));
+    if (V.len(u) < 0.05) u = s.up;
+    u = V.addScaled(V.scale(s.up, 1 - k), V.norm(u), k);
+    s.right = V.cross(s.fwd, u);
+    s.right = V.len(s.right) > 1e-6 ? V.norm(s.right) : V.norm(V.cross(s.fwd, { x: 0.3, y: 0.5, z: 0.8 }));
+    s.up = V.cross(s.right, s.fwd);
+    s.angRate = { pitch: 0, yaw: 0, roll: 0 };
   }
   /* Where she comes down as things stand. A fall is flown on the integrator,
    * so it is asked for once a second on the pages that show it, and every
@@ -7903,7 +7994,10 @@
     var plan = G.node && G.nodePlan && !G.nodePlan.truncated ? G.nodePlan : null;
     var oe = page && Sim.dominantBody(G.ship.pos, G.sys, G.t) === body ? Sim.oscElements(G.ship, G.sys, G.t) : null;
     var down = global.Reentry.outlook(G.ship, G.sys, G.t, body, plan, lit);
-    G.reentryLive = { body: body.id, down: down, planned: !!(plan && !lit),
+    var st = nb && nb.phase === 'descent' && nb.brake, brk = null;
+    if (st && st.phase !== 'hold') brk = global.Descent.fly(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, st.body, st.target, st.stop, st);
+    else if (!st && G.reentryUI.brake) brk = nb && nb.brake && lit ? G.reentryBrake : reentryBraking();
+    G.reentryLive = { body: body.id, down: down, planned: !!(plan && !lit), brake: brk, words: brakingWords(),
       miss: down && tg && tg.body === body.id ? global.Reentry.apart(body, down, tg) : null,
       track: oe && oe.body === body && oe.closed && isFinite(oe.period)
         ? global.Reentry.track(G.ship, G.sys, G.t, body, oe.period) : [] };
@@ -7933,7 +8027,7 @@
     ctx.setLineDash([]);
     var live = G.reentryLive;
     var text = 'RE-ENTRY ' + (tg.name || global.Reentry.label(body, tg.lat, tg.lon)) + (near ? '' : '  (far side)') +
-               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '') + (live && live.down && live.down.burnt ? '   BURNS UP: slow down' : '');
+               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '') + (live && live.down && live.down.burnt && !(live.brake && live.brake.ok) && !live.words ? '   BURNS UP: slow down' : '');
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.strokeStyle = 'rgba(2,8,12,0.9)'; ctx.lineWidth = 3.5;
     ctx.strokeText(text, p.x + 18, p.y + 4);
@@ -8121,7 +8215,8 @@
    * anything at all resumes with the right amount left rather than the
    * amount the plan predicted at ignition. */
   function startNodeBurn() {
-    if (!G.node) { say('No node to fly', 2); return; }
+    if (!G.node && !G.nodeBurn && G.reentryUI.open && brakeFromHere()) return;
+    if (!G.node && !G.nodeBurn) { say('No node to fly', 2); return; }
     if (G.nodeBurn) { cancelNodeBurn('cancelled'); return; }
     if (G.ship.docked) { say('Release the clamps first', 2.5); return; }
     if (G.cruise) { say('Drop out of cruise first', 3); return; }
@@ -8134,6 +8229,13 @@
     }
     cancelAutodock(null);
     G.nodeBurn = { phase: 'align', remaining: plan.magnitude, dir: null, spent: 0 };
+    var br = reentryBraking();
+    if (br && br.ok && G.reentryUI.brake && reentryTarget()) {
+      G.nodeBurn.brake = global.Descent.begin(plan.body, reentryTarget(), br.stop);
+      G.nodeBurn.at = br.brake;
+      say('Autopilot armed: burn in ' + fmtTime(Math.max(0, plan.countdown)) + ', then braking to a stop over the target', 7);
+      return;
+    }
     /* The autopilot flies the plan it is given, including one that ends in
      * the ground — a deorbit is a real manoeuvre. But it says so, loudly,
      * at the moment of arming, rather than letting the first sign be the
@@ -8152,13 +8254,14 @@
     if (!G.nodeBurn) return;
     G.nodeBurn = null;
     G.ship.thrust = V.zero();
-    if (why) say('Node autopilot ' + why, 3);
+    if (why) say('Autopilot ' + why, 3);
   }
 
   /* Returns the commanded acceleration, or null when it has nothing to
    * command this frame (still waiting for the clock, or finished). */
   function advanceNodeBurn(dtSim) {
     var nb = G.nodeBurn, plan = G.nodePlan;
+    if (nb.phase === 'descent') return advanceBraking();
     if (!plan) return null;
 
     /* The burn direction is FROZEN AT IGNITION. Recomputing it every frame
@@ -8255,10 +8358,22 @@
   }
 
   function finishNodeBurn() {
-    var spent = G.nodeBurn ? G.nodeBurn.spent : 0;
+    var spent = G.nodeBurn ? G.nodeBurn.spent : 0, brake = G.nodeBurn && G.nodeBurn.brake;
     G.nodeBurn = null;
     G.ship.thrust = V.zero();
     G.node = null; G.nodePlan = null; G.nodeAfter = null; G.nodeHandles = null;
+    if (brake) {
+      /* From where the burn really left her, not where it was meant to. */
+      var br = global.Descent.plan(G.ship, G.sys, G.t, G.ship.pos, G.ship.vel, brake.body, brake.target);
+      if (br.ok) {
+        G.nodeBurn = { phase: 'descent', remaining: 0, dir: null, spent: spent, brake: global.Descent.begin(brake.body, brake.target, br.stop), at: br.brake };
+        say('Burn complete.  Braking in ' + fmtTime(Math.max(0, br.brake - G.t)) + ', on the autopilot', 6);
+        return;
+      }
+      say('Burn complete, but she cannot brake from here: ' + br.why + '.  She is yours', 9);
+      HOOKS.sound('warn');
+      return;
+    }
     var oe = Sim.oscElements(G.ship, G.sys, G.t);
     say('Burn complete — ' + fmtSpeed(spent) + ' delivered'
         + (oe ? '.  Periapsis ' + fmtDist(oe.periAlt) + ', apoapsis '
@@ -11291,6 +11406,9 @@
               text: 'impact predicted: ' + G.impactForecast.body.name + ' in ' + fmtTime(farOut) };
           }
         }
+        /* Not while the braking autopilot is on its way to stop above that
+         * same ground; a real collision course (danger) still shows. */
+        if (G.impactWarning && !G.impactWarning.danger && brakingWords()) G.impactWarning = null;
       } else {
         G.impactForecast = null;
       }
@@ -28946,9 +29064,10 @@
      * Astra, 2026-09-18: "it's not clear to the player that you have to hit
      * SHIFT+F2". The keys are on the orbit map now, which has a slot on the
      * bar; while a node exists this line says so from the cockpit. */
-    if (G.node && flying() && !G.hyper) {
+    var brkText = brakingWords();
+    if ((G.node || brkText) && flying() && !G.hyper) {
       var np = G.nodePlan;
-      var nbText = G.nodeBurn
+      var nbText = brkText ? 'AUTOPILOT  ' + brkText + '   \u00b7   any thrust key takes over' : G.nodeBurn
         ? 'NODE AUTOPILOT ' + (G.nodeBurn.phase === 'burn' ? 'BURNING' : 'ARMED') +
           '   ·   any thrust key takes over'
         : (!np || np.magnitude < 1e-9)
@@ -32693,8 +32812,9 @@
       ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
       ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
       ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['B', 'braking on / off  ·  on, the autopilot slows her and stops 5 km over it'],
       ['', 'the page then shows where she really comes down, and how far off'],
-      ['', 'it is the fall with nobody flying: slow her down before the air, or'],
+      ['', 'with braking off it is a fall with nobody flying: slow her down before the air, or'],
       ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
       ['', ''],
       ['SLIPSPACE', ''],
@@ -33043,7 +33163,7 @@
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
-      reentry: { target: reentryTarget, body: reentryBody, set: setReentry, clear: clearReentry, open: openReentry, plan: planReentry, fly: startNodeBurn },
+      reentry: { target: reentryTarget, body: reentryBody, set: setReentry, clear: clearReentry, open: openReentry, plan: planReentry, brake: toggleBraking, fly: startNodeBurn },
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and
