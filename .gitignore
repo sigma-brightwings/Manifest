@@ -99,3 +99,6 @@ out/
 .crawler-play.json
 .crawler-profile/
 .crawler-last-launch.json
+
+# What each test file cost on this machine last time (tools/run-tests.js --jobs).
+.test-costs.json

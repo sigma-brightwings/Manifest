@@ -23,6 +23,7 @@
 
   /* Wired by main.js at boot. Unpacked to bare names so the moved code is
    * byte-for-byte the code that was tested in its old home. */
+  var reentry;                      // main.js's re-entry targeting: target, body, set, clear, open, plan, fly
   var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, toggleWingStow, tubeKey, tubeRig;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
@@ -44,6 +45,7 @@
     tubeKey = api.tubeKey; tubeRig = api.tubeRig;
     milFuelFromHold = api.milFuelFromHold;
     startFieldSweep = api.startFieldSweep;
+    reentry = api.reentry;
     openMarket = api.openMarket;
     plottedCourse = api.plottedCourse; jumpCandidates = api.jumpCandidates;
     doJump = api.doJump; complyWithDemand = api.complyWithDemand;
@@ -7201,6 +7203,14 @@
       if (order.length) { G.yardBuild = false; G.yardHull = order[0]; }
       else { G.yardBuild = !!buildable.length; G.yardHull = buildable[0] || null; }
     }
+    /* DESIGN YOUR OWN (2026-12-28): the ship designer, over this career.
+     * First, because the list shows six rows and runs to thirty. */
+    if (yard && global.YardDesign) {
+      var no = global.YardDesign.refusal(G);
+      row('DESIGN YOUR OWN' + (no ? '  —  LOCKED' : ''),
+          no || 'priced as you draw  ·  pay in credits or materials you hold',
+          function () { var r = global.YardDesign.open(G); if (!r.ok) say(r.why, 5); }, !!no);
+    }
     if (order.length) {
       row(yard ? 'ON THE FLOOR  ·  fly her out today' : 'ON THE FLOOR  ·  large hulls sold as they sit',
           yard ? 'as she stands; a large hull keeps the yard\'s own fit'
@@ -10270,16 +10280,6 @@
     ctx.restore();
     }
 
-    /* Under the map and not in the header, where the second row of buttons
-     * would cover it on a narrow window. */
-    if (idle) {
-      ctx.save();
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillStyle = '#ffb86b';
-      ctx.fillText(fitText(ctx, 'NOT MAPPING  —  ' + idle, mapW), mapX, mapY + mapH + 62);
-      ctx.restore();
-    }
-
     /* the controls: what to show, how to colour it, how the sweep moves */
     var bx = mapX + 310, by = top + 10, fcid = SCAN_FILTERS[ui.filter];
     /* THE ROW FITS (2026-11-22). With WEATHER in it, the row ran under the
@@ -10659,6 +10659,9 @@
       });
     }
 
+    /* where she is to come down, and where she would */
+    reentryMarks(ctx, body, function (lon) { return sxLon(lon); }, syLat);
+
     /* the ship */
     if (sc !== null) {
       var shx = sxc(shipDisp.col + 0.5), shy = syr(shipDisp.row + 0.5);
@@ -10777,6 +10780,16 @@
 
     /* the strip under the map: what is at the cell, and the drone button */
     var ry = mapY + mapH + 44;
+    /* Under the map and not in the header, where the second row of buttons
+     * would cover it on a narrow window; and under the strip's own rows when
+     * a cell is picked, which used to print over it. */
+    if (idle) {
+      ctx.save();
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillStyle = '#ffb86b';
+      ctx.fillText(fitText(ctx, 'NOT MAPPING  —  ' + idle, mapW), mapX, ry + (!show ? 18 : mine.indexOf(show.cell) >= 0 ? 146 : 54));
+      ctx.restore();
+    }
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';
     if (show) {
@@ -10860,12 +10873,13 @@
           if (already) { say('A drone is already standing there.', 4); return; }
           if (onIt) scanDeploy(T, sel); else scanPip(T, sel);
         }, { bold: true, font: 11, disabled: already });
+        btn(ctx, mapX + 196, ry + 10, 150, 24, '\u21e7Y  RE-ENTRY HERE', function () { scanReentry(T, sel); }, { bold: true, font: 11 });
         ctx.font = 'bold 10px ui-monospace, monospace';
         ctx.fillStyle = '#4f7d90';
-        ctx.fillText((G.ship.drones || 0) + ' drone' + ((G.ship.drones || 0) === 1 ? '' : 's') + ' aboard' +
+        ctx.fillText(fitText(ctx, (G.ship.drones || 0) + ' drone' + ((G.ship.drones || 0) === 1 ? '' : 's') + ' aboard' +
                      (Cl.claimFor(G, T.key, G.t) ? '  ·  claim live' : '  ·  no claim filed') +
                      (onIt ? '' : '  ·  ' + (pipHere ? 'PIP ' : '') + where + '  ·  pod drops on the pass over it; Shift+D drops now') +
-                     ((G.ship.crewPods || 0) > 0 ? '  ·  E sends the crewed pod' : ''), mapX + 200, ry + 26);
+                     ((G.ship.crewPods || 0) > 0 ? '  ·  E sends the crewed pod' : ''), Math.max(120, w - panelW - pad - 8 - (mapX + 356))), mapX + 356, ry + 26);
         /* AN OUTPOST (outposts.js): your drones build it where one of them
          * stands, so the button is under a cell with your drone on it. The
          * reason it cannot, when it cannot, beside it. */
@@ -11358,6 +11372,12 @@
      * a tumble, P is the clock) it leaves alone so that they keep reaching
      * the ship. A held key repeats, and a repeat is not a second press. */
     if (key === 'enter') { if (!(e && e.repeat)) startFieldSweep(); return true; }
+    /* Shift+Y: come down on the pinned cell; with none, just the page. */
+    if (key === 'y' && e && e.shiftKey) {
+      var Ty = ui.pin ? scannerTarget() : null;
+      if (Ty && ui.pin.key === Ty.key) scanReentry(Ty, ui.pin.cell); else reentry.open();
+      return true;
+    }
     if (key === 'r') { ui.layer = 'res'; return true; }
     if (key === 'm') { ui.layer = 'mag'; return true; }
     if (key === 'b') { ui.layer = 'both'; return true; }
@@ -11450,8 +11470,9 @@
 
   /* --- Shift+F2: manoeuvre nodes ------------------------------------------ */
   function drawNodeScreen(ctx, w, bottom) {
+    if (G.reentryUI.open) { drawReentryScreen(ctx, w, bottom); return; }
     var top = modeFrame(ctx, w, bottom, 'MANOEUVRE PLANNING',
-                        'I place   ·   ± adjust   ·   \\ execute   ·   F1 back to flying');
+                        'I place   ·   ± adjust   ·   \\ execute   ·   \u21e7Y aim a re-entry   ·   F1 back to flying');
     var pad = 14;
     var colW = (w - pad * 3) / 2;
     var h = Math.min(tileHeight(colW), bottom - top - pad * 2);
@@ -11464,6 +11485,236 @@
     ctx.fillText('The node is drawn on the world, not on this screen — F1 to watch it.',
                  pad + 4, top + pad * 2 + h + 16);
     ctx.restore();
+    btn(ctx, pad, top + pad * 2 + h + 26, 260, 26, '\u21e7Y  AIM A RE-ENTRY', function () { reentry.open(); }, { bold: true, font: 12 });
+  }
+
+  /* ---- AIMING A RE-ENTRY (2026-12-29; reentry.js, main.js planReentry) ----
+   * The planner's second page. The plotter is the survey map's: the same
+   * columns, zoom and picture, so an X and Y read on one is the same place
+   * on the other. It needs no instrument - a grid can be aimed at without
+   * knowing what is under it - and shows what has been surveyed where there
+   * is any. */
+  function scanReentry(T, cell) {
+    var Sv = global.Survey, la = Math.floor(cell / Sv.LON_BINS), lo = cell % Sv.LON_BINS;
+    var lat = ((la + 0.5) / Sv.LAT_BINS - 0.5) * Math.PI, lon = (lo + 0.5) / Sv.LON_BINS * 2 * Math.PI;
+    if (reentry.set(T.body, lat, lon)) reentry.open();
+  }
+  /* The target a cross in a ring; where she comes down a plain X. Shapes and
+   * words, not colour. */
+  function reentryMarks(ctx, body, sx, sy, words) {
+    var tg = reentry.target(), live = G.reentryLive && G.reentryLive.body === body.id ? G.reentryLive : null;
+    ctx.save();
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    if (live && live.down) {
+      var dx = sx(live.down.lon), dy = sy(live.down.lat);
+      scanHalo(ctx, function () { ctx.moveTo(dx - 6, dy - 6); ctx.lineTo(dx + 6, dy + 6); ctx.moveTo(dx + 6, dy - 6); ctx.lineTo(dx - 6, dy + 6); }, '#ff8a76', 2);
+      if (words) scanText(ctx, 'COMES DOWN', dx + 10, dy + 20, '#ff8a76');
+    }
+    if (tg && tg.body === body.id) {
+      var X = sx(tg.lon), Y = sy(tg.lat);
+      scanHalo(ctx, function () {
+        ctx.arc(X, Y, 9, 0, 6.2832);
+        ctx.moveTo(X - 14, Y); ctx.lineTo(X - 4, Y); ctx.moveTo(X + 4, Y); ctx.lineTo(X + 14, Y);
+        ctx.moveTo(X, Y - 14); ctx.lineTo(X, Y - 4); ctx.moveTo(X, Y + 4); ctx.lineTo(X, Y + 14);
+      }, '#ffd36b', 2);
+      if (words) scanText(ctx, 'TARGET' + (tg.name ? '  ' + tg.name : ''), X + 17, Y + 4, '#ffd36b');
+    }
+    ctx.restore();
+  }
+  function reentryType(body) {
+    var tg = reentry.target();
+    beginEdit({
+      label: 'COME DOWN AT  X  Y', max: 20, hint: 'e.g. 120 -12.5  ·  Enter sets',
+      value: tg && tg.body === body.id ? global.Reentry.label(body, tg.lat, tg.lon).replace(/[^0-9.+\- ]/g, '').replace(/ +/g, ' ').trim() : '',
+      allow: function (ch) { return /[0-9xyXY.,+\- ]/.test(ch) ? ch : ''; },
+      commit: function (v) {
+        var p = global.Reentry.parse(v, body);
+        if (p.ok) reentry.set(body, p.lat, p.lon); else say('Re-entry: ' + p.why, 5);
+      }
+    });
+  }
+  /* The page's own keys; the planner's others work on it too (main.js). */
+  function reentryKey(key) {
+    var body = reentry.body();
+    if (key === 'enter' && body) { reentryType(body); return true; }
+    if (key === 'b' || key === 'B') { reentry.brake(); return true; }
+    return false;
+  }
+
+  function drawReentryScreen(ctx, w, bottom) {
+    var Sv = global.Survey, Re = global.Reentry, ui = G.reentryUI, body = reentry.body();
+    var top = modeFrame(ctx, w, bottom, 'RE-ENTRY TARGETING' + (body ? '  \u00b7  ' + body.name.toUpperCase() : ''),
+                        'click or Enter sets the target   \u00b7   Y plan   \u00b7   \\ fly   \u00b7   B braking   \u00b7   \u21e7Y back to the planner');
+    if (!body) {
+      ctx.save();
+      ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+      ctx.fillText('No world with ground here. Get into orbit about one, or lock one.', 16, top + 36);
+      ctx.restore();
+      btn(ctx, 16, top + 52, 220, 26, '\u21e7Y  BACK TO THE PLANNER', function () { ui.open = false; }, { bold: true, font: 11 });
+      return;
+    }
+    var nLon = Sv.LON_BINS, nLat = Sv.LAT_BINS, panelW = 316, pad = 14, mapX = 44, mapY = top + 14;
+    var mapW = Math.max(300, Math.min(w - panelW - pad * 2 - mapX, 2 * (bottom - mapY - 132))), mapH = mapW / 2;
+    var flip = scanFlip(body), sc = scanShipCell(Sv, body);
+    var ship = sc === null ? null : { col: scanX(sc % nLon, flip, nLon), row: nLat - 1 - Math.floor(sc / nLon) };
+    var vw = scanView(Sv, ui, ship), cw = mapW / vw.vc, ch = mapH / vw.vr;
+    function sx(lon) { var lo = ((lon / (2 * Math.PI) * nLon) % nLon + nLon) % nLon; return scanSX(vw, mapX, mapW, flip ? nLon - lo : lo); }
+    function sy(lat) { return scanSY(vw, mapY, mapH, (0.5 - lat / Math.PI) * nLat); }
+    var cx = G.cursor.x, cy = G.cursor.y, over = G.cursor.active && cx >= mapX && cx < mapX + mapW && cy >= mapY && cy < mapY + mapH;
+    function zoomBy(d, c, r) {
+      var z0 = ui.zoom | 0, z1 = Math.max(0, Math.min(ZOOMS.length - 1, z0 + d));
+      if (z1 === z0) return;
+      /* What is under the pointer stays under it. */
+      var fx = (c - vw.col0) / vw.vc, fy = (r - vw.row0) / vw.vr, vc = nLon / ZOOMS[z1], vr = nLat / ZOOMS[z1];
+      ui.zoom = z1; ui.cx = c - fx * vc + vc / 2; ui.cy = r - fy * vr + vr / 2;
+    }
+    if (over) {
+      var atC = vw.col0 + (cx - mapX) / cw, atR = vw.row0 + (cy - mapY) / ch;
+      setScrollRegion(mapX, mapY, mapW, mapH, function (dir) { zoomBy(-dir, atC, atR); });
+    }
+
+    /* The ground, as far as it has been surveyed. */
+    var key = ((G.here && G.here.id) || 'sys') + ':' + body.id, rec = G.surveys ? G.surveys[key] : null;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(mapX, mapY, mapW, mapH); ctx.clip();
+    ctx.fillStyle = '#070e14'; ctx.fillRect(mapX, mapY, mapW, mapH);
+    if (rec) {
+      var pic = scanPicture(Sv, { key: key, body: body, rec: rec }, scanUI(), Sv.level(G.ship), Sv.magLevel ? Sv.magLevel(G.ship) > 0 : false);
+      ctx.globalAlpha = 0.6;
+      for (var s0 = Math.floor(vw.col0), left = vw.vc + 1; left > 0;) {
+        var n = Math.min(left, nLon - s0);
+        ctx.drawImage(pic, s0, Math.floor(vw.row0), n, vw.vr, mapX + (vw.vc + 1 - left - (vw.col0 - Math.floor(vw.col0))) * cw, scanSY(vw, mapY, mapH, Math.floor(vw.row0)), n * cw, vw.vr * ch);
+        left -= n; s0 = 0;
+      }
+      ctx.globalAlpha = 1;
+    }
+    var step = vw.z >= 8 ? 5 : vw.z >= 4 ? 10 : vw.z >= 2 ? 15 : 30, marks = [];
+    for (var gi = 0; gi < 360; gi += step) {
+      var gx = scanSX(vw, mapX, mapW, gi);
+      if (gx < mapX - 1 || gx > mapX + mapW + 1) continue;
+      marks.push([gx, gi]);
+      scanHalo(ctx, function () { ctx.moveTo(gx, mapY); ctx.lineTo(gx, mapY + mapH); }, 'rgba(225,240,250,0.34)', 1, 0.38);
+    }
+    for (var gy = -90 + step; gy < 90; gy += step) {
+      var gpy = scanSY(vw, mapY, mapH, (90 - gy) * nLat / 180);
+      scanHalo(ctx, function () { ctx.moveTo(mapX, gpy); ctx.lineTo(mapX + mapW, gpy); }, gy === 0 ? 'rgba(225,240,250,0.6)' : 'rgba(225,240,250,0.34)', 1, 0.38);
+    }
+    /* The ground she passes over on this orbit. */
+    var live = G.reentryLive && G.reentryLive.body === body.id ? G.reentryLive : null;
+    if (live) {
+      ctx.save(); ctx.setLineDash([5, 4]);
+      for (var ti = 1; ti < live.track.length; ti++) {
+        var ax = sx(live.track[ti - 1].lon), ay = sy(live.track[ti - 1].lat), bx = sx(live.track[ti].lon), by = sy(live.track[ti].lat);
+        if (Math.abs(bx - ax) > mapW * 0.4) continue;
+        scanHalo(ctx, function () { ctx.moveTo(ax, ay); ctx.lineTo(bx, by); }, 'rgba(99,230,168,0.85)', 1.6, 0.6);
+      }
+      ctx.restore();
+    }
+    var ports = Re.portsOn(body, G.sys), near = null, nearD = 144;
+    ctx.font = 'bold 10px ui-monospace, monospace';
+    ports.forEach(function (p) {
+      var px = sx(p.lon), py = sy(p.lat);
+      scanHalo(ctx, function () { ctx.rect(px - 4, py - 4, 8, 8); }, '#e8f6ff', 1.8);
+      var aimed = reentry.target();
+      if ((vw.z >= 2 || ports.length <= 6) && !(aimed && aimed.lat === p.lat && aimed.lon === p.lon)) scanText(ctx, p.name || 'port', px + 8, py + 3, '#e8f6ff');
+      var d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+      if (over && d < nearD) { nearD = d; near = p; }
+    });
+    reentryMarks(ctx, body, sx, sy, true);
+    if (ship) {
+      var shx = scanSX(vw, mapX, mapW, ship.col + 0.5), shy = scanSY(vw, mapY, mapH, ship.row + 0.5);
+      scanHalo(ctx, function () { ctx.arc(shx, shy, 6, 0, 6.2832); }, '#ffffff', 1.5);
+      scanText(ctx, 'SHIP', shx - 38, shy - 8, '#ffffff');
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(74,151,176,0.8)'; ctx.lineWidth = 1;
+    ctx.strokeRect(mapX - 0.5, mapY - 0.5, mapW + 1, mapH + 1);
+    ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+    marks.forEach(function (g) { ctx.fillText(String(g[1]), g[0] + 2, mapY + mapH + 12); });
+    for (var ly = -90; ly <= 90; ly += step) {
+      var lpy = scanSY(vw, mapY, mapH, (90 - ly) * nLat / 180);
+      if (lpy < mapY - 1 || lpy > mapY + mapH + 1) continue;
+      ctx.fillText((ly > 0 ? '+' : '') + ly, mapX - 30, Math.max(mapY + 8, Math.min(mapY + mapH, lpy + 3)));
+    }
+    ctx.restore();
+
+    /* Under the pointer, to a tenth of a cell: a click is where it is. */
+    var hov = null;
+    if (over) {
+      var xy = { x: (((vw.col0 + (cx - mapX) / cw) * 360 / nLon) % 360 + 360) % 360, y: 90 - (vw.row0 + (cy - mapY) / ch) * 180 / nLat };
+      hov = near ? { lat: near.lat, lon: near.lon, name: near.name } : Re.fromXY(body, xy.x, Math.max(-90, Math.min(90, xy.y)));
+    }
+    hot(mapX, mapY, mapW, mapH, function () { if (hov) reentry.set(body, hov.lat, hov.lon, hov.name); }, 'come down here');
+    var ry = mapY + mapH + 32;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#ffd36b';
+    ctx.fillText(fitText(ctx, hov ? Re.label(body, hov.lat, hov.lon) + (hov.name ? '   ' + hov.name : '')
+                              : 'Point at the map to read X and Y. Click to come down there.', mapW - 80), mapX, ry);
+    ctx.restore();
+    btn(ctx, mapX + mapW - 70, ry - 14, 33, 22, '\u2212', function () { zoomBy(-1, vw.col0 + vw.vc / 2, vw.row0 + vw.vr / 2); }, { bold: true });
+    btn(ctx, mapX + mapW - 33, ry - 14, 33, 22, '+', function () { zoomBy(1, vw.col0 + vw.vc / 2, vw.row0 + vw.vr / 2); }, { bold: true });
+
+    /* What is planned, and what will happen. */
+    var tg = reentry.target(), mine = tg && tg.body === body.id ? tg : null, plan = G.nodePlan;
+    var lines = [];
+    if (G.ship.docked || G.ship.landed) lines.push(['A burn is planned once she is flying.', '#5d8fa4']);
+    else if (live && live.words) lines.push(['AUTOPILOT   ' + live.words, '#ffd27a']);
+    else if (G.nodeBurn) lines.push([G.nodeBurn.phase === 'burn' ? 'BURNING   ' + fmtSpeed(G.nodeBurn.remaining) + ' to go'
+                                    : 'AUTOPILOT ARMED   burn in ' + fmtTime(Math.max(0, plan ? plan.countdown : 0)), '#ffd27a']);
+    else if (G.node && plan) lines.push(['BURN PLANNED   ' + fmtSpeed(plan.magnitude) + ' in ' + fmtTime(Math.max(0, plan.countdown)) + ', ' +
+                                         plan.burn.fuel.toFixed(2) + ' t' + (plan.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS'), plan.burn.feasible ? '#7dffb0' : '#ff8a76']);
+    if (live && live.down) {
+      var dn = live.down;
+      lines.push([(live.planned ? 'AFTER THE BURN she comes down at ' : 'SHE COMES DOWN at ') + Re.label(body, dn.lat, dn.lon) + ' in ' + fmtTime(Math.max(0, dn.t - G.t)) +
+                  (live.miss !== null ? ', ' + fmtDist(live.miss) + ' from the target' : ''), '#cfeaf4']);
+      var bk = live.brake;
+      if (bk && bk.ok) lines.push([(bk.brake > G.t ? 'SHE BRAKES in ' + fmtTime(bk.brake - G.t) + ' and' : 'BRAKING: she') + ' stops ' + fmtDist(global.Descent.HOLD) + ' over the target in ' + fmtTime(Math.max(0, bk.hold - G.t)) + (bk.heat > 1 ? ', hull at ' + Math.round(bk.heat) + '% of its heat limit' : ', and stays cool'), '#7dffb0']);
+      else if (bk) lines.push(['CANNOT BRAKE ONTO IT: ' + bk.why, '#ff8a76']);
+      if (bk && bk.ok) dn = { air: null, quiet: true };
+      if (dn.burnt) lines.push(['Hands off, SHE BURNS UP ' + fmtDist(dn.burnt.alt) + ' above the ground. Slow her down before the air.', '#ff8a76']);
+      if (dn.air) lines.push(['Meets the air in ' + fmtTime(Math.max(0, dn.air.t - G.t)) + ' at ' + fmtSpeed(dn.air.speed), '#cfeaf4']);
+      if (!dn.burnt && !dn.quiet) lines.push(['Hands off, she reaches the ground at ' + fmtSpeed(dn.speed) + (dn.hurt > 0.005 ? ' with ' + Math.round(dn.hurt * 100) + '% of her hull burnt away' : '') + '. Slow her down before then.', '#ffb86b']);
+    } else if (live) lines.push([mine ? 'This path does not come down. Y plans a burn that does.' : 'This path does not come down.', '#5d8fa4']);
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    lines.forEach(function (l, i) { ctx.fillStyle = l[1]; ctx.fillText(fitText(ctx, l[0], mapW), mapX, ry + 24 + i * 17); });
+    ctx.restore();
+
+    /* The panel: the target, what to do with it, and the ports. */
+    var x = w - panelW - pad, y = mapY;
+    ctx.save();
+    ctx.fillStyle = '#040a0e'; ctx.fillRect(x, y, panelW, bottom - y - pad);
+    ctx.strokeStyle = MFD_EDGE; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, panelW - 1, bottom - y - pad - 1);
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#5d8fa4'; ctx.fillText('TARGET', x + 10, y + 20);
+    ctx.fillStyle = mine ? '#ffd36b' : '#cfeaf4';
+    ctx.fillText(fitText(ctx, mine ? (mine.name || 'Open ground') : tg ? 'on ' + G.sys.byId[tg.body].name : 'none yet', panelW - 20), x + 10, y + 38);
+    if (mine) ctx.fillText(Re.label(body, mine.lat, mine.lon), x + 10, y + 55);
+    ctx.restore();
+    var bw = panelW - 20, half = (bw - 6) / 2;
+    if (editState()) drawEditField(ctx, x + 10, y + 58, bw, 37);
+    else btn(ctx, x + 10, y + 64, bw, 26, 'Enter  TYPE X AND Y', function () { reentryType(body); }, { bold: true, font: 12 });
+    btn(ctx, x + 10, y + 96, bw, 26, 'Y  PLAN THE BURN', reentry.plan, { bold: true, font: 12, disabled: !mine });
+    btn(ctx, x + 10, y + 128, bw, 26, G.nodeBurn ? '\\  STAND THE BURN DOWN' : '\\  FLY THE BURN', reentry.fly, { bold: true, font: 12, disabled: !G.node && !G.nodeBurn && !(mine && live && live.down) });
+    btn(ctx, x + 10, y + 160, bw, 24, 'B  BRAKING: ' + (ui.brake ? 'ON' : 'OFF'), reentry.brake, { bold: true, font: 11, hot: ui.brake });
+    btn(ctx, x + 10, y + 190, half, 24, 'CLEAR TARGET', reentry.clear, { bold: true, font: 11, disabled: !tg });
+    btn(ctx, x + 16 + half, y + 190, half, 24, '\u21e7Y  PLANNER', function () { ui.open = false; }, { bold: true, font: 11 });
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+    ctx.fillText(ports.length ? 'PORTS ON THE GROUND' : 'NO PORTS ON THE GROUND', x + 10, y + 238);
+    ctx.restore();
+    var room = Math.max(0, Math.floor((bottom - pad - (y + 246) - 18) / 26)), shown = ports.slice(0, room);
+    shown.forEach(function (p, i) {
+      btn(ctx, x + 10, y + 246 + i * 26, bw, 23, clipText((p.name || 'port') + (p.seaPlatform ? '  (at sea)' : ''), 38),
+          function () { reentry.set(body, p.lat, p.lon, p.name); }, { font: 11, hot: !!(mine && mine.name && mine.name === p.name) });
+    });
+    if (ports.length > shown.length) {
+      ctx.save(); ctx.font = '10px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
+      ctx.fillText((ports.length - shown.length) + ' more on the map', x + 10, y + 246 + shown.length * 26 + 12); ctx.restore();
+    }
   }
 
 
@@ -13217,7 +13468,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
-    scannerKey: scannerKey, fleetKey: fleetKey, fleetAct: fleetAct, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, drawFleetScreen: drawFleetScreen, fleetAtHand: fleetAtHand, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
+    scannerKey: scannerKey, reentryKey: reentryKey, fleetKey: fleetKey, fleetAct: fleetAct, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, drawFleetScreen: drawFleetScreen, fleetAtHand: fleetAtHand, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
     commsContacts: commsContacts, trackInk: trackInk, markAt: markAt, TRACK: TRACK,
