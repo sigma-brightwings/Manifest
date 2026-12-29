@@ -2,9 +2,9 @@
  *
  * The desktop build owns its window (electron/main.js). A browser tab does
  * not, and until now the game never asked for the screen: all there was was
- * the browser's own F11, which in Edge and Firefox slides the tabs and the
- * address bar back down over the game whenever the mouse touches the top
- * edge. A page that ASKS for full screen gets no tabs at all. So the game
+ * the browser's own F11, which in some (Edge and Firefox among them) can slide
+ * the tabs and the address bar back down over the game when the mouse touches
+ * the top edge. A page that ASKS for full screen gets no tabs at all. So the game
  * asks, and F11 in the game is the game's switch.
  *
  * WHAT TAKES IT AWAY AGAIN, and what a page may do about each:

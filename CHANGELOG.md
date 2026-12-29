@@ -43,9 +43,10 @@ before they update.
 ### Added (2026-12-29, the browser version stays in full screen)
 
 - **Full screen in the browser is the game's own now, and it stays.**
-  `F11`, *Full screen* on the title card, or Options, under DISPLAY. Edge and
-  Firefox slide their tabs back down over a page in the browser's own full
-  screen whenever the mouse touches the top edge. A page that asks for the
+  `F11`, *Full screen* on the title card, or Options, under DISPLAY. Some
+  browsers, Edge and Firefox among them, can slide their tabs back down over
+  a page in the browser's own full screen when the mouse touches the top
+  edge. A page that asks for the
   screen itself gets no tabs, and the game never asked.
 - **It holds until you switch it off.** Switching tabs, picking a save file
   and reloading the page all make a browser leave full screen, and no page can
