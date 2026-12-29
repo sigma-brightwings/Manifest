@@ -337,6 +337,8 @@ npm test                 # every group, one file at a time
 npm run test:ships       # one group: core, render, view, berths, ships,
                          #   transfer, combat, economy, ground, story
 node tools/run-tests.js ships combat --stop    # several, stop at the first red
+npm run test:fast        # several files at once, as many as cores and memory allow
+node tools/run-tests.js --jobs 4 --mem 12       # or say how many, and how many GB
 npm run test:list        # what is in each group
 ```
 
@@ -347,6 +349,10 @@ peak memory; a failing file does not stop the rest, and the summary names
 every red one. Every test file has to be in a group — a new one that is not
 fails the run before anything starts. `render`, `berths` and `transfer` are
 groups of one because they are the heavy files (one to two gigabytes each).
+With `--jobs` a file is started only when its memory fits beside the ones
+already running: the runner keeps what each file cost on this machine in
+`.test-costs.json` (untracked) and reads it next time, and the first run on
+a machine, with nothing recorded, is cautious by itself.
 
 **They are blind to layout.** A test can tell you a panel's quad projects
 where it should; it cannot tell you the panel is readable. Anything visual
