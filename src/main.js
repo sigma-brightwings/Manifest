@@ -382,6 +382,8 @@
      * 2026-12-23). An untouched career has no `formation` at all. */
     delete G.formation; G.fleetSel = 0;
     G.orders = [];                 // hulls on the slips — Combat.commission
+    G.reentry = null; G.reentryLive = null; G.reentryStale = 0;   // where she was to come down (reentry.js)
+    G.reentryUI = { open: false, zoom: 0, sweep: 0 };
     G.yardDraft = null; G.designsLost = 0;   // the drawing left at a yard (yarddesign.js)
     G.stationModules = [];         // station modules, ordered or carried — construction.js
     G.stations = [];               // stations you founded - stations.js
@@ -5439,6 +5441,7 @@
 
       case 'system':
       case 'node':
+        if (modeId() === 'node' && G.reentryUI.open && global.Screens.reentryKey(key)) return true;
         if (key === 'i') {
           if (e.shiftKey) clearNode();
           else if (!G.node) placeNode();
@@ -5457,7 +5460,12 @@
         if (key === "'" || key === '"') { snapNode('apo'); return true; }
         if (key === '\\' || key === '|') { startNodeBurn(); return true; }
         /* Y: a polar survey orbit, planned for you (see planPolarOrbit). */
-        if (key === 'y') { planPolarOrbit(); return true; }
+        if (key === 'y') {
+          if (e.shiftKey) { if (modeId() === 'node' && G.reentryUI.open) G.reentryUI.open = false; else openReentry(); }
+          else if (modeId() === 'node' && G.reentryUI.open) planReentry();
+          else planPolarOrbit();
+          return true;
+        }
         return false;
     }
     return false;
@@ -7825,6 +7833,107 @@
         (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') +
         (high ? ' - too high for the survey; it maps within ' + Sv.RANGE_R + ' radii' : '') +
         '.  \\ flies it', 9);
+  }
+
+  /* ---- AIMING A RE-ENTRY (2026-12-29; reentry.js) -------------------------
+   * One target on the ground, set from the survey map or the planner's
+   * RE-ENTRY page: picked, typed or a port. Shift+Y opens that page from the
+   * orbit map, the planner and the survey map; on it, Y plans the burn. */
+  function reentryTarget() {
+    var g = G.reentry, here = (G.here && G.here.id) || null;
+    return g && g.star === here && G.sys.byId[g.body] ? g : null;
+  }
+  /* The world the page is of: the one she is orbiting, else the target's,
+   * else the one she has locked. */
+  function reentryBody() {
+    var Re = global.Reentry, near = Sim.dominantBody(G.ship.pos, G.sys, G.t);
+    if (Re.hasGround(near)) return near;
+    var tg = reentryTarget(), b = tg && G.sys.byId[tg.body];
+    if (!b && G.navTarget && G.navTarget.kind === 'body') b = G.sys.byId[G.navTarget.id];
+    return Re.hasGround(b) ? b : null;
+  }
+  function setReentry(body, lat, lon, name) {
+    if (!global.Reentry.hasGround(body)) { say((body ? body.name : 'That') + ' has no ground to come down on', 4); return false; }
+    G.reentry = global.Reentry.clean({ star: (G.here && G.here.id) || null, body: body.id, lat: lat, lon: lon, name: name || null });
+    G.reentryStale = 0;
+    if (G.reentry) say('Re-entry target: ' + (name ? name + ', ' : '') + body.name + '   ' + global.Reentry.label(body, lat, lon), 4);
+    return !!G.reentry;
+  }
+  function clearReentry() { G.reentry = null; G.reentryLive = null; say('Re-entry target cleared', 2); }
+  function openReentry() {
+    G.reentryUI.open = true;
+    G.reentryStale = 0;
+    selectPanel(modeIndex('node'));
+  }
+  function planReentry() {
+    var tg = reentryTarget();
+    if (!tg) { say('Pick or type a place to come down first', 4); return; }
+    if (G.ship.docked) { say('Nothing to plan from the clamps - undock first', 3); return; }
+    if (G.ship.landed) { say('Nothing to plan from the ground - lift off first', 3); return; }
+    if (G.nodeBurn) { say('A burn is already armed - \\ stands it down first', 3); return; }
+    var p = global.Reentry.plan(G.ship, G.sys, G.t, tg);
+    if (!p || p.why) { say('No re-entry to plan: ' + (p ? p.why : 'no answer'), 7); return; }
+    clearNode(true);
+    G.node = Sim.makeNode(p.t, p.dv);
+    G.nodeAxis = 0;
+    G.nodeStale = 0;
+    G.reentryStale = 0;
+    say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
+        ', ' + fmtSpeed(p.magnitude) + ', on the ground in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off' +
+        (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') + '.  \\ flies it', 9);
+  }
+  /* Where she comes down as things stand. A fall is flown on the integrator,
+   * so it is asked for once a second on the pages that show it, and every
+   * third second elsewhere while there is a target. */
+  function refreshReentry(dtReal) {
+    var page = modeId() === 'node' && G.reentryUI.open || modeId() === 'scanner';
+    var tg = reentryTarget(), body = page || tg ? reentryBody() : null;
+    if (!body || (!page && !tg) || G.ship.docked || G.ship.landed || G.ship.arrival) { G.reentryLive = null; return; }
+    G.reentryStale -= dtReal;
+    if (G.reentryStale > 0) return;
+    G.reentryStale = page ? 1 : 3;
+    var nb = G.nodeBurn, lit = nb && nb.phase === 'burn' && nb.dir && nb.remaining > 0
+      ? { dv: V.scale(nb.dir, nb.remaining), seconds: nb.remaining / Math.max(G.ship.maxAccel, 1e-12) } : null;
+    var plan = G.node && G.nodePlan && !G.nodePlan.truncated ? G.nodePlan : null;
+    var oe = page && Sim.dominantBody(G.ship.pos, G.sys, G.t) === body ? Sim.oscElements(G.ship, G.sys, G.t) : null;
+    var down = global.Reentry.outlook(G.ship, G.sys, G.t, body, plan, lit);
+    G.reentryLive = { body: body.id, down: down, planned: !!(plan && !lit),
+      miss: down && tg && tg.body === body.id ? global.Reentry.apart(body, down, tg) : null,
+      track: oe && oe.body === body && oe.closed && isFinite(oe.period)
+        ? global.Reentry.track(G.ship, G.sys, G.t, body, oe.period) : [] };
+  }
+  /* The target on the world itself, so the orbit line has something to meet:
+   * solid on the near side, dashed when the world is in the way. */
+  function drawReentryMark(ctx, cam) {
+    var tg = reentryTarget();
+    if (!tg || G.ship.docked || G.ship.landed) return;
+    var body = G.sys.byId[tg.body], bp = Sim.bodyPosition(body, G.sys, G.t);
+    var off = Sim.surfaceOffset(body, { lat: tg.lat, lon: tg.lon, elevation: 0 }, G.t).pos, at = V.add(bp, off);
+    var p = cam.project(at);
+    if (!p || !isFinite(p.x) || Math.abs(p.x) > 1e5 || Math.abs(p.y) > 1e5) return;
+    var near = V.dot(V.sub(cam.eye, at), off) > 0;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (!near) ctx.setLineDash([3, 3]);
+    for (var i = 0; i < 2; i++) {
+      ctx.strokeStyle = i ? '#ffd36b' : 'rgba(2,8,12,0.85)';
+      ctx.lineWidth = i ? 2 : 4.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 9, 0, 6.2832);
+      ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x - 5, p.y); ctx.moveTo(p.x + 5, p.y); ctx.lineTo(p.x + 14, p.y);
+      ctx.moveTo(p.x, p.y - 14); ctx.lineTo(p.x, p.y - 5); ctx.moveTo(p.x, p.y + 5); ctx.lineTo(p.x, p.y + 14);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    var live = G.reentryLive;
+    var text = 'RE-ENTRY ' + (tg.name || global.Reentry.label(body, tg.lat, tg.lon)) + (near ? '' : '  (far side)') +
+               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '');
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.strokeStyle = 'rgba(2,8,12,0.9)'; ctx.lineWidth = 3.5;
+    ctx.strokeText(text, p.x + 18, p.y + 4);
+    ctx.fillStyle = '#ffd36b';
+    ctx.fillText(text, p.x + 18, p.y + 4);
+    ctx.restore();
   }
 
   function clearNode(quiet) {
@@ -11461,6 +11570,7 @@
       say('Node time passed — plan dropped', 4);
     }
     refreshNodePlan(dtReal);
+    refreshReentry(dtReal);
 
     /* Markets. Ports close to the ship step forward continuously; everything
      * else stays on its closed form and costs nothing. Economy.update is
@@ -14138,6 +14248,7 @@
     }
 
     drawNodeOverlay(ctx, cam);
+    if (!inside) drawReentryMark(ctx, cam);
 
     /* Wakes BEFORE the traffic, so a freighter climbing out toward its own
      * jump point is drawn in front of the cloud it is about to make rather
@@ -23728,7 +23839,7 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     ctx.fillText(clipText(
-      'I node · Y polar orbit · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
+      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
       Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -24938,7 +25049,7 @@
       ctx.fillText('; \'  snap to periapsis / apoapsis', 10, y + 68);
       ctx.fillText('\\    fly it   ·   shift-I clears', 10, y + 82);
       ctx.fillStyle = '#7dffb0';
-      ctx.fillText('Y    plan a polar survey orbit for me', 10, y + 96);
+      ctx.fillText('Y    plan a polar survey orbit   ·   ⇧Y  aim a re-entry', 10, y + 96);
       ctx.fillStyle = MFD_HOT;
       ctx.fillText('on the F2 orbit map  ·  LEFT ALT drags the handles', 10, y + 112);
       return;
@@ -32545,6 +32656,12 @@
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
       ['', ''],
+      ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
+      ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
+      ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['', 'the page then shows where she really comes down, and how far off'],
+      ['', 'it is the fall with nobody flying: slow her down before the ground'],
+      ['', ''],
       ['SLIPSPACE', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
@@ -32891,6 +33008,7 @@
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
+      reentry: { target: reentryTarget, body: reentryBody, set: setReentry, clear: clearReentry, open: openReentry, plan: planReentry, fly: startNodeBurn },
       plottedCourse: plottedCourse, jumpCandidates: jumpCandidates,
       /* The wake read, handed over so the SCANNER page can quote the same
        * thing the world layer is captioning. One source, so the panel and

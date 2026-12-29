@@ -130,6 +130,7 @@ require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is 
 ['planedit', 'shipplans', 'customdeck', 'customhull', 'yarddesign', 'designerui'].forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });   // the designer's other parts
 require(ROOT + '/src/stationburn.js');
 require(ROOT + '/src/landguide.js');      // likewise
+require(ROOT + '/src/reentry.js');        // likewise
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
 H.frame = function (dt) { H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf'); H.texts = []; H.calls = {}; H.textBoxes = []; draw.tx = draw.ty = 0; draw.sx = draw.sy = 1; draw.rot = false; draw.clip = null; draw.path = null; draw.stack = []; if (H.boxes) ctxStub.globalAlpha = 1; fn(H.clock); };
