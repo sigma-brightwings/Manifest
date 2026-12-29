@@ -548,6 +548,50 @@ would change play, so that "nothing in play differs" holds for stage 1:
   changes (below).
 - `Comsats.nodeStar` is unchanged in meaning: the buoy *is* the uplink.
 
+*Found 2026-12-29 by two checks of the stage 1 plan,* one against this design
+and one against the code with the stage prototyped outside the repo. Where a
+line above is wrong for stage 1 it is corrected here, and the plan follows
+this note.
+
+- **The pin is older than this design knew, so recording it is not a step of
+  the build.** The pin on disk was recorded 2026-11-23. Before any buoy the
+  pin test already lists 148 things added and 17 yards grown where they
+  stand; with the buoys it lists 177. The print now covers 35 systems and 512
+  stars a seed where the pin holds 30 and 450, and the comparison passes over
+  a system the pin does not hold, so it shows 29 of the 30 buoy lines as
+  added: "exactly one added line in every sampled claimed system" is held
+  instead by a count in the fresh print. Recording the pin would take in 448
+  new things, 30 of them buoys; the other 418 (124 stars, 10 whole systems,
+  24 bodies) are not this work's. So stage 1 as built ends with the pin as it
+  is and the buoys held by its own test, and the pin is recorded only after
+  the owner has looked at the buoy and has said to. That is hers to decide;
+  nothing here decides it for her.
+- **The same buoy through the game's doors, not through every option.** An
+  option that changes which ports exist or which are classified changes the
+  main port and the buoy with it: `noBlackSites` at Belolm (ontario),
+  `noResorts` at Draost (ontario), `noTwilight` at 40 / 35 / 42 stars. Only
+  tests pass those. Finding a black site (`reveal`) moves no buoy, measured
+  on all 82 sites of three seeds. `Wars.summaries` builds with its own
+  options and no restriction (`src/wars.js:151`), where Belolm's buoy would
+  stand over another world; it reads nothing of a buoy, so stage 1 has it
+  build with `noBuoy: true`. `test/twilight.test.js` builds each star with
+  and without twilight ports and fails on an id that differs, so it gains
+  `noBuoy` in both builds, as it has `noResorts` and `noFab`.
+- **Speed hold.** "Kept" is wrong: the hold picks its reference by walking
+  `sys.ports` (`src/main.js:10225`), which the buoy never joins. Stage 1 adds
+  the buoy to that one walk, so that it is held against like a station.
+- **`main.js:5266` is not a dock-candidate walk.** It preselects the COMMS
+  row of the port she is docked at. It needs no filter. Nor does `6987`,
+  which names the intercept's kind: the buoy stays a station to the
+  intercept, and only the hint at `7503` is withheld.
+- **Wing.** Of the three lines only `nearestBody` (`:497-505`) needs the
+  filter; with it no caller hands the other two a buoy.
+- **Its orbit is not spaced from the ports'.** A port is placed clear of
+  every other port's radius (`src/generate.js:5744-5752`); the buoy at 14
+  radii is not, and 11 / 4 / 11 sit within 3% of a station's orbit, the
+  nearest 86.7 km clear of the hull. Kept as it is, and put to the owner with
+  the look, since it is free to move only until the pin is recorded.
+
 **What you see.** A mast with a dish, four radiator panels and one lamp, built
 from the primitives the relay sats and platforms use, so it draws in the
 software path with no GPU. The lamp is the state: steady green when lit, out
@@ -1720,6 +1764,10 @@ arrives into a game where being out of reach already means something.
    recorded last. The look in Electron with the GPU off is the owner's or a
    later session's to take: an agent session may not run a browser, so the
    stage ends with that request, not with a claim.
+   *Found 2026-12-29 by a check of the stage 1 plan:* the pin is therefore
+   recorded after that look and on the owner's word, not by the session that
+   builds the stage (section 1, the note of that date, says what recording
+   it takes in).
 2. **Routing: reach and delay.** `RELAY_LY` 12, `route`, `carries`,
    `netStamp`, every contact routed, refusals, `HOP_LAG_S`, the com-sat
    callable, held letters, the reach probe in `tools/`. No buoy is ever gone
