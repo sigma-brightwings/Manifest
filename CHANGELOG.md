@@ -40,6 +40,23 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-29, the walk at a sea platform)
+
+- **The walk from your pad to the hub at a sea platform is about half what
+  it was.** Every pad used to stand 120 m of covered tube from the hub. The
+  pads are now staggered: the four diagonal pads (2, 4, 6 and 8) stand 40 m
+  off, the ordinary pads east and west (3 and 7) 90 m, and the two large
+  pads (1 and 5) furthest out at 115 m.
+- **You are given one of the close pads** at every platform, unless your hull
+  is heavy enough to need a large one. For the nineteen hulls that take an
+  ordinary pad the walk to the hub was 158 to 183 m and is now 78 to 103 m.
+  From a large pad it is a few metres shorter than it was (164 to 199 m).
+- The crane on the hub has moved from its north-west corner to the west
+  edge, out of the way of the petals of the pad that now stands there.
+
+**Saves:** carry on. A career saved on a sea platform loads onto the pad the
+platform gives you now, which may be a different one.
+
 ### Added (2026-12-29, aiming a re-entry)
 
 - **A re-entry can be aimed at a place on the ground.** Press Shift+Y on the

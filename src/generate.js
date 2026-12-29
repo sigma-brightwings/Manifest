@@ -2981,12 +2981,41 @@
    * sharing a pad a third of the time. Over eight, the extras hold off the
    * rig (Sim.dockPose) rather than stand two to a dome.
    *
-   * The tube is long because the ring has to be: eight domes round a hub,
-   * with room between neighbours for their petals to open (seaplatform
-   * .test measures the closest an open leaf comes to the next dome). */
-  var SEA_TUBE_KM = 0.120;          // hub wall to dome rim, along the tube
+   * THE TUBES ARE THREE LENGTHS, AND THE SHORT ONES ARE FOR YOU (2026-12-29).
+   * Astra: "The walking distance between the landing pad and the hub at the
+   * sea stations is too long - bigger ships should have to dock further
+   * out, or however it takes to get the player as close to the hub as
+   * possible in terms of berth number, as allowed by hull size."
+   *
+   * Every tube used to be 120 m, because eight domes on ONE ring need a
+   * ring that long for their petals to open beside each other - so the
+   * walk from an ordinary pad was 170 m of nothing, and no choice of berth
+   * could shorten it: every ordinary pad was the same distance out. The
+   * pads do not have to share a ring. Staggered, neighbours stand at
+   * different distances and their petals open past each other:
+   *
+   *   - the four DIAGONAL pads (1, 3, 5, 7) stand close in, 40 m of tube;
+   *   - the two ordinary pads east and west (2, 6) at 90 m;
+   *   - the two LARGE pads north and south (0, 4) furthest out, at 115 m,
+   *     which is where a dome 170 m across has to be for its leaves to
+   *     clear the pads either side of it.
+   *
+   * MEASURED, NOT CHOSEN (doctrine 6). What bounds each number is an open
+   * petal: a leaf swung out past vertical reaches some 30 m beyond its
+   * drum. 40 m is the shortest tube at which a diagonal pad's leaves clear
+   * the hub's block and derrick with metres to spare (at 30 m they touch);
+   * 90 and 115 are the shortest, in 5 m steps, that keep an open leaf 10 m
+   * off the neighbouring shut dome. seaplatform.test holds all of it: the
+   * leaf-to-dome gap, the leaf-to-hub gap, and the walk itself.
+   *
+   * Sim.assignBerth gives you a close pad whenever your hull is allowed
+   * one, and the timetable's ships take the others first (Sim.padOrder). */
+  var SEA_TUBE_KM = [0.115, 0.040, 0.090];   // hub wall to drum: large pad, close pad, the ordinary pads east and west
   var SEA_PADS = 8;
   function seaLarge(k) { return k === 0 || k === SEA_PADS / 2; }
+  /* The pads on the short tubes: the odd ones, on the diagonals. */
+  function seaNear(k) { return (((k % SEA_PADS) + SEA_PADS) % SEA_PADS) % 2 === 1; }
+  function seaTube(k) { return seaLarge(k) ? SEA_TUBE_KM[0] : seaNear(k) ? SEA_TUBE_KM[1] : SEA_TUBE_KM[2]; }
 
   function isSeaPlatform(port) { return !!(port && port.seaPlatform); }
 
@@ -2996,12 +3025,12 @@
   function seaPad(k) {
     var n = SEA_PADS, kk = ((k % n) + n) % n;
     var dome = seaLarge(kk) ? SEA_DOME_KM[0] : SEA_DOME_KM[1];
-    var ring = SEA_HUB_KM + SEA_TUBE_KM + dome;
+    var ring = SEA_HUB_KM + seaTube(kk) + dome;
     var a = Math.PI / 2 + kk * 2 * Math.PI / n;
     return {
       k: kk, a: a, x: Math.cos(a) * ring, y: Math.sin(a) * ring,
       ring: ring, dome: dome, rise: dome * SEA_DOME_RISE, large: seaLarge(kk),
-      deck: SEA_DECK_KM
+      tube: seaTube(kk), near: seaNear(kk), deck: SEA_DECK_KM
     };
   }
   /* The whole rig, for the mesh, the walk and the tests: one table. */
@@ -3010,7 +3039,9 @@
     for (var k = 0; k < SEA_PADS; k++) pads.push(seaPad(k));
     var reach = 0;
     pads.forEach(function (p) { reach = Math.max(reach, p.ring + p.dome); });
-    return { deck: SEA_DECK_KM, hub: SEA_HUB_KM, tube: SEA_TUBE_KM, pads: pads, reach: reach };
+    /* `tube` is the SHORTEST one - the least any dome stands off the hub.
+     * A pad's own is pads[k].tube. */
+    return { deck: SEA_DECK_KM, hub: SEA_HUB_KM, tube: Math.min.apply(null, SEA_TUBE_KM), pads: pads, reach: reach };
   }
   /* The bay table at a platform, in THIS port's pad radii. A platform has
    * no shaft (depth 0); its "mouth" is the open top of a dome, and the
@@ -7142,7 +7173,7 @@
     shaftBay: shaftBay,
     stationBay: stationBay,
     seaBay: seaBay, seaPad: seaPad, seaLayout: seaLayout, isSeaPlatform: isSeaPlatform,
-    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge,
+    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge, seaNear: seaNear,
     berthOffset: berthOffset,
     tableBerthOffset: tableBerthOffset,
     modelledBerths: modelledBerths,

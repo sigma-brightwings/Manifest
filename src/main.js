@@ -18840,7 +18840,8 @@
   function seaWalkSpec(port) {
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
-    return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+    /* The tube is YOUR pad's: they are three lengths (Gen.SEA_TUBE_KM). */
+    return { tube: Gen.seaPad(mine).tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
              open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }

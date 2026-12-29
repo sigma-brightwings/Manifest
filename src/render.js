@@ -6292,10 +6292,18 @@
       merge(m, box(0.0066, 0.0066, 0.0006), dx, dy, D + dh * f, 1, PAINT);
     });
     merge(m, box(0.0012, 0.0012, 0.0012), dx, dy, D + dh + 0.001, 1, '!#ff4a3a'); // air light
-    /* The crane on the opposite corner, boom out over the water. */
-    merge(m, box(0.003, 0.003, 0.008), -H * 0.70, H * 0.62, D + 0.008, 1, PAINT);
-    mergeAxes(m, box(0.028, 0.0012, 0.0012), [-H * 0.70 - 0.020, H * 0.62 + 0.012, D + 0.022],
-              [-0.82, 0.40, 0.41], [0.44, 0.9, 0], [-0.37, 0.18, 0.91], PAINT);
+    /* The crane on the west edge, boom out over the water beside the tube
+     * to pad 2.
+     *
+     * IT STOOD ON THE NORTH-WEST CORNER, boom out to the north-west, and
+     * that was free water while every dome was 120 m off. Pad 1 now stands
+     * 40 m off that corner (Gen.SEA_TUBE_KM) and its open petals swept
+     * straight through the boom. West is the one side with room: the pad
+     * out there is on a 90 m tube, and the boom ends 55 m short of its
+     * drum. seaplatform.test measures every open leaf against the hub. */
+    merge(m, box(0.003, 0.003, 0.008), -H * 0.80, H * 0.12, D + 0.008, 1, PAINT);
+    mergeAxes(m, box(0.024, 0.0012, 0.0012), [-H * 0.80 - 0.018, H * 0.12, D + 0.020],
+              [-0.912, 0, 0.410], [0, 1, 0], [0.410, 0, 0.912], PAINT);
     /* Deck lights at the hub's corners. */
     [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
       merge(m, box(0.0012, 0.0012, 0.0012), q[0] * H * 0.96, q[1] * H * 0.96, D + 0.0012, 1, '!#fff2c8');

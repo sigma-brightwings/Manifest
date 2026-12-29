@@ -189,6 +189,33 @@ console.log('--- the bay ---');
   check('each berth is its own pad, standing on the deck', ok);
   check('no two domes touch', minGap > 0.005, (minGap * 1000).toFixed(1) + ' m between the nearest rims');
   check('every dome stands clear of the hub, with a tube between', hubGap >= L.tube - 1e-12, (hubGap * 1000).toFixed(1) + ' m');
+  /* THE PADS ARE STAGGERED (2026-12-29, Astra: the walk from the pad to the
+   * hub was too long, "bigger ships should have to dock further out"). Each
+   * pad has its own tube; the four diagonal pads are on the short ones, the
+   * large pads on the longest. */
+  var tubeOk = L.pads.every(function (q) { return Math.abs(q.ring - q.dome - L.hub - q.tube) < 1e-12; });
+  check('each pad stands its own tube off the hub', tubeOk, L.pads.map(function (q) { return (q.tube * 1000).toFixed(0); }).join(' ') + ' m');
+  var nearK = L.pads.filter(function (q) { return q.near; }).map(function (q) { return q.k; });
+  var shortest = Math.min.apply(null, L.pads.map(function (q) { return q.tube; }));
+  var longestSmall = Math.max.apply(null, L.pads.filter(function (q) { return !q.large; }).map(function (q) { return q.tube; }));
+  check('the four diagonal pads are the close ones, on the shortest tube',
+        nearK.join(',') === '1,3,5,7' && nearK.every(function (k) { return L.pads[k].tube === shortest && !L.pads[k].large; }), nearK.join(','));
+  check('the large pads stand furthest out', L.pads.every(function (q) { return !q.large || q.tube > longestSmall; }));
+  /* The number Astra complained of: the tube was 120 m to every pad. */
+  check('a close pad is under 50 m of tube from the hub', shortest <= 0.050, (shortest * 1000).toFixed(0) + ' m');
+  /* YOUR PAD IS A CLOSE ONE at every platform in the galaxy, whatever you
+   * fly that an ordinary pad takes; a large hull has a large pad; and the
+   * timetable's ships leave yours alone (padOrder asks the same function). */
+  var notNear = [], notLarge = [];
+  platforms.forEach(function (o) {
+    var small = Sim.makeShip(V.zero(), V.zero()), bigS = Sim.makeShip(V.zero(), V.zero());
+    bigS.dryMass = 400;
+    var bs = Sim.assignBerth(small, o.port), bl = Sim.assignBerth(bigS, o.port);
+    if (!L.pads[bs].near || bs !== Sim.seaPlayerPad(o.port)) notNear.push(o.port.name + ' pad ' + bs);
+    if (!L.pads[bl].large) notLarge.push(o.port.name + ' pad ' + bl);
+  });
+  check('at every platform your ordinary pad is one of the close ones', notNear.length === 0, platforms.length + ' platforms; ' + notNear.slice(0, 4).join('; '));
+  check('and a large hull is given a large pad', notLarge.length === 0, notLarge.slice(0, 4).join('; '));
   var larges = [];
   for (var lk = 0; lk < Gen.SEA_PADS; lk++) if (Gen.berthOffset(p, lk).large) larges.push(lk);
   check('berths 0 and 4 are the large pads, and the only ones', larges.join(',') === '0,4', larges.join(','));
@@ -296,6 +323,65 @@ try { require('../src/render.js'); Rn = global.Render; } catch (e) { Rn = null; 
   check('shut, the petals meet at the crown', crownOk);
   check('open, no petal stands over the landing circle', clearOk);
   check('an open petal never reaches a neighbour\'s shut dome', nearest > 0, (nearest * 1000).toFixed(1) + ' m at the closest');
+  /* The staggered ring was sized to keep this at 10 m (generate.js
+   * SEA_TUBE_KM); the one ring of 120 m tubes had 14. */
+  check('with ten metres to spare', nearest >= 0.010, (nearest * 1000).toFixed(1) + ' m');
+  /* AND NEVER THE HUB (2026-12-29). With the close pads 40 m off the hub's
+   * corners, an opening leaf swings toward the bar's block, the derrick
+   * and the crane - which stood on the north-west corner with its boom
+   * out exactly where pad 1's petals now open, and was moved for it. Every
+   * leaf, part open and full, sampled over its faces, against every
+   * triangle of the rig that is the hub: all of it inside the hub's deck,
+   * and anything above the tubes within 95 m of the middle (the boom). */
+  var mesh = Rn.seaPlatformMesh(), hubTris = [];
+  mesh.f.forEach(function (f) {
+    var v = f.map(function (i) { return mesh.v[i]; });
+    var inSq = v.every(function (q) { return Math.abs(q[0]) <= L.hub * 1.03 && Math.abs(q[1]) <= L.hub * 1.03; });
+    var cz = (v[0][2] + v[1][2] + v[2][2]) / 3, close = v.every(function (q) { return Math.hypot(q[0], q[1]) < 0.095; });
+    if (inSq || (cz > L.deck + 0.0105 && close)) hubTris.push(v);
+  });
+  function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function mix3(a, d, u, e, w) { return [a[0] + d[0] * u + (e ? e[0] * w : 0), a[1] + d[1] * u + (e ? e[1] * w : 0), a[2] + d[2] * u + (e ? e[2] * w : 0)]; }
+  /* Distance from a point to a triangle (Ericson's closest point). */
+  function ptTri(pt, tr) {
+    var a = tr[0], b = tr[1], c = tr[2], ab = sub3(b, a), ac = sub3(c, a), ap = sub3(pt, a), q;
+    var d1 = dot3(ab, ap), d2 = dot3(ac, ap);
+    var bp = sub3(pt, b), d3 = dot3(ab, bp), d4 = dot3(ac, bp);
+    var cp = sub3(pt, c), d5 = dot3(ab, cp), d6 = dot3(ac, cp);
+    var vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
+    if (d1 <= 0 && d2 <= 0) q = a;
+    else if (d3 >= 0 && d4 <= d3) q = b;
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) q = mix3(a, ab, d1 / (d1 - d3));
+    else if (d6 >= 0 && d5 <= d6) q = c;
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) q = mix3(a, ac, d2 / (d2 - d6));
+    else if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) q = mix3(b, sub3(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+    else q = mix3(a, ab, vb / (va + vb + vc), ac, vc / (va + vb + vc));
+    var dd = sub3(pt, q);
+    return Math.sqrt(dot3(dd, dd));
+  }
+  function petalSamples(p, i, open) {
+    var pm = Rn.seaPetalMesh(p.dome, p.rise), verts = petalWorld(p, i, open), out = verts.slice();
+    pm.f.forEach(function (f) {
+      var a = verts[f[0]], b = verts[f[1]], c = verts[f[2]];
+      out.push([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3],
+               [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2, (b[2] + c[2]) / 2],
+               [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2]);
+    });
+    return out;
+  }
+  var hubNear = Infinity, hubWho = -1;
+  L.pads.forEach(function (p) {
+    for (var i = 0; i < Rn.SEA_PETALS; i++) [0.25, 0.5, 0.75, 1].forEach(function (o) {
+      petalSamples(p, i, o).forEach(function (w) {
+        if (Math.hypot(w[0], w[1]) > 0.13) return;
+        hubTris.forEach(function (tr) { var d = ptTri(w, tr); if (d < hubNear) { hubNear = d; hubWho = p.k; } });
+      });
+    });
+  });
+  check('the hub is there to measure against', hubTris.length > 200, hubTris.length + ' triangles');
+  check('an opening petal stays 8 m off the hub: its block, the derrick and the crane', hubNear >= 0.008,
+        (hubNear * 1000).toFixed(1) + ' m at the closest, pad ' + (hubWho + 1));
 })();
 
 console.log('--- the domes ---');
@@ -441,7 +527,8 @@ console.log('--- the walk ---');
 (function () {
   var Walk = require('../src/walk.js');
   var L = Gen.seaLayout(), mine = 3;
-  var spec = { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+  var tubeM = Gen.seaPad(mine).tube * 1000;
+  var spec = { tube: tubeM, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
                pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   /* A hull of 25 m with her ramp at the stern, as main.js hangarSpec
    * measures one. */
@@ -453,7 +540,7 @@ console.log('--- the walk ---');
   var dome = plan.rooms.filter(function (r) { return r.id === 'berth0'; })[0];
   var barIt = plan.items.filter(function (it) { return it.kind === 'bar'; })[0];
   check('a platform\'s walk has your dome, your tube and the bar', !!(tube && dome && barIt && plan.hangar));
-  check('your tube is the real one: as long as the rig\'s', tube && Math.abs((tube.x1 - tube.x0) - L.tube * 1000) < 1e-6,
+  check('your tube is the real one: as long as the rig\'s to your pad', tube && Math.abs((tube.x1 - tube.x0) - tubeM) < 1e-6,
         tube ? (tube.x1 - tube.x0).toFixed(0) + ' m' : '');
   var dR = Gen.seaPad(mine).dome * 1000;
   check('the hangar is inside the dome', dome && Math.hypot((dome.x1 - dome.x0) / 2, (dome.z1 - dome.z0) / 2) <= dR + 1e-6,
@@ -515,7 +602,8 @@ console.log('--- the walk ---');
   var deck = Walk.meshFor(plan), panes = Walk.panesFor(plan);
   check('your tube is glazed and the stubs are not', tube.glazed &&
         plan.rooms.filter(function (r) { return r.kind === 'tube' && r.id !== 'tube'; }).every(function (r) { return !r.glazed; }));
-  check('the panes are their own mesh, not plates of the deck', !!(panes && panes.f.length >= 2 * 2 * 30),
+  /* A pane every four metres or so down each wall, two faces a pane. */
+  check('the panes are their own mesh, not plates of the deck', !!(panes && panes.f.length >= 2 * 2 * Math.floor(tubeM / 4)),
         panes ? (panes.f.length / 2) + ' panes' : 'none');
   var painted = deck.c.filter(function (c) { return PAINTED.indexOf(String(c).replace('!', '').toLowerCase()) >= 0; }).length;
   check('no pane is a fixed colour in the deck: no painted sea or sky', painted === 0, painted + ' painted faces');
@@ -797,7 +885,7 @@ console.log('--- each hull on the deck, under her dome ---');
    * stand there, head up, you are beside her and out of her, you can walk
    * off in some direction, and there is a way from there to the tube and
    * to her ramp. */
-  var stuck = [], under = [], lost = [], far = [], did = 0;
+  var stuck = [], under = [], lost = [], far = [], did = 0, walkSmall = [], walkLarge = [];
   ids.forEach(function (id) {
     var s = Sim.makeShip(V.zero(), V.zero());
     s.hullId = id; s.dryMass = H[id].dryMass; s.bornId = id + '-1'; s.crew = []; s.cargo = {};
@@ -807,10 +895,16 @@ console.log('--- each hull on the deck, under her dome ---');
     did++;
     var b = Sim.assignBerth(s, P);
     var plan = Walk.layout('sea-spawn', { seed: 'kawartha', livery: 'civ',
-      sea: { tube: L.tube * 1000, dome: L.pads[b].dome * 1000, mine: b, pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === b }; }) },
+      sea: { tube: L.pads[b].tube * 1000, dome: L.pads[b].dome * 1000, mine: b, pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === b }; }) },
       ships: [{ id: 'me', size: H[id].size, name: id, current: true, hangar: hs }], others: [] });
     Walk.armHangar(plan, function () { return op; });
     var sp = plan.spawn, q = Walk.hangarToShip(plan.hangar, sp.x, sp.z), foot = plan.hangar.foot;
+    /* HOW FAR IT IS TO THE HUB from where you step out: to the dome's door
+     * as the crow flies (round her hull it is a little more), then the
+     * drum's passage and the tube to the concourse door. */
+    var brR = plan.rooms.filter(function (r) { return r.id === 'berth0'; })[0], cR = plan.rooms.filter(function (r) { return r.id === 'concourse'; })[0];
+    var walkM = Math.hypot(brR.x1 - sp.x, (brR.z0 + brR.z1) / 2 - sp.z) + (cR.x0 - brR.x1);
+    (L.pads[b].large ? walkLarge : walkSmall).push([walkM, id]);
     if (!Walk.standable(plan, sp.x, sp.z)) stuck.push(id);
     /* WITH HER RAMP UP, which is when it caught you: the old place was on
      * the ramp, or the lift, and that is floor only while it is down. The
@@ -847,6 +941,17 @@ console.log('--- each hull on the deck, under her dome ---');
   check('with room over your head to stand up', under.length === 0, under.join(', '));
   check('by her ramp', far.length === 0, far.join(', '));
   check('and there is a way from there to the tube and back up her ramp', lost.length === 0, lost.join('; '));
+  /* THE WALK TO THE HUB, hull by hull (2026-12-29). On master, with every
+   * tube 120 m, this was 158 to 183 m from an ordinary pad (19 hulls) and
+   * 169 to 204 m from a large one (4), measured the same way. */
+  function span(list) {
+    if (!list.length) return 'none';
+    list.sort(function (a, b) { return a[0] - b[0]; });
+    return list.length + ' hulls, ' + list[0][0].toFixed(0) + ' to ' + list[list.length - 1][0].toFixed(0) + ' m (longest: ' + list[list.length - 1][1] + ')';
+  }
+  console.log('     the walk to the hub: ordinary pad ' + span(walkSmall) + '; large pad ' + span(walkLarge));
+  check('from an ordinary pad the hub is within 105 m of where you step out', walkSmall.length > 0 && walkSmall.every(function (w) { return w[0] <= 105; }), span(walkSmall));
+  check('and from a large pad it is no further than it was', walkLarge.every(function (w) { return w[0] <= 204; }), span(walkLarge));
 })();
 
 module.exports = { platforms: platforms, sample: sampleSys };
