@@ -56,8 +56,13 @@
  * she holds is paid back exactly once however she stops. Task 4 (the
  * same day): THE BOOKING. `step` books the one event of hers that is due,
  * a decision at a clamp or an arrival, at that event's own instant, from
- * inside the house's loop. The words and the check of an untrusted
- * record come in the tasks after, in this file.
+ * inside the house's loop. Task 5 (the same day): THE UNTRUSTED RECORD.
+ * Her order is saved whole on her fleet record, and a save is a file
+ * anybody can have edited: it is read field by field when a save is
+ * loaded (onLoad) and again, with her system in hand, before every
+ * booking (check), and an order that cannot be what it says is ended in
+ * words with only the cash it could really have held paid back. The
+ * words she says come in the task after, in this file.
  *
  * It reaches TradingFirm, Fleet and Economy through `global` when it is
  * called, so its place in the load order is not something it depends on,
@@ -518,13 +523,170 @@
    * caller's clock: a month booked in one call and in thirty is then the
    * same month, wherever you were standing while it passed. */
 
-  /* The check of a record nobody can vouch for (a save edited by hand: a
-   * leg to a port that is not there, a good she may not sell, more tonnes
-   * than her hold has). A stub until the task that writes it (stage 1,
-   * task 5): null means nothing is wrong, a clause is the reason the
-   * order ends. `step` asks it already, before either branch, so that
-   * task has no caller to go back to. */
-  function check(G, rec, sys) { return null; }
+  /* ---- the record nobody can vouch for (task 5) -------------------------------
+   * `rec.merchant` is saved whole with her fleet record (save.js), and a
+   * save is a file anybody can have edited or half written (doctrine 7).
+   * So nothing below trusts it: it is read field by field, twice.
+   *
+   *   shapeWhy   numbers and shapes only. It needs no system, so it can be
+   *              asked on the load, where a far system is not built.
+   *   check      shapeWhy, then her ports and her good against her own
+   *              system. Asked by `step` before every booking, when that
+   *              system is in hand anyway.
+   *
+   * Each answers null when nothing is wrong, or a lower-case clause naming
+   * the first thing that is: the reason the order ends.
+   *
+   * THE HISTORY. Until this task `check` was a stub that answered null
+   * (task 4 called it from `step` before either branch, so that this task
+   * had no caller to go back to), and the booking believed whatever the
+   * record said. What that would have let through, each now a test in
+   * test/fleettrade.test.js: a stake of "1e9" paid back as a sum, cash
+   * above the stake paid to your purse, a clock of null that never comes
+   * due, a leg to a port that is not there. */
+
+  var PAID_MAX = 1e12;
+  var own = Object.prototype.hasOwnProperty;
+  function fin(x) { return typeof x === 'number' && isFinite(x); }
+  function count(x) { return Number.isSafeInteger(x) && x >= 0; }
+  function plain(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+
+  /* The two tests the money rests on, apart from the rest: on a load,
+   * cash is paid back only if BOTH pass, whatever else is wrong with the
+   * record (see `scrap`). */
+  function stakeOk(m) { return Number.isSafeInteger(m.stake) && m.stake >= 1 && m.stake <= STAKE_MAX; }
+  function cashOk(m) { return fin(m.cash) && m.cash >= 0 && m.cash <= m.stake; }
+
+  function shapeWhy(rec) {
+    var m = rec && rec.merchant;
+    if (!plain(m)) return 'her order is not an order';
+    /* A hull the house also holds, or one working a site, flying to a
+     * meeting or on your wing. TradingFirm.book takes a record with
+     * `trade` for a house hull and would never hand her to `step`: the
+     * stake would sit on her record, unreachable, with no word said. */
+    if (rec.trade || rec.work || rec.order || rec.follow) return 'she has two sets of orders';
+    if (!stakeOk(m)) return 'her stake is not a sum';
+    if (!cashOk(m)) return 'what she holds is not a sum within her stake';
+    if (!fin(m.paid) || Math.abs(m.paid) > PAID_MAX) return 'what she has paid you is not a sum';
+    if (!fin(m.basis) || m.basis < 0) return 'what her cargo cost is not a sum';
+    if (!fin(m.since) || !fin(m.next) || m.next < m.since) return 'her clock is not a time';
+    if (m.phase !== 'idle' && m.phase !== 'leg') return 'she is neither at a clamp nor on a leg';
+    if (typeof m.stop !== 'boolean') return 'whether she is stood down is not yes or no';
+    if (!count(m.runs) || !count(m.waits)) return 'her count of runs is not a count';
+    if (!plain(m.burnt)) return 'her list of losing runs is not a list';
+    for (var bk in m.burnt) if (own.call(m.burnt, bk) && !fin(m.burnt[bk])) return 'her list of losing runs is not a list';
+    if (!Array.isArray(m.log)) return 'her log is not a log';
+    for (var i = 0; i < m.log.length; i++) if (typeof m.log[i] !== 'string') return 'her log is not a log';
+    if (!plain(m.told)) return 'her letters are not a list of letters';
+    if (m.day != null) {
+      var d = m.day;
+      if (!plain(d) || !count(d.d) || !count(d.n) || !fin(d.cr) || Math.abs(d.cr) > PAID_MAX || !fin(d.t)) {
+        return 'her day\'s takings are not a sum';
+      }
+    }
+    if (m.phase === 'leg') {
+      var leg = m.leg;
+      if (!plain(leg)) return 'her leg is not a leg';
+      if (typeof leg.from !== 'string' || typeof leg.to !== 'string') return 'her leg does not name its ports';
+      /* The names are not asked of her system; they are written on her
+       * record at the arrival (portName) and into her log, both of which
+       * are drawn, so they are words or the leg is not one. */
+      if (typeof leg.fromName !== 'string' || typeof leg.toName !== 'string') return 'her leg does not name its ports';
+      if (!fin(leg.t0) || !fin(leg.depart) || !fin(leg.arrive) || !fin(leg.cruise) || !fin(leg.distance)) return 'her leg is not timed';
+      if (!(m.since <= leg.t0 && leg.t0 <= leg.arrive) || !(leg.cruise > 0)) return 'her leg is not timed';
+      if (!count(leg.qty)) return 'her lot is not a tonnage';
+      if (!fin(leg.cost) || leg.cost < 0 || !fin(leg.berth) || leg.berth < 0) return 'what her run cost is not a sum';
+      if (leg.cid !== null && typeof leg.cid !== 'string') return 'her lot is not a good';
+    }
+    return null;
+  }
+
+  /* With her system in hand. EVERY MEMBERSHIP IS ASKED AS AN OWN KEY,
+   * never as a truthy read: '__proto__' and 'constructor' are truthy on
+   * any plain object, so `sys.byId[leg.to]` answers for a port named
+   * 'constructor', and the house's legalGood('__proto__') is true (it
+   * asks what a good is NOT). A leg's tonnage above what her hold has is
+   * not an error here: the arrival sells what is there and no more. */
+  function check(G, rec, sys) {
+    var bad = shapeWhy(rec);
+    if (bad) return bad;
+    var T = TFm(), E = Eco(), m = rec.merchant;
+    var byId = sys && sys.byId;
+    if (!byId || typeof rec.port !== 'string' || !own.call(byId, rec.port)) return 'her clamp is not in this system';
+    if (m.phase === 'leg') {
+      var leg = m.leg;
+      if (!own.call(byId, leg.from) || !byId[leg.from] || !byId[leg.from].market) return 'her leg began at a port that is not there';
+      var B = own.call(byId, leg.to) ? byId[leg.to] : null;
+      if (!B || !B.market || !B.market.rows) return 'her leg ends at a port that is not there';
+      if (leg.cid !== null) {
+        if (!E || !own.call(E.BY_ID, leg.cid)) return 'her lot is not a good';
+        if (!T.legalGood(leg.cid)) return 'her lot is not hers to trade';
+        if (!own.call(B.market.rows, leg.cid)) return 'the port she is bound for does not list her lot';
+      }
+    }
+    return null;
+  }
+
+  /* An order that cannot be read is ended without being believed. This
+   * is NOT endFor, which trusts the record it ends (it pays `cash` if it
+   * is any sum at all, and from the task that gives her her words it
+   * writes the day's journal line from `day`). Here the order may be a
+   * list, a word or nothing like an order, so only two of its fields are
+   * read, each by its own test: what comes back is her cash if her stake
+   * is a real stake and her cash a sum within it, and otherwise nothing.
+   * Nothing is paid that was not held (review focus 3 of the stage 1
+   * plan): an edited `cash` can at most return a stake's worth, and a
+   * stake is bounded.
+   *
+   * Her berth clock restarts as it does at any ending, or the weekly
+   * berth she was spared while she traded would all fall due at once. */
+  function scrap(G, rec, t, fromSave) {
+    var m = rec.merchant, back = 0;
+    if (plain(m) && stakeOk(m) && cashOk(m) && pay(G, m.cash)) back = m.cash;
+    if (fin(t)) rec.berthTo = t;
+    var F = FleetM();
+    if (F && F.forgetRoute) F.forgetRoute(rec.id);
+    rec.merchant = null;
+    var line = ((typeof rec.name === 'string' && rec.name) || 'A ship') + '\'s trade order could not be read' +
+               (fromSave ? ' from the save' : '') + ' and is ended: ' + thousands(back) + ' cr returned';
+    if (global.Journal && global.Journal.add) global.Journal.add(G, 'trade', line, fin(t) ? { t: t } : null);
+    return line;
+  }
+
+  /* The footprint, G.firms.foot: a list of [time, tonnes] pairs under
+   * each shelf's key (tradingfirm.js footAdd), read by every price she
+   * and the house make. An entry that is not a pair of finite numbers
+   * would turn a shelf's stock, and every price from it, into NaN; a
+   * value that is not a list would throw in the house's own reader. So
+   * what is not a pair is dropped, a key left with nothing goes, and
+   * nothing else on G.firms is touched. A good entry is left exactly as
+   * it was: a load changes no price. */
+  function mendFoot(G) {
+    var foot = G && G.firms && G.firms.foot;
+    if (!foot || typeof foot !== 'object') return;
+    Object.keys(foot).forEach(function (k) {
+      var kept = Array.isArray(foot[k]) ? foot[k].filter(function (e) {
+        return Array.isArray(e) && e.length === 2 && fin(e[0]) && fin(e[1]);
+      }) : [];
+      if (kept.length) foot[k] = kept; else delete foot[k];
+    });
+  }
+
+  /* When a save has been loaded (save.js restore, once the fleet and the
+   * footprint are both back). Only shapes are asked: no far system is
+   * built on a load, so her ports and her good wait for `check` at her
+   * next booking. Returns a line for each order ended, for whoever loaded
+   * the save to show; each is in the journal as well. */
+  function onLoad(G) {
+    var lines = [], l = G && Array.isArray(G.fleet) ? G.fleet : [];
+    for (var i = 0; i < l.length; i++) {
+      var rec = l[i];
+      if (!rec || typeof rec !== 'object' || rec.merchant == null) continue;
+      if (shapeWhy(rec)) lines.push(scrap(G, rec, G.t, true));
+    }
+    mendFoot(G);
+    return lines;
+  }
 
   /* Berth out of the cash she holds, in whole credits and never below
    * nothing: she can lose her stake to the harbour, never more (the
@@ -665,7 +827,6 @@
     var B = sys.byId ? sys.byId[leg.to] : null;
     rec.port = leg.to; rec.portName = leg.toName;
     if (!rec.cargo || typeof rec.cargo !== 'object') rec.cargo = {};
-    var own = Object.prototype.hasOwnProperty;
     function sell(cid, qty) {
       if (!(qty > 0)) return;
       got = T.trade(G, P, starId, B, cid, qty, t, -1);
@@ -725,6 +886,11 @@
   function step(G, rec, t, out) {
     var T = TFm(), F = FleetM(), m = rec && rec.merchant;
     if (!m || !G || !T || !F) return;
+    /* Her shape before her system: which system is hers is read off the
+     * same record, and an order that is not an order (a word, a list)
+     * cannot be ended by endFor, which writes to it. On a load onLoad has
+     * already done this; here it is the second line of defence. */
+    if (shapeWhy(rec)) { scrap(G, rec, t, false); return; }
     var starId = rec.star != null ? rec.star : (G.here ? G.here.id : null);
     var sys = T._systemOf(G, starId);
     if (!sys) { endFor(G, rec, t, 'her clamp is not in this system'); return; }
@@ -738,6 +904,7 @@
     TUNE: TUNE, BUSY: BUSY, STAKE_MAX: STAKE_MAX,
     runsFrom: runsFrom, best: best, preview: preview, mostUseful: mostUseful,
     any: any, nextAt: nextAt,
+    shapeWhy: shapeWhy, check: check, onLoad: onLoad, mendFoot: mendFoot,
     canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf,
     step: step
   };

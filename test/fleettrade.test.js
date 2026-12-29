@@ -37,6 +37,16 @@
  *     ends the order with the stake back, and otherwise she waits a day;
  *   - a losing run is not tried again for a week, and what was already
  *     aboard is sold as profit where a port lists it.
+ * And A LOAD CHANGES NOTHING (stage 1, task 5):
+ *   - an order read from a save is checked field by field: one that
+ *     cannot be what it says is ended in words on the load, and only the
+ *     cash that could really have been held comes back;
+ *   - a port or a good that is not there, or is only a name every object
+ *     answers to, ends the order before she is moved or anything is sold;
+ *   - a sale is never more than her hold has, and the saved footprint is
+ *     mended to pairs of numbers;
+ *   - and a shortfall on a shelf at her star prices her the same whether
+ *     you are at that star or another, with the saved list left unpruned.
  *
  * The harness (the loading block, check, world and its hull) is the one in
  * test/tradingfirm.test.js, with missions.js and fleettrade.js loaded too.
@@ -432,6 +442,75 @@ var x1 = ship(w7, 'x1', 'mule'), x2 = ship(w7, 'x2', 'mule');
 FT.give(w7.G, x1, 100000, T0); FT.give(w7.G, x2, 100000, T0); TF.book(w7.G, T0);
 var l1 = x1.merchant.leg, l2 = x2.merchant.leg;
 check('the second sees the first\'s purchase', !l1 || !l2 || l1.cid !== l2.cid || l1.to !== l2.to || l2.qty < l1.qty || l2.cost / l2.qty > l1.cost / l1.qty);
+
+/* ---- a load changes nothing (task 5) ----------------------------------------- */
+console.log('\na save is a stranger\'s file');
+function loaded(change) {
+  var a = world('kawartha'); a.use(); var s = ship(a, 'kes', 'talon');
+  FT.give(a.G, s, 20000, T0); TF.book(a.G, T0);
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(a.G))); change(snap.fleet[0], snap);
+  var b = world('kawartha'); b.use(); b.G.ship.credits = 1000;
+  b.G.fleet = snap.fleet; b.G.firms = snap.firms; b.lines = FT.onLoad(b.G); return b;
+}
+var ok5 = loaded(function () {});
+check('a good record loads with her order standing and says nothing', !!ok5.G.fleet[0].merchant && ok5.lines.length === 0 && ok5.G.ship.credits === 1000);
+[['a stake that is a string', function (r) { r.merchant.stake = '1e9'; }, 0],
+ ['a stake past the bound', function (r) { r.merchant.stake = 1e9; r.merchant.cash = 1e9; }, 0],
+ ['negative cash', function (r) { r.merchant.cash = -5; }, 0],
+ ['cash above the stake', function (r) { r.merchant.cash = 5e6; }, 0],
+ ['a clock that is null', function (r) { r.merchant.next = null; }, null],
+ ['a leg that arrives before it began', function (r) { r.merchant.leg.arrive = 0; }, null],
+ ['a phase nobody wrote', function (r) { r.merchant.phase = 'x'; }, null],
+ ['a stop that is not yes or no', function (r) { r.merchant.stop = 'soon'; }, null],
+ ['letters told that are a list', function (r) { r.merchant.told = [1]; }, null],
+ ['a day\'s sum that is not a number', function (r) { r.merchant.day = { d: 10, n: 1, cr: 'lots', t: T0 }; }, null],
+ ['a day with a count that is not a count', function (r) { r.merchant.day = { d: 10, n: -1, cr: 5, t: T0 }; }, null],
+ ['two sets of orders', function (r) { r.trade = { contract: 'x' }; }, null],
+ ['an order that is an array', function (r) { r.merchant = [1]; }, 0]
+].forEach(function (c) {
+  var b = loaded(c[1]), rec = b.G.fleet[0];
+  check(c[0] + ': the order is ended in words and nothing throws', !rec.merchant && b.lines.length === 1 && /could not be read from the save and is ended: [\d,]+ cr returned$/.test(b.lines[0]), b.lines[0]);
+  if (c[2] === 0) check(c[0] + ': nothing is paid that was not held', b.G.ship.credits === 1000);
+  else check(c[0] + ': the cash she really held comes back', b.G.ship.credits >= 1000 && b.G.ship.credits <= 21000);
+});
+[['a leg to a port that does not exist', function (r) { r.merchant.leg.to = 'nowhere'; }],
+ ['a leg to a port that is a prototype\'s', function (r) { r.merchant.leg.to = '__proto__'; }],
+ ['a leg from a port that is a prototype\'s', function (r) { r.merchant.leg.from = 'constructor'; }],
+ ['a berth that is a prototype\'s', function (r) { r.port = '__proto__'; }],
+ ['a good that is contraband', function (r) { r.merchant.leg.cid = Object.keys(Eco.BY_ID).filter(function (c) { return Eco.BY_ID[c].contraband; })[0]; }],
+ ['a good that is not a good', function (r) { r.merchant.leg.cid = '__proto__'; }],
+ ['another that is not a good', function (r) { r.merchant.leg.cid = 'constructor'; }]
+].forEach(function (c) {
+  var b = loaded(c[1]), rec = b.G.fleet[0], t = rec.merchant ? rec.merchant.next : T0, port0 = rec.port, foot0 = JSON.stringify(b.G.firms.foot);
+  check(c[0] + ': the shape passes on load', !!rec.merchant);
+  TF.book(b.G, t);
+  check(c[0] + ': ended before it is booked, and what she held comes back', !rec.merchant && b.G.ship.credits >= 1000);
+  check(c[0] + ': she was not moved and nothing was sold', rec.port === port0 && JSON.stringify(b.G.firms.foot) === foot0);
+});
+var odd = loaded(function (r) { r.cargo.constructor = 2; }), orec = odd.G.fleet[0], oleg = orec.merchant.leg;
+TF.book(odd.G, oleg.arrive);
+check('cargo that is not a good is not sold as one (Decision 7)', orec.port === oleg.to && orec.cargo.constructor === 2);
+var big = loaded(function (r) { r.merchant.leg.qty = 99999; }), br = big.G.fleet[0], had = br.cargo[br.merchant.leg.cid];
+TF.book(big.G, br.merchant.next);
+check('a sale is never more than her hold has', big.G.firms.foot && Object.keys(big.G.firms.foot).every(function (k) { return big.G.firms.foot[k].every(function (e) { return Math.abs(e[1]) <= had; }); }));
+var ft = loaded(function (r, s) { s.firms.foot.junk = 'x'; s.firms.foot.half = [[1, 2], ['a', 3], [4], [5, Infinity], null]; });
+check('footprint entries are pairs of finite numbers, or they are dropped', ft.G.firms.foot.junk === undefined && JSON.stringify(ft.G.firms.foot.half) === '[[1,2]]');
+
+/* Wherever you are, with the mend in the comparison: a shortfall on the shelf she first
+ * buys from, attached as entering her system attaches it in one career, and as a far
+ * system's is attached (`{ star, keep }`, what main.js systemFor now does) in the other. */
+var ST = require(path.join(SRC, 'shiptrade.js'));
+function short(w) { w.G.shipTrade = { shorts: [{ star: w.home.id, port: w.port.id, cid: pv4.plan.run.cid, qty: 40, at: T0 - DAY, period: DAY }] }; }
+var atHome = lane('kawartha'); short(atHome); ST.attach(atHome.G, atHome.sys, T0);
+atHome.use(); TF.book(atHome.G, END);
+var afar = lane('kawartha'); short(afar);
+var star2 = afar.gal.stars.filter(function (s) { return s.id !== afar.home.id; })[0];
+afar.G.here = star2; afar.G.sys = afar.sysFor(star2);
+Fleet.systemFor = function (st) { var s = afar.sysFor(st); ST.attach(afar.G, s, afar.G.t, { star: st.id, keep: true }); return s; };
+TF.book(afar.G, END);
+check('a shortfall at her star is priced the same from home and from afar', digest(atHome) === digest(afar));
+check('and it was felt', digest(atHome) !== digest(one));
+check('booking from afar pruned nothing', afar.G.shipTrade.shorts.length === 1);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

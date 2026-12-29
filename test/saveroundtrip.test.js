@@ -427,6 +427,14 @@ console.log('\n-- a pod, a landed hand, the roll and a shot count of the wrong s
     if (o && typeof o === 'object') return '{' + Object.keys(o).sort().map(function (k) { return k + ':' + canon(o[k]); }).join(',') + '}';
     return JSON.stringify(o);
   }
+  /* The fleet list and a ship's Trade order (fleettrade.js, 2026-12-28). The list is an
+   * array or it is no fleet; the order on a record is its own module's to read
+   * (FleetTrade.onLoad), and this file does not load that module, so here it must come
+   * back exactly as it went in. */
+  var bf = back(function (d) { d.fleet = 'not a list'; });
+  check('a fleet that is not a list loads as no fleet', Array.isArray(bf.fleet) && bf.fleet.length === 0);
+  var bm = back(function (d) { d.fleet = [{ id: 'a', merchant: { stake: 20000, cash: 20000 } }]; });
+  check('a record with an order loads without the module and keeps it untouched', bm.fleet[0].merchant.stake === 20000);
   check('a good pod comes back as it went in', canon(g.pods[0]) === canon(goodPod), canon(g.pods[0]).slice(0, 160));
   check('a good landed hand too', JSON.stringify(g.ashore) === JSON.stringify([{ person: ada, port: 'p1', star: 's0', t: 7 }]));
   check('and a good entry on the roll', g.lost.length === 1 && g.lost[0].name === 'Bo' && g.lost[0].byId === 'sq' && g.lost[0].served === '3 days aboard');

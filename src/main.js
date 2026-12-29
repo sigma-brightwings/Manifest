@@ -534,6 +534,31 @@
     /* And the isotope refineries' RTG fuel (comsats.js), after the
      * system's traffic is built, so no route moves. Idempotent. */
     if (global.Comsats) global.Comsats.attachRefineries(G.systemCache[star.id]);
+    /* And the deliveries you bought off ships bound for this star
+     * (shiptrade.js attach, 2026-12-28). They were put on a system's
+     * shelves only when you entered it, so a system built here for a
+     * booking from afar (a house hull, a ship of yours trading on a
+     * stake) had none of them after a load, and priced a choked shelf a
+     * little differently than it would have with you there. Attached for
+     * THIS star, and without pruning the saved list: a booking must not
+     * change what is saved.
+     *
+     * Skipped when this system already carries this list. systemFor is
+     * asked on every booking, and the attach is a filter of the whole
+     * list for every port. The stamp is the list object and its length:
+     * a load and a prune each replace the list and a new shortfall
+     * lengthens it, so the stamp goes stale exactly when the shelves do.
+     * It is not enumerable, so nothing that copies or walks a system
+     * sees it. */
+    if (global.ShipTrade && global.ShipTrade.attach) {
+      var stSys = G.systemCache[star.id];
+      var stList = (G.shipTrade && Array.isArray(G.shipTrade.shorts)) ? G.shipTrade.shorts : null;
+      var stLen = stList ? stList.length : 0, stSeen = stSys._shortsSeen;
+      if (!stSeen || stSeen.list !== stList || stSeen.n !== stLen) {
+        global.ShipTrade.attach(G, stSys, G.t || 0, { star: star.id, keep: true });
+        Object.defineProperty(stSys, '_shortsSeen', { value: { list: stList, n: stLen }, enumerable: false, writable: true, configurable: true });
+      }
+    }
     return G.systemCache[star.id];
   }
   /* Your ships working in other systems book their sales against that
