@@ -79,7 +79,7 @@ var GROUPS = {
   ],
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
-  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/lockfloor.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
+  transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/lockfloor.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/reentry.test.js', 'test/airstep.test.js', 'test/reentryplay.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
   combat: [
     'test/throttle.test.js',

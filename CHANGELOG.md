@@ -40,6 +40,39 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, aiming a re-entry)
+
+- **A re-entry can be aimed at a place on the ground.** Press Shift+Y on the
+  orbit map, the node planner or the survey map to open the re-entry page. It
+  uses the survey map's own X and Y, and needs no survey instrument.
+- **Three ways to set the target:** click the map, press Enter and type X and
+  Y, or pick a port from the list, sea ports included. On the survey map,
+  Shift+Y takes the cell you have pinned.
+- **Y plans the burn.** It allows for the world turning, the air, and the
+  minutes a burn takes. `\` flies it, like any other planned burn. When an
+  orbit has no way down to the target, it says why.
+- **The page shows where she will come down,** how far that is from the
+  target, when she meets the air and how fast. It keeps up as you fly, so you
+  can correct by hand. It is the fall with nobody at the controls: you still
+  have to slow her down and land her.
+- **It warns you when the heat would destroy her,** and at what height. Most
+  hulls cannot meet the air at orbital speed, so slow down first. Slowing
+  brings her down short of the target; the page follows as you do it.
+- The target is also marked on the world itself, on the orbit map and out of
+  the window, and is kept in your save.
+
+### Fixed (2026-12-29, falling through air)
+
+- **The predicted impact point was wrong for any path through air,** often by
+  hundreds of kilometres. In each step of a prediction, the air was left
+  where the planet had been when the step began. It now moves with the
+  planet. A descent under time warp is flown correctly for the same reason;
+  at normal speed the difference is too small to notice.
+- On the survey map, the line saying why nothing is being mapped no longer
+  prints underneath the drone button.
+
+**Saves:** carry on. An older save simply has no re-entry target yet.
+
 ### Fixed (2026-12-29, leaving a sea port)
 
 - **The dome over your pad opens once.** Launch clearance opened it, and then

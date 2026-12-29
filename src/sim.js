@@ -1932,9 +1932,24 @@
     return { x: th.x + dr.x, y: th.y + dr.y, z: th.z + dr.z };
   }
 
+  /* THE AIR GOES WITH ITS WORLD THROUGH THE STEP (2026-12-29). The context
+   * is looked up once, at the start; its place was held there too, while the
+   * ship's own position went on a whole step through space alongside a
+   * planet doing tens of km/s. A step of a second and a half read her height
+   * forty kilometres wrong. A frame at 1x is far too short to show it, but
+   * every predicted path is flown in steps of seconds, and so is a descent
+   * under warp: where they said she would come down through air was
+   * hundreds of kilometres out. The world's own velocity is constant
+   * enough over a step. */
+  function airLater(atmo, dt) {
+    if (!atmo) return null;
+    return { body: atmo.body, pos: V.addScaled(atmo.pos, atmo.vel, dt), vel: atmo.vel, omega: atmo.omega };
+  }
+
   function stepShip(ship, sys, t, dt) {
     var p0 = ship.pos, v0 = ship.vel, th = ship.thrust;
     var atmo = ship.noDrag ? null : atmosphereContext(p0, sys, t);
+    var atmoMid = airLater(atmo, dt / 2), atmoEnd = airLater(atmo, dt);
 
     var a1 = acceleration(p0, sys, t);
     var p1 = p0, v1 = v0;
@@ -1944,19 +1959,19 @@
     var p2 = V.addScaled(p0, v1, dt / 2);
     var v2 = V.addScaled(v0, A1, dt / 2);
     var a2 = acceleration(p2, sys, t + dt / 2);
-    var d2 = dragAccel(p2, v2, atmo, ship);
+    var d2 = dragAccel(p2, v2, atmoMid, ship);
     var A2 = { x: a2.x + th.x + d2.x, y: a2.y + th.y + d2.y, z: a2.z + th.z + d2.z };
 
     var p3 = V.addScaled(p0, v2, dt / 2);
     var v3 = V.addScaled(v0, A2, dt / 2);
     var a3 = acceleration(p3, sys, t + dt / 2);
-    var d3 = dragAccel(p3, v3, atmo, ship);
+    var d3 = dragAccel(p3, v3, atmoMid, ship);
     var A3 = { x: a3.x + th.x + d3.x, y: a3.y + th.y + d3.y, z: a3.z + th.z + d3.z };
 
     var p4 = V.addScaled(p0, v3, dt);
     var v4 = V.addScaled(v0, A3, dt);
     var a4 = acceleration(p4, sys, t + dt);
-    var d4 = dragAccel(p4, v4, atmo, ship);
+    var d4 = dragAccel(p4, v4, atmoEnd, ship);
     var A4 = { x: a4.x + th.x + d4.x, y: a4.y + th.y + d4.y, z: a4.z + th.z + d4.z };
 
     var sixth = dt / 6;
@@ -12870,6 +12885,15 @@
     var rot = body.rotation, tilt = rot ? rot.tilt : 0, az = (rot && rot.az) || 0;
     return { x: Math.sin(tilt) * Math.sin(az), y: -Math.sin(tilt) * Math.cos(az), z: Math.cos(tilt) };
   }
+  /* A change of velocity, in the node's own axes. Prograde and radial are
+   * not at right angles on an ellipse, so the in-plane part is solved for,
+   * not projected. */
+  function nodeAxesOf(b, dv) {
+    var dvP = V.dot(dv, b.prograde), dvR = V.dot(dv, b.radial), kpr = V.dot(b.prograde, b.radial);
+    var den = 1 - kpr * kpr;
+    return { pro: den > 1e-9 ? (dvP - kpr * dvR) / den : dvP, nor: V.dot(dv, b.normal),
+             rad: den > 1e-9 ? (dvR - kpr * dvP) / den : 0 };
+  }
   function polarPlan(ship, sys, t, opts) {
     opts = opts || {};
     var dom = dominantBody(ship.pos, sys, t);
@@ -12932,20 +12956,12 @@
       var dir = V.dot(vrel, north) >= 0 ? 1 : -1;
       var want = V.scale(north, vc * dir);
       var dv = V.sub(want, vrel);
-      /* Into the node's own axes. Prograde and radial are not at right
-       * angles on an ellipse, so the in-plane part is solved for, not
-       * projected. */
-      var P = b.prograde, R = b.radial, N = b.normal;
-      var nor = V.dot(dv, N);
-      var dvP = V.dot(dv, P), dvR = V.dot(dv, R), kpr = V.dot(P, R);
-      var den = 1 - kpr * kpr;
-      var pro = den > 1e-9 ? (dvP - kpr * dvR) / den : dvP;
-      var rad = den > 1e-9 ? (dvR - kpr * dvP) / den : 0;
+      var ax = nodeAxesOf(b, dv);
       var mag = V.len(dv);
       var burn = nodeBurn(ship, mag);
       if (tc - burn.lead - t < minLead) continue;      // no room to start it
       return {
-        t: tc, dv: { pro: pro, nor: nor, rad: rad }, magnitude: mag, burn: burn,
+        t: tc, dv: ax, magnitude: mag, burn: burn,
         body: dom, altitude: r - dom.radius, radiusR: r / dom.radius,
         heading: dir > 0 ? 'north' : 'south', period: 2 * Math.PI * Math.sqrt(r * r * r / dom.mu)
       };
@@ -13440,7 +13456,7 @@
     nodeBurn: nodeBurn,
     nodePlan: nodePlan,
     predictAfterNode: predictAfterNode, splitLaps: splitLaps,
-    apsisTimes: apsisTimes, polarPlan: polarPlan,
+    apsisTimes: apsisTimes, polarPlan: polarPlan, nodeAxesOf: nodeAxesOf,
     clearOfHull: clearOfHull, circularOrbit: circularOrbit, polarOrbit: polarOrbit, spinPole: spinPole,
     cargoMass: cargoMass,
     shipMass: shipMass,
