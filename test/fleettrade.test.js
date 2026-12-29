@@ -609,5 +609,31 @@ check('and a "since" in the future bills her no more than a parked ship would ow
 var ba = ship(wb, 'ahead', 'mule'); ba.berthTo = T0 + 2 * DAY; Gb.ship.credits = 100000; FT.give(Gb, ba, 20000, T0); FT.standDown(Gb, ba, T0 + DAY);
 check('a clock already ahead of the ending is left where it was', ba.berthTo === T0 + 2 * DAY);
 
+/* A FULL HOLD IS REFUSED, NOT STAKED. She buys only into free hold, and
+ * what is already aboard is sold only where a run of her own takes her
+ * (decision 7). So a ship with no free tonne had no run, ever: until the
+ * first review she took the order all the same, waited at the clamp a
+ * day at a time and paid berth out of the stake until it was gone (a
+ * Talon with 64 t of water on 20,000 cr: ended on day 93 with 98 cr and
+ * no run, in a system that pays an empty Talon thousands a day). A
+ * skimmer back with a hold of hydrogen is the likely real case. */
+console.log('\na full hold');
+var wf = world('kawartha'); wf.use(); var Gf = wf.G;
+var full = ship(wf, 'full', 'talon'), capF = Fleet.capacityOf(full).cargoCap;
+full.cargo = { water: capF }; Gf.ship.credits = 100000;
+var cf = FT.canTrade(Gf, full, 20000);
+check('a ship with no free hold is refused in a sentence', !cf.ok && cf.why === 'her hold is full - unload her first' && !cf.stake, JSON.stringify(cf));
+check('and the order takes nothing', !FT.give(Gf, full, 20000, T0).ok && Gf.ship.credits === 100000 && !full.merchant);
+full.cargo = { water: capF - 1 };
+check('one free tonne is a hold to trade with', FT.canTrade(Gf, full, 20000).ok);
+/* Should her hold fill while she trades (a sale the desk would not take
+ * leaves the lot aboard; a save says so), the order ends with the stake
+ * back at her next decision and does not wait it away. */
+var fl = ship(wf, 'filled', 'talon'); Gf.ship.credits = 100000; FT.give(Gf, fl, 20000, T0);
+fl.cargo = { water: Fleet.capacityOf(fl).cargoCap }; Gf.journal = [];
+TF.book(Gf, T0 + 30 * DAY);
+check('a hold that fills under the order ends it at once, the whole stake back', !fl.merchant && Gf.ship.credits === 100000 && fl.cargo.water === capF, Gf.ship.credits);
+check('and the journal says why', (Gf.journal || []).some(function (e) { return /^filled stands down at .+\(her hold is full\)$/.test(e.text); }), JSON.stringify(Gf.journal));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

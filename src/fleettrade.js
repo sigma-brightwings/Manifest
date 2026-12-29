@@ -396,7 +396,15 @@
     if (!F.pilotOf(rec)) return { ok: false, why: 'nobody aboard can helm her' };
     if (rec.arrears > 0) return { ok: false, why: 'the harbour will not release her \u2014 ' + rec.arrears + ' cr owed' };
     if (!F.fitted(rec, 'analyser')) return { ok: false, why: 'she has no market survey array fitted' };
-    if (!(F.capacityOf(rec).cargoCap >= 1)) return { ok: false, why: 'she has no hold to trade with' };
+    var cap = F.capacityOf(rec);
+    if (!(cap.cargoCap >= 1)) return { ok: false, why: 'she has no hold to trade with' };
+    /* She buys only into free hold, and what is already aboard is sold
+     * only where a run of her own takes her (decision 7), so with no free
+     * tonne she has no run and never will have. Until the first review
+     * (2026-12-29) such a ship took the order and waited her stake away
+     * in berth: a Talon with 64 t of water aboard, 20,000 cr gone in 93
+     * days and no run made. Refused here instead, in words. */
+    if (!(cap.cargoCap - cap.holdUsed >= 1)) return { ok: false, why: 'her hold is full - unload her first' };
     var starId = rec.star != null ? rec.star : (G.here ? G.here.id : null);
     var sys = T._systemOf(G, starId);
     var A = sys && sys.byId ? sys.byId[rec.port] : null;
@@ -912,6 +920,13 @@
     var A = sys.byId ? sys.byId[rec.port] : null;
     if (!A || !A.market || A.dark) return endFor(G, rec, t, 'her port has no market to trade at');
     if (m.stop) return endFor(G, rec, t, 'stood down');
+    /* The same rule canTrade refuses on, asked again at every clamp: a
+     * hold with no free tonne has no run, and waiting cannot empty it.
+     * It can come about under the order (a lot the far desk would not
+     * take stays aboard) or from a save. Ended with what she holds paid
+     * back, rather than left to pay berth until the stake is gone. */
+    var cap = F.capacityOf(rec);
+    if (!(cap.cargoCap - cap.holdUsed >= 1)) return endFor(G, rec, t, 'her hold is full');
     var plan = best(G, rec, sys, starId, A, t, m.cash, m.burnt);
     /* A planner that gave a leg no time: ended in words before anything
      * is bought, or the loop would book this same decision until its
