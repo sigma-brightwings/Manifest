@@ -57,6 +57,7 @@ before they update.
 
 - Nothing is saved and nothing in a save changes. No port, timetable or
   seed moves.
+
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
