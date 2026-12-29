@@ -437,6 +437,45 @@
     return runs.length ? runs[0].cost : 0;
   }
 
+  /* THE STAKES THE DESK AND THE YARD OFFER (decision 13 of the stage 1
+   * plan, 2026-12-28; built 2026-12-29). The least stake, then each of
+   * five round sums above it. Of those five, the ones above your purse
+   * are left out, since a row that can only refuse is noise beside one
+   * that cannot; and so are the ones above the most she could put to work
+   * from where she lies, rounded up to the next of the five, since the
+   * rest of a larger stake would sit in her safe earning nothing. When
+   * more than five steps are left, the least stake and the four largest
+   * are kept. The least stake is always first, whatever your purse, so the
+   * list is never empty and its one row can say what you are short of.
+   *
+   * "The most she could use" is mostUseful's answer. Where that is nothing
+   * because her best start is an empty hop to another port (mostUseful
+   * asks only about runs from her own clamp), the run after the hop is
+   * what she would spend on, and its cost is used; where there is no hop
+   * either, nothing pays from here on any stake and only the least stake
+   * is offered, whose row then says so.
+   *
+   * mostUseful is asked through the exported object, so a test can hold
+   * it still. */
+  var STEPS = [10000, 20000, 50000, 100000, 200000];
+  function stakeSteps(G, rec, t) {
+    var least = TUNE.leastStake;
+    var purse = G && G.ship && fin(G.ship.credits) ? G.ship.credits : 0;
+    var most = FleetTrade.mostUseful(G, rec, t);
+    if (!(most > 0)) {
+      var pv = preview(G, rec, STAKE_MAX, t);
+      most = pv.ok && pv.plan.kind === 'empty' && pv.plan.then && pv.plan.then.cost > 0 ? pv.plan.then.cost : 0;
+    }
+    var cap = 0;
+    if (most > 0) {
+      cap = STEPS[STEPS.length - 1];
+      for (var i = 0; i < STEPS.length; i++) if (STEPS[i] >= most) { cap = STEPS[i]; break; }
+    }
+    var more = STEPS.filter(function (s) { return s > least && s <= purse && s <= cap; });
+    if (more.length > 4) more = more.slice(more.length - 4);
+    return [least].concat(more);
+  }
+
   /* ---- what the house's booking loop asks -------------------------------------
    * TradingFirm.book is the one loop for house hulls and Trade ships (see
    * its comment), and from the moment this file is loaded it asks here
@@ -1226,7 +1265,7 @@
 
   var FleetTrade = {
     TUNE: TUNE, BUSY: BUSY, STAKE_MAX: STAKE_MAX,
-    runsFrom: runsFrom, best: best, preview: preview, mostUseful: mostUseful,
+    runsFrom: runsFrom, best: best, preview: preview, mostUseful: mostUseful, stakeSteps: stakeSteps,
     any: any, nextAt: nextAt,
     shapeWhy: shapeWhy, check: check, onLoad: onLoad, mendFoot: mendFoot,
     canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf,
