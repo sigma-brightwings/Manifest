@@ -7879,10 +7879,11 @@
     G.nodeStale = 0;
     G.reentryStale = 0;
     var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, Sim.nodePlan(G.ship, G.sys, G.t, G.node, {}));
+    /* Kept short enough for a narrow window; the page has the rest. */
     say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
-        ', ' + fmtSpeed(p.magnitude) + ', on the ground in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off' +
-        (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') + '.  \\ flies it' +
-        (out && out.burnt ? '.  SHE BURNS UP unless you slow her before the air' : ''), 9);
+        ', ' + fmtSpeed(p.magnitude) +
+        (!p.burn.feasible ? ' - MORE THAN YOUR REACTION MASS' : out && out.burnt ? '.  Slow down before the air or SHE BURNS UP' :
+         ', down in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off.  \\ flies it'), 9);
   }
   /* Where she comes down as things stand. A fall is flown on the integrator,
    * so it is asked for once a second on the pages that show it, and every

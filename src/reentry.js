@@ -211,17 +211,24 @@
       }
     }
 
-    var close = null;
-    for (var s = 0; s < STEEP.length; s++) {
+    /* Aiming can lengthen the burn, and a longer one starts earlier: leave
+     * room for that, and look again further on if it still came too soon. */
+    var close = null, room = MIN_LEAD * 3;
+    for (var s = 0, again = 0; s < STEEP.length; s++) {
       var top = null;
       states.forEach(function (st) {
         var k = shot(Sim, body, sys, st.t, st.rel, st.vrel, target, STEEP[s]);
-        if (!k || st.t - Sim.nodeBurn(ship, k.cost).lead - t < MIN_LEAD) return;
+        if (!k || st.t - Sim.nodeBurn(ship, k.cost).lead - t < room) return;
         var score = k.cost * (1 + WAIT_COST * (st.t - t) / oe.period);
         if (!top || score < top.score) top = { t: st.t, score: score };
       });
       if (!top) continue;
       var p = settle(ship, sys, t, target, body, top.t, STEEP[s] / 2);
+      if (p && p.t - p.burn.lead - t < MIN_LEAD) {
+        room += p.burn.lead + MIN_LEAD;
+        if (again++ < 3) s--;
+        continue;
+      }
       if (p && (!close || p.miss < close.miss)) close = p;
       if (close && close.miss < body.radius * CLOSE) break;
     }
