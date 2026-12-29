@@ -40,6 +40,27 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-29, play tests stop drawing frames nobody reads)
+
+- **Fifteen of the whole-game tests no longer draw every frame.** A play
+  test cranks the game hundreds of frames to let time pass and then reads
+  one screen; the drawing of the rest went into a stub and was thrown away.
+  In those files a frame's drawing is now owed, and paid when the test
+  reads what was drawn or presses a key, and one frame in eight is drawn
+  regardless. Measured in the cloud copy, the fifteen went from about
+  24 minutes to under 11 (`intercept` 423 s to 196, `autodockgate` 147 to
+  26, `orbitassist` 192 to 101).
+- **It is asked for file by file, and most files did not qualify.** Tried
+  on the 75 tests that boot the game through the shared harness, 23 came
+  out different: 19 with checks going red, and 4 that still passed but
+  printed different numbers. They read things only drawing sets, straight
+  off the game. A file was switched over only where it saved ten seconds
+  or more and its whole output was the same both ways, line for line.
+  `test/headless-boot.js` has the rule and how to repeat the comparison.
+- **In the game** this is one switch in the frame loop, `G.skipDraw`, that
+  nothing in the game sets. A player's frame is what it was.
+- **Saves:** unaffected. The save version is still 6.
+
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
