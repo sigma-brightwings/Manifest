@@ -40,6 +40,15 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, the pad shuttle at a sea platform)
+
+- **Every sea platform has a pad shuttle.** There is a stop in the hub's
+  concourse, beside the door of your tube, and one inside your dome beside
+  its door. Press E at the hub stop and it sets you down by your ship's
+  ramp; press E at the dome stop and it takes you to the hub. It works from
+  every pad, the far large ones included, and takes a few seconds.
+- No new key: it is used with E, like a station's berth lift.
+
 ### Changed (2026-12-29, the walk at a sea platform)
 
 - **The walk from your pad to the hub at a sea platform is about half what

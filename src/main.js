@@ -18852,6 +18852,19 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* A SEA PLATFORM'S PAD SHUTTLE (walk.js seaLayout, 2026-12-29): the stop
+   * in the hub rides you to your ramp, the one in your dome to the hub.
+   * The berth lift's ride exactly - dark as the doors shut, out at the
+   * other end - and a little longer the further out your pad is, so the
+   * large pads feel further than the close ones without anybody waiting
+   * on a black screen: 2.4 s plus a second for every 80 m of tube. */
+  function startPadShuttle(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
+               said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
+    w.near = null;
+  }
   /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
    * Astra asked for the inside of the fab and picked floating in it. It is a
    * second deck of the same station, up in the hub where there is no weight,
@@ -22696,6 +22709,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A sea platform's pad shuttle: to your ship, or back to the hub. */
+    if (it.kind === 'padshuttle') { startPadShuttle(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
     if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */

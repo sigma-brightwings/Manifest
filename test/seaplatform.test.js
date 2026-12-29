@@ -885,7 +885,7 @@ console.log('--- each hull on the deck, under her dome ---');
    * stand there, head up, you are beside her and out of her, you can walk
    * off in some direction, and there is a way from there to the tube and
    * to her ramp. */
-  var stuck = [], under = [], lost = [], far = [], did = 0, walkSmall = [], walkLarge = [];
+  var stuck = [], under = [], lost = [], far = [], did = 0, walkSmall = [], walkLarge = [], shuttle = [], shuttleN = 0, shuttleLarge = 0;
   ids.forEach(function (id) {
     var s = Sim.makeShip(V.zero(), V.zero());
     s.hullId = id; s.dryMass = H[id].dryMass; s.bornId = id + '-1'; s.crew = []; s.cargo = {};
@@ -936,7 +936,46 @@ console.log('--- each hull on the deck, under her dome ---');
       });
     }
     if (!gotTube || !gotRamp) lost.push(id + (gotTube ? '' : ' no way to the tube') + (gotRamp ? '' : ' no way to her ramp'));
+    /* THE PAD SHUTTLE (2026-12-29, Astra: "a transit system that can drop
+     * the player back off at their ship"). A stop in the hub and one in
+     * her dome, for every hull on whichever pad she is given: each within
+     * E's reach of somewhere you can walk to, the hub's letting you out
+     * where you stepped off her, the dome's in the concourse. */
+    var stops = plan.items.filter(function (it) { return it.kind === 'padshuttle'; });
+    var toPad = stops.filter(function (it) { return it.lift === 'pad'; })[0], toHub = stops.filter(function (it) { return it.lift === 'hub'; })[0];
+    if (stops.length !== 2 || !toPad || !toHub) { shuttle.push(id + ' has ' + stops.length + ' stops'); return; }
+    shuttleN++;
+    var rp = Walk.roomAt(plan, toPad.x, toPad.z), rh = Walk.roomAt(plan, toHub.x, toHub.z);
+    if (!rp || rp.id !== 'concourse') shuttle.push(id + ' hub stop is in ' + (rp && rp.id));
+    if (!rh || rh.id !== 'berth0') shuttle.push(id + ' dome stop is in ' + (rh && rh.id));
+    if (Math.hypot(toPad.arrive.x - sp.x, toPad.arrive.z - sp.z) > 1e-9) shuttle.push(id + ' is not let out where she stepped off');
+    var ra = Walk.roomAt(plan, toHub.arrive.x, toHub.arrive.z);
+    if (!ra || ra.id !== 'concourse' || !Walk.standable(plan, toHub.arrive.x, toHub.arrive.z)) shuttle.push(id + ' is let out of the hub ride somewhere she cannot stand');
+    if (Math.abs(toPad.run - toHub.run) > 1e-9 || Math.abs(toPad.run - (L.pads[b].tube * 1000 + L.pads[b].dome * 980)) > 1e-6) shuttle.push(id + ' rides ' + toPad.run.toFixed(0) + ' m');
+    /* The dome's stop, from where the flood from her ramp got to: some
+     * cell of it within reach. (The hub's is on the concourse's open
+     * wall, checked the same way from where the hub ride ends.) */
+    var nearDome = false, seenD = { '0,0': 1 }, qd = [[0, 0]];
+    for (var di = 0; di < qd.length && di < 200000 && !nearDome; di++) {
+      var DX = sp.x + qd[di][0] * G, DZ = sp.z + qd[di][1] * G;
+      if (Math.hypot(DX - toHub.x, DZ - toHub.z) <= Walk.REACH) nearDome = true;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+        var i = qd[di][0] + d[0], j = qd[di][1] + d[1], key = i + ',' + j, nx = sp.x + i * G, nz = sp.z + j * G;
+        if (seenD[key] || nx > tubeR.x0 || !Walk.standable(plan, nx, nz)) return;
+        seenD[key] = 1; qd.push([i, j]);
+      });
+    }
+    if (!nearDome) shuttle.push(id + ' cannot walk to the stop in her dome');
+    var nearHub = false;
+    for (var hx = -3; hx <= 3 && !nearHub; hx += 0.5) for (var hz = -3; hz <= 3; hz += 0.5) {
+      if (Walk.standable(plan, toPad.x + hx, toPad.z + hz) && Math.hypot(hx, hz) <= Walk.REACH) { nearHub = true; break; }
+    }
+    if (!nearHub) shuttle.push(id + ' cannot reach the stop in the hub');
+    if (L.pads[b].large) shuttleLarge++;
   });
+  check('every hull has a pad shuttle: a stop in the hub and one in her dome', shuttleN === ids.length, shuttleN + ' of ' + ids.length);
+  check('each within reach, the hub\'s setting you down by her ramp and the dome\'s in the concourse', shuttle.length === 0, shuttle.slice(0, 5).join('; '));
+  check('on the far large pads as well as the close ones', shuttleLarge > 0 && shuttleLarge < shuttleN, shuttleLarge + ' on a large pad');
   check('at a sea pad you step out somewhere you can stand and walk, for every hull', did === ids.length && stuck.length === 0, did + ' hulls; ' + stuck.slice(0, 6).join('; '));
   check('with room over your head to stand up', under.length === 0, under.join(', '));
   check('by her ramp', far.length === 0, far.join(', '));
