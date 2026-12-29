@@ -11668,8 +11668,9 @@
       var dn = live.down;
       lines.push([(live.planned ? 'AFTER THE BURN she comes down at ' : 'SHE COMES DOWN at ') + Re.label(body, dn.lat, dn.lon) + ' in ' + fmtTime(Math.max(0, dn.t - G.t)) +
                   (live.miss !== null ? ', ' + fmtDist(live.miss) + ' from the target' : ''), '#cfeaf4']);
+      if (dn.burnt) lines.push(['Hands off, SHE BURNS UP ' + fmtDist(dn.burnt.alt) + ' above the ground. Slow her down before the air.', '#ff8a76']);
       if (dn.air) lines.push(['Meets the air in ' + fmtTime(Math.max(0, dn.air.t - G.t)) + ' at ' + fmtSpeed(dn.air.speed), '#cfeaf4']);
-      lines.push(['Hands off, she reaches the ground at ' + fmtSpeed(dn.speed) + '. Slow her down before then.', '#ffb86b']);
+      if (!dn.burnt) lines.push(['Hands off, she reaches the ground at ' + fmtSpeed(dn.speed) + (dn.hurt > 0.005 ? ' with ' + Math.round(dn.hurt * 100) + '% of her hull burnt away' : '') + '. Slow her down before then.', '#ffb86b']);
     } else if (live) lines.push([mine ? 'This path does not come down. Y plans a burn that does.' : 'This path does not come down.', '#5d8fa4']);
     ctx.save();
     ctx.font = 'bold 12px ui-monospace, monospace';

@@ -55,6 +55,9 @@ before they update.
   target, when she meets the air and how fast. It keeps up as you fly, so you
   can correct by hand. It is the fall with nobody at the controls: you still
   have to slow her down and land her.
+- **It warns you when the heat would destroy her,** and at what height. Most
+  hulls cannot meet the air at orbital speed, so slow down first. Slowing
+  brings her down short of the target; the page follows as you do it.
 - The target is also marked on the world itself, on the orbit map and out of
   the window, and is kept in your save.
 

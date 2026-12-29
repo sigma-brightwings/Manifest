@@ -95,7 +95,40 @@ H.key('Y', true); frames(1);
 check('Shift+Y goes back to the planner', G.reentryUI.open === false);
 H.key('Y', true); frames(1);
 check('and out to the page again', G.reentryUI.open === true);
-H.W.Game.newGame ? H.W.Game.newGame('another') : null;
+
+/* All the way down in the game itself, twice: once as she is, once with
+ * her hull made good every frame, so nothing can stop her. The page has to have said how each ends. */
+function carry(tough) {
+  var ship = G.ship, last = null;
+  for (var n = 0; n < 40000; n++) {
+    var alt = V.dist(ship.pos, Sim.bodyPosition(world, G.sys, G.t)) - world.radius;
+    if (G.ship !== ship || ship.landed || alt < 0.5) break;
+    last = { alt: alt, spot: Sim.landSpot(world, G.sys, G.t, ship.pos), hull: ship.hullHp };
+    G.warpIndex = alt > (world.atmosphere ? world.atmosphere.top : 0) * 1.5 ? 2 : 0;
+    if (tough) ship.hullHp = 1e9;
+    H.frame(50);
+  }
+  last.lost = G.ship !== ship || !(ship.hullHp > 0);
+  return last;
+}
+function same() { return { pos: V.clone(s.pos), vel: V.clone(s.vel), t: G.t, hull: s.hullHp, heat: s.heat, shield: s.shieldHp }; }
+console.log('--- carried down by the game ---');
+var at0 = same();
+s.hullHp = 1e9;
+end = Re.outlook(s, G.sys, G.t, world, null);
+check('with heat no object, the page says she reaches the ground', end && !end.burnt);
+var fell = carry(true);
+check('and she does, at the target', !fell.lost && Re.apart(world, fell.spot, tg) < world.radius * 0.01,
+      Re.apart(world, fell.spot, tg).toFixed(1) + ' km off, last seen ' + fell.alt.toFixed(1) + ' km up');
+if (G.ship === s) {
+  s.pos = at0.pos; s.vel = at0.vel; G.t = at0.t; s.hullHp = at0.hull; s.heat = at0.heat; s.shieldHp = at0.shield;
+  s.landed = false; s.landedOn = null; s.landedAt = null; s.docked = null;
+  end = Re.outlook(s, G.sys, G.t, world, null);
+  check('as she is, the page says she burns up', !!(end && end.burnt), end && end.burnt ? end.burnt.alt.toFixed(1) + ' km up' : '');
+  fell = carry();
+  check('and she does, at that height', fell.lost && Math.abs(fell.alt - end.burnt.alt) < 5, fell.alt.toFixed(1) + ' km up');
+}
+
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

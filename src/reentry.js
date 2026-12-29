@@ -96,13 +96,18 @@
    * From a state, hands off, to the ground. Null when it does not get there
    * within `limit` seconds: it goes round, or away. `burn` is what the
    * engine still has to give first: { dv, seconds }, one direction held. */
-  function fall(ship, sys, t, pos, vel, body, limit, burn) {
+  function fall(ship, sys, t, pos, vel, body, limit, burn, warm) {
     var Sim = global.Sim, g = Sim.makeShip(pos, vel);
     var lit = burn && burn.seconds > 0 ? t + burn.seconds : t;
     g.thrust = lit > t ? V.scale(burn.dv, 1 / burn.seconds) : V.zero();
     g.mass = Sim.shipMass(ship);
     g.dragArea = ship.dragArea;
     var top = body.atmosphere ? body.atmosphere.top : 0, air = null, tt = t;
+    /* Her heat, banked as the game banks it, so the answer can say she burns
+     * up on the way. Only when asked (`warm`): the search flies hundreds. */
+    var burnt = null, hull0 = ship.hullHp;
+    if (warm && hull0 > 0) ['heat', 'heatShed', 'silent', 'shield', 'shieldHp', 'hullHp'].forEach(function (k) { g[k] = ship[k]; });
+    else warm = false;
     var alt = V.dist(g.pos, Sim.bodyPosition(body, sys, tt)) - body.radius;
     if (alt <= 0) return null;
     for (var n = 0; n < 12000 && tt - t < limit; n++) {
@@ -113,6 +118,10 @@
       Sim.stepShip(g, sys, tt, h);
       alt = V.dist(g.pos, Sim.bodyPosition(body, sys, tt + h)) - body.radius;
       if (!air && top && a0 > top && alt <= top) air = place(Sim, body, sys, tt + h, g);
+      if (warm && !burnt && alt > 0) {
+        Sim.updateHeating(g, sys, tt + h, h);
+        if (!(g.hullHp > 0)) { burnt = place(Sim, body, sys, tt + h, g); burnt.alt = alt; }
+      }
       if (alt <= 0) {
         var lo = 0, hi = h;
         for (var i = 0; i < 24; i++) {
@@ -123,6 +132,8 @@
         }
         var end = place(Sim, body, sys, tt + hi, g);
         end.air = air;
+        end.burnt = burnt;
+        end.hurt = warm ? 1 - Math.max(0, g.hullHp) / hull0 : 0;
         return end;
       }
       tt += h;
@@ -132,7 +143,7 @@
   /* The node's burn as the autopilot flies it: lit half its length early, at
    * full thrust, in the one direction. At a few kilometres a second that is
    * minutes, and taking it as an instant put her down far from the target. */
-  function fallAfter(ship, sys, tn, pos, vel, dv, burn, body, limit) {
+  function fallAfter(ship, sys, tn, pos, vel, dv, burn, body, limit, warm) {
     var Sim = global.Sim, g = Sim.makeShip(pos, vel), left = burn.lead;
     g.thrust = V.zero();
     for (var tt = tn; left > 1e-9;) {
@@ -140,7 +151,7 @@
       Sim.stepShip(g, sys, tt, -h);
       tt -= h; left -= h;
     }
-    return fall(ship, sys, tn - burn.lead, g.pos, g.vel, body, limit + burn.duration, { dv: dv, seconds: burn.duration });
+    return fall(ship, sys, tn - burn.lead, g.pos, g.vel, body, limit + burn.duration, { dv: dv, seconds: burn.duration }, warm);
   }
   function place(Sim, body, sys, t, g) {
     var s = Sim.landSpot(body, sys, t, g.pos);
@@ -276,11 +287,11 @@
     if (!hasGround(body)) return null;
     if (!burning && nodePlan && nodePlan.body === body && nodePlan.magnitude > 1e-9) {
       if (nodePlan.after.periAlt > air) return null;
-      return fallAfter(ship, sys, nodePlan.node.t, nodePlan.pos, nodePlan.vel, nodePlan.dvVec, nodePlan.burn, body, span(nodePlan.after));
+      return fallAfter(ship, sys, nodePlan.node.t, nodePlan.pos, nodePlan.vel, nodePlan.dvVec, nodePlan.burn, body, span(nodePlan.after), true);
     }
     var oe = Sim.oscElements(ship, sys, t);
     if (!oe || oe.body !== body || (!burning && oe.periAlt > air)) return null;
-    return fall(ship, sys, t, ship.pos, ship.vel, body, span(oe), burning);
+    return fall(ship, sys, t, ship.pos, ship.vel, body, span(oe), burning, true);
   }
   function span(oe) { return oe.closed && isFinite(oe.period) ? oe.period * 1.1 : 86400; }
 

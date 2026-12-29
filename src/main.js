@@ -7878,9 +7878,11 @@
     G.nodeAxis = 0;
     G.nodeStale = 0;
     G.reentryStale = 0;
+    var out = global.Reentry.outlook(G.ship, G.sys, G.t, p.body, Sim.nodePlan(G.ship, G.sys, G.t, G.node, {}));
     say('Re-entry to ' + (tg.name || global.Reentry.label(p.body, tg.lat, tg.lon)) + ': burn in ' + fmtTime(p.t - p.burn.lead - G.t) +
         ', ' + fmtSpeed(p.magnitude) + ', on the ground in ' + fmtTime(p.down.t - G.t) + ', ' + fmtDist(p.miss) + ' off' +
-        (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') + '.  \\ flies it', 9);
+        (p.burn.feasible ? '' : ' - MORE THAN YOUR REACTION MASS') + '.  \\ flies it' +
+        (out && out.burnt ? '.  SHE BURNS UP unless you slow her before the air' : ''), 9);
   }
   /* Where she comes down as things stand. A fall is flown on the integrator,
    * so it is asked for once a second on the pages that show it, and every
@@ -7927,7 +7929,7 @@
     ctx.setLineDash([]);
     var live = G.reentryLive;
     var text = 'RE-ENTRY ' + (tg.name || global.Reentry.label(body, tg.lat, tg.lon)) + (near ? '' : '  (far side)') +
-               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '');
+               (live && live.miss !== null ? '   ' + fmtDist(live.miss) + ' off' : '') + (live && live.down && live.down.burnt ? '   BURNS UP: slow down' : '');
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.strokeStyle = 'rgba(2,8,12,0.9)'; ctx.lineWidth = 3.5;
     ctx.strokeText(text, p.x + 18, p.y + 4);
@@ -32660,7 +32662,8 @@
       ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
       ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
       ['', 'the page then shows where she really comes down, and how far off'],
-      ['', 'it is the fall with nobody flying: slow her down before the ground'],
+      ['', 'it is the fall with nobody flying: slow her down before the air, or'],
+      ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
       ['', ''],
       ['SLIPSPACE', ''],
       ['F6', 'open the star chart'],
