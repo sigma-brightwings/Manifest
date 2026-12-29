@@ -61,6 +61,36 @@ before they update.
   nothing in the game sets. A player's frame is what it was.
 - **Saves:** unaffected. The save version is still 6.
 
+### Changed (2026-12-29, re-entry leaves a trail)
+
+- **A ship coming in through air is lit the way a real one is, and leaves a
+  trail that stays in the sky.** The old light was a soft glow and a tail
+  2.6 ship lengths long. Now there is a thin bright layer of gas standing
+  off whichever side of her meets the air, nose, belly or stern; behind her
+  the glow closes to a narrow neck and then spreads slowly; and what she
+  leaves stays where it was made. It fades over up to three quarters of a
+  minute, bending a little in the winds, and can be seen from the ground and
+  from orbit.
+- **Its colour comes from the air and the speed.** Orange, whitening as
+  she goes faster, in nitrogen and oxygen, with the old end of the trail a
+  pale green; blue-violet in carbon dioxide; magenta in the hydrogen of a gas
+  giant. Thin air barely glows, and nothing glows under about a kilometre a
+  second.
+- **Every ship has it**, the timetable's included, up to twelve at once.
+- **Sparks come off a hull that is taking more heat than it can shed**, more
+  of them the worse it gets.
+- **From the seat**, the flames slide past the canopy instead of flickering,
+  in the colour of the air outside, and flying tail-first shows the wake
+  closing behind you.
+- The white vapour trail stops where the glow begins. It used to lie along
+  the fire as a grey bar.
+- It is only light: heating, damage and flight are as they were. The new
+  light is one draw call (`src/plasma.js`), and the canvas version draws the
+  same shape without the graphics card. `test/plasma.test.js`.
+
+**Saves**: unaffected. The trail is never saved.
+
+
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
@@ -692,6 +722,18 @@ career's `formation`. A save made here and opened by an older build reads a
 following or orbiting ship as berthed at her last port, with no error; it
 also bills her berth there from her last settling, since it knows nothing of
 orbits.
+
+### Fixed (2026-12-28, a ride through a station timed for another one)
+
+- **Every station keeps its own timetable for the ride in and out.** A port's id
+  is only unique in its own system, and the timetable was kept by id, berth and
+  design. So a station in a later system could be ridden through at the pace of
+  one docked at earlier: crawling round the corner under a small ring's lift, up
+  to 57 s longer than it should be, or hurried, up to 48 s shorter. On six trips
+  through twelve neighbouring systems, docking everywhere, one ride in ten was
+  more than 3 s out. Starting the game again put it right until the next jump.
+- **Tests:** `test/ridetimetable.test.js`, in the berths group.
+- **Saves:** unaffected; the timetable was never saved.
 
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
