@@ -40,6 +40,24 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, sea terminals off the land cities)
+
+- **Cities near the sea have a sea terminal of their own.** A new sea platform
+  stands at the nearest open water to the city, named for it ("Harrow Deep"
+  has "Harrow Seaport"), under the same flag, with its own market and a ferry
+  route to the city. In `kawartha` that is 121 new ports in 87 systems.
+- **How near is near.** Coasts here are broad: the nearest open water to any
+  city is 47 km away, and 350 km is typical. A city gets a terminal when the
+  sea is within 500 km, which is about half the cities on worlds that have a
+  sea. The terminal is over the horizon from its city, never in sight of it.
+- A terminal has no floating town: its city is the one ashore.
+- The wars are fought as they were. The terminals are left out of what a
+  system brings to a war, as the microchip fabs are.
+
+**Saves:** carry on. No port that existed has moved or changed, and no ship's
+timetable has changed; the terminals and their ferries are added after
+everything else.
+
 ### Added (2026-12-29, a town off every seaport)
 
 - **Every sea platform now stands off a floating town,** four kilometres over

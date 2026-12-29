@@ -279,6 +279,21 @@
   function seaCityBasis(port, sys, t) {
     var Gen = global.Gen;
     var c = Gen && Gen.seaCity ? Gen.seaCity(port) : null;
+    /* A SEA TERMINAL's city is a port ashore (generate.js
+     * attachSeaTerminals), tens to hundreds of kilometres off and over the
+     * horizon: the same table, at the city, from where the city truly is
+     * now - a bearing in the terminal's own frame would not hold through a
+     * day (below). `far` says it is not in sight, `port` which it is; the
+     * quay and the pad are the city itself. */
+    var land = Gen && Gen.seaCityPort ? Gen.seaCityPort(sys, port) : null;
+    if (!c && land && port.seaPlatform && port.parentBody) {
+      var cb = groundBasis(land, sys, t), tb = groundBasis(port, sys, t);
+      if (!cb || !tb) return null;
+      var back = V.sub(tb.entrance.pos, cb.entrance.pos);
+      var lvl = V.norm(V.addScaled(back, cb.up, -V.dot(back, cb.up)));
+      return { pos: cb.entrance.pos, vel: V.clone(cb.entrance.vel), up: cb.up, toPort: lvl, left: V.cross(cb.up, lvl),
+               r: (land.radius || 0.2) * 3, quay: cb.entrance.pos, pad: cb.entrance.pos, far: true, port: land };
+    }
     if (!c || !port.parentBody) return null;
     var gb = groundBasis(port, sys, t);
     if (!gb) return null;

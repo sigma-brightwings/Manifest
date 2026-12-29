@@ -148,7 +148,10 @@
       /* Without its microchip fab (2026-12-25), for the magnetars' reason: a
        * fab is a port, so counting its rock and metal moved the wars of
        * every career already under way. */
-      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true } : { empty: true, allFactions: gal.factions });
+      /* Nor its sea terminals (2026-12-29), likewise: each is a port with a
+       * market, and with them counted eight of ten galaxies fought
+       * different wars (wars.test, "war for war"). */
+      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true, noSeaTerminals: true } : { empty: true, allFactions: gal.factions });
       var ore = 0;
       (s.ports || []).forEach(function (p) {
         var rows = p.market && p.market.rows;

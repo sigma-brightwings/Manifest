@@ -64,7 +64,15 @@ var sampleSys = null, noDesertCoastal = true;
  * sections; the counts then fail, which is the point - it is not a run. */
 var STARS = process.env.SEA_QUICK ? gal.stars.slice(0, 60) : gal.stars;
 STARS.forEach(function (st) {
-  var o = Galaxy.systemOpts(gal, st);
+  /* WITHOUT THE SEA TERMINALS (2026-12-29). This section is about the
+   * conversion: which rolled pads became platforms, and that nothing else
+   * moved. The terminals off the land cities are new ports built last of
+   * all (attachSeaTerminals), and seaterminal.test.js holds them and what
+   * they must not move; counted here they would be 121 more platforms that
+   * no pad was ever converted into. Every later section builds its systems
+   * whole, so the bay, the domes, the walk and the traffic are tested with
+   * the terminals in the world. */
+  var o = Object.assign({}, Galaxy.systemOpts(gal, st), { noSeaTerminals: true });
   var sy = Gen.generateSystem(st.seed, o);
   var sea = {};
   sy.ports.forEach(function (p) {

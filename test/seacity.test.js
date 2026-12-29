@@ -7,7 +7,8 @@
  * so each has a floating town four kilometres over the water.
  *
  * What this holds:
- *   - WHICH PORTS: every sea platform has a town and nothing else does;
+ *   - WHICH PORTS: every sea platform has a town, bar the terminals off a
+ *     land city, and nothing else does;
  *     same seed, same town; the pass still moves nothing (the port's own
  *     fields are what they were without it);
  *   - WHERE: four kilometres off, outside the port's capture envelope and
@@ -47,6 +48,8 @@ gal.stars.slice(0, 160).forEach(function (st) {
   sy.ports.forEach(function (p, i) {
     var c = Gen.seaCity(p);
     if (!p.seaPlatform) { if (c || p.seaCity) strays++; return; }
+    /* A sea terminal's city is the one ashore (seaterminal.test.js). */
+    if (p.seaTerminal) { if (c || p.seaCity) strays++; return; }
     if (!c) { missing++; return; }
     towns.push({ p: p, sys: sy, c: c });
     if (JSON.stringify(p.seaCity) !== JSON.stringify(again.ports[i].seaCity)) same = false;
@@ -64,7 +67,7 @@ gal.stars.slice(0, 160).forEach(function (st) {
 });
 check('there are sea platforms in the sample', towns.length >= 40, towns.length + ' in 160 systems');
 check('every sea platform has a town', missing === 0, missing + ' without');
-check('nothing that is not a sea platform has one', strays === 0, strays + ' strays');
+check('nothing else has one: no ground port, no station, no terminal', strays === 0, strays + ' strays');
 check('same seed, same town', same);
 check('four kilometres off, every one', wrongDist === 0);
 check('the whole town is outside its port\'s capture envelope', insideEnvelope === 0,

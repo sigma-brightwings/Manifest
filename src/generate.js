@@ -1041,7 +1041,7 @@
       mpads.forEach(function (p) { movePadInland(Wi, world, p, all); });
       delete world._inlandNone;
       if (!opts.noSea && Wi.terrainOf && !Wi.terrainOf(world).lava && world.type !== 'desert') {
-        mpads.forEach(function (p) { if (p.coastal) makeSeaPlatform(p, world); });
+        mpads.forEach(function (p) { if (p.coastal) makeSeaPlatform(p, world, sys); });
       }
     }
     made.forEach(function (p) {
@@ -1112,6 +1112,160 @@
       made = made.concat(here);
     });
     return made;
+  }
+
+  /* ---- THE SEA TERMINAL OFF A CITY'S COAST (2026-12-29) -------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well" -
+   * and, shown that no sea platform has a coast (seaCitySite, above), chose
+   * both answers: a floating town at every platform there is, and a NEW
+   * sea platform standing off the land cities.
+   *
+   * BUILT, NOT CONVERTED, and last of everything, for the fab's reason:
+   * turning a ground port into a platform would put every career docked
+   * there in a different building a thousand kilometres away. So the city
+   * stays what and where it is and gets a platform of its own - id
+   * <city>sea, its own streams, settled by settleLatePorts as a resort is -
+   * and no port, market, route, worker or escort that was there before it
+   * moves (test/seaterminal.test.js generates with and without and
+   * compares; the universe pin lists them as added).
+   *
+   * WHERE: the nearest open sea to the city that will hold the rig.
+   *   - OPEN SEA is as far under the sea's level as a city has to stand
+   *     over it (Weather.digFloor, mirrored): sea in the picture at every
+   *     altitude, over the whole of the rig's reach and 200 m more. Not
+   *     under the ice, where there is one.
+   *   - INSIDE THE BAND on a twilight world, as every pad there is
+   *     (twilight.test holds them to it, for the sun's height).
+   *   - SEA_TERM_CLEAR_KM from any other platform, so two cities on one
+   *     gulf do not stand their rigs in each other's traffic.
+   * Found by rings out from the city, each 12% wider than the last, then
+   * closed in along the bearing that struck water: nearest to within a
+   * kilometre on that bearing and an eighth of the distance round it. A
+   * search, not a draw.
+   *
+   * HOW FAR IS "OFF THE COAST" - measured, because the first guess would
+   * have been wrong by an order of magnitude. This terrain's coasts are
+   * broad (the elevation field is planet-scale): over kawartha's 331
+   * cities on worlds with sea, the nearest open water is 47 km at best,
+   * 357 km for the median terran city and 1,365 for the median tundra
+   * one. Within 150 km: 11 cities. Within 250: 60. Within 500: 170. Past
+   * that the "coast" is another ocean. SEA_TERM_MAX_KM is 500, which is
+   * about half the cities; nearer and almost nothing qualifies.
+   *
+   * THE PAIR, additive on both: the terminal carries `seaTerminal`,
+   * `seaCityPort` (the city's id) and `seaCityKm`; the city carries
+   * `seaTerminalId`. No floating town - its city is the
+   * one ashore - so Gen.seaCity answers null for it and Gen.seaCityPort
+   * answers the city; Sim.seaCityBasis knows both kinds. Its first route
+   * is the hop to its city (addPortRoutes). */
+  var SEA_TERM_MAX_KM = 500;
+  var SEA_TERM_FROM_KM = 30;             // no coast anywhere is narrower than 37
+  var SEA_TERM_CLEAR_KM = 20;
+  var SEA_TERM_SUF = ['Roads', 'Seaport', 'Sea Terminal', 'Outer Harbour'];
+  function seaTerminalSite(W, w, city, platforms) {
+    var T = W.terrainOf(w), floor = W.digFloor(w);
+    if (floor === null || T.lava || w.type === 'desert') return null;
+    var wet = T.ocean - (floor - T.ocean), R = w.radius;
+    var q0 = qOfLatLon(city.lat, city.lon), tg = tangentsAt(q0);
+    var foot = seaLayout().reach + 0.2;
+    var band = w.kind === 'planet' ? w.habitableBand : null, ringLon = null;
+    if (band === 'terminator') {
+      var l = ((city.lon % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      ringLon = (l < Math.PI ? 1 : -1) * (Math.PI / 2 - TWILIGHT_PAD_SUNWARD);
+    }
+    var others = platforms.map(function (o) { return qOfLatLon(o.lat, o.lon); });
+    function under(q) {
+      var ll = latLonOfQ(q);
+      return W.elevationAt(w, W.padDir(w, ll.lat, ll.lon)) <= wet;
+    }
+    function holds(q) {
+      var ll = latLonOfQ(q);
+      if (Math.abs(ll.lat) > 1.45) return false;
+      if (band === 'equator' && Math.abs(ll.lat) > TWILIGHT_BAND_LAT) return false;
+      if (ringLon !== null) {
+        var dl = Math.atan2(Math.sin(ll.lon - ringLon), Math.cos(ll.lon - ringLon));
+        if (Math.abs(dl) > TWILIGHT_RING_LON) return false;
+      }
+      if (!under(q)) return false;
+      var t2 = tangentsAt(q);
+      for (var k = 0; k < 8; k++) if (!under(stepFrom(q, t2, foot / R, k * Math.PI / 4))) return false;
+      if (W.terrainAt && W.terrainAt(w, W.padDir(w, ll.lat, ll.lon)).ice > 0.05) return false;
+      for (var o = 0; o < others.length; o++) if (angleBetween(q, others[o]) * R < SEA_TERM_CLEAR_KM) return false;
+      return true;
+    }
+    var max = Math.min(SEA_TERM_MAX_KM, Math.PI * R * 0.5), prev = SEA_TERM_FROM_KM / 1.12;
+    for (var d = SEA_TERM_FROM_KM; d <= max; prev = d, d *= 1.12) {
+      var n = 48;
+      for (var k = 0; k < n; k++) {
+        var bear = 2 * Math.PI * k / n;
+        if (!holds(stepFrom(q0, tg, d / R, bear))) continue;
+        /* Closed in along this bearing: the nearest point of it that holds. */
+        var lo = prev, hi = d;
+        while (hi - lo > 1) {
+          var mid = (lo + hi) / 2;
+          if (holds(stepFrom(q0, tg, mid / R, bear))) hi = mid; else lo = mid;
+        }
+        var ll = latLonOfQ(stepFrom(q0, tg, hi / R, bear));
+        return { lat: ll.lat, lon: ll.lon, km: hi };
+      }
+    }
+    return null;
+  }
+  function attachSeaTerminals(sys, opts) {
+    if (opts.empty || opts.noInland || opts.noSea || opts.noSeaTerminals) return [];
+    var W = inlandWeather();
+    if (!W || !W.terrainOf || !W.digFloor || !W.elevationAt) return [];
+    var made = [];
+    sys.bodies.slice().forEach(function (w) {     // a copy: attachPort adds to sys.bodies
+      if (w.kind !== 'planet' && w.kind !== 'moon') return;
+      if (W.digFloor(w) === null) return;
+      /* The cities: ground ports anyone can dock at. Not hers, not a
+       * site nobody lists (some are not built until a career finds them,
+       * and a terminal off one would appear the day it was). */
+      var cities = (w.children || []).filter(function (c) {
+        return c.surface && !c.seaPlatform && typeof c.lat === 'number' && c.docking !== false &&
+               !c.playerStation && (sys.blackSites || []).indexOf(c) < 0;
+      });
+      cities.forEach(function (city) {
+        if (sys.byId[city.id + 'sea']) return;
+        var platforms = (w.children || []).filter(function (c) { return c.seaPlatform; });
+        var site = seaTerminalSite(W, w, city, platforms);
+        if (!site) return;
+        var rng = new RNG(sys.seed + '|seaterm|' + city.id);
+        var pad = makeSurfacePort(w, rng, 0, null, !w.habitableGlobal);
+        pad.id = city.id + 'sea';
+        /* Named for its city: "Kestrel Groundport" has "Kestrel Roads". */
+        var stem = String(city.name || '').split(' ');
+        if (stem.length > 1) stem.pop();
+        pad.name = stem.join(' ') + ' ' + rng.pick(SEA_TERM_SUF);
+        pad.lat = site.lat; pad.lon = site.lon;
+        makeSeaPlatform(pad, w, sys);
+        delete pad.seaCity;
+        pad.typeName = 'Sea Terminal';
+        pad.platformWhy = 'the sea terminal of ' + city.name + ', ' + Math.round(site.km) + ' km off its coast';
+        /* A TRADING PORT, whatever it would have rolled (the draw is still
+         * taken, Economy.buildPortMarket). Left to the roll, three of
+         * kawartha's 121 came up mining or reprocessing: a mine with no
+         * ground under it, where every surface mine is sited on its ore
+         * (ground.test, "a surface mining port stands on rich ground").
+         * And it is what a terminal is - the city's goods, across a quay. */
+        pad.forceRole = 'highport';
+        pad.seaTerminal = true;
+        pad.seaCityPort = city.id;
+        pad.seaCityKm = site.km;
+        city.seaTerminalId = pad.id;
+        var o2 = {};
+        for (var k in opts) o2[k] = opts[k];
+        o2.noInland = true;                      // it stands where it was put: on the water
+        settleLatePorts(sys, w, [pad], 'seaterm', city.faction || null, o2);
+        made.push(pad);
+      });
+    });
+    return made;
+  }
+  function seaCityPort(sys, port) {
+    return (sys && sys.byId && port && port.seaCityPort && sys.byId[port.seaCityPort]) || null;
   }
 
   /* ---- THE MICROCHIP FAB (2026-12-25) -------------------------------------
@@ -1744,6 +1898,11 @@
      * pointed at - a belt and a ring are asked for their ore with no system
      * in hand (Survey.beltDeposits, ringDeposits). No draws. */
     stampMetallicity(sys, pre);
+    /* The sea terminals off the land cities (2026-12-29). After the lanes,
+     * the workers and the escorts as well as every port: each of those
+     * walks the port list, and a port added under them would hand an old
+     * system's working ships to different berths. Its own streams. */
+    attachSeaTerminals(sys, opts);
     return sys;
   }
 
@@ -6471,7 +6630,10 @@
        * once stars stage 2 put four ports and a pad over Mirven II). The
        * pair is the station; it goes first, then the rest as before. */
       if (B.parentBody === port.parentBody) {
-        var own = !!(port.playerStation && B.playerStation === port.playerStation);
+        /* ...and a sea terminal's own city likewise (attachSeaTerminals):
+         * the ferry to the coast is the one route it must not lose. */
+        var own = !!(port.playerStation && B.playerStation === port.playerStation) ||
+                  !!(port.seaCityPort && port.seaCityPort === B.id);
         pairs.push({ b: B, local: true, score: own ? 2e9 : 1e9 });
         return;
       }
@@ -7226,6 +7388,7 @@
     shaftBay: shaftBay,
     stationBay: stationBay,
     seaBay: seaBay, seaPad: seaPad, seaLayout: seaLayout, isSeaPlatform: isSeaPlatform,
+    seaCityPort: seaCityPort, SEA_TERM_MAX_KM: SEA_TERM_MAX_KM,
     seaCity: seaCity, SEA_CITY: { km: SEA_CITY_KM, r: SEA_CITY_R, quay: SEA_CITY_QUAY, padZ: SEA_CITY_PAD_Z },
     makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge,
     berthOffset: berthOffset,

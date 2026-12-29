@@ -44,8 +44,11 @@ for (var s = 0; s < gal.stars.length; s++) {
    * holds them, so both builds leave them out. The microchip fab
    * (2026-12-25) goes to the most developed world, which twilight can
    * change too; microchips.test.js holds it. */
-  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true }));
-  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true }));
+  /* And without the sea terminals (2026-12-29), for the resorts' and the
+   * fab's reason: they are ports built last, off cities the twilight pass
+   * moves, so which cities have one differs between these two builds. */
+  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true, noSeaTerminals: true }));
+  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true, noSeaTerminals: true }));
 
   /* Everything the old generator made is still there, same id, same name,
    * same orbit — the twilight ports only ever ADD ids, after the last. */
