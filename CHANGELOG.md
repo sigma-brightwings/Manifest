@@ -73,6 +73,8 @@ before they update.
   moves with the cursor.
 - **Options says why it refused a cockpit filter key.** The reason was worked
   out and never drawn.
+- **Vector assist shows whether it is on.** Its name in Options ran under its
+  own ON / off. It is now *Vector assist (follows the nose)*.
 
 **Saves**: unaffected. Full screen is kept with this browser's settings, not
 with the career.

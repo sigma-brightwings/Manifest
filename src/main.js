@@ -31903,7 +31903,8 @@
       { kind: 'toggle', label: 'Flight assist', key: 'Shift+/',
         get: function () { return G.assist; },
         set: function (v) { G.assist = v; } },
-      { kind: 'toggle', label: 'Vector assist (momentum follows the nose)',
+      /* Short enough that its key and ON / off both fit on the row. */
+      { kind: 'toggle', label: 'Vector assist (follows the nose)',
         key: 'Shift+]',
         get: function () { return G.vector; },
         set: function (v) { G.vector = v; G.hoverAlt = null; } },
@@ -32492,7 +32493,7 @@
      * among them, were below the edge of the screen, where the arrows still
      * walked and nobody could see. So the rows close up a little first, and
      * past that the list moves with the cursor. */
-    var room = box.y + box.h - 50 - box.top, step = 26;
+    var room = box.y + box.h - 60 - box.top, step = 26;
     if ((rows.length - 1) * step > room) step = 23;
     var fit = Math.max(3, Math.floor(room / step) + 1), from = 0;
     if (rows.length > fit) {
@@ -32525,15 +32526,15 @@
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.55)';
-    ctx.fillText('up/down moves  ·  left/right adjusts  ·  Enter toggles  ·  Esc back',
+    ctx.fillText(rows.length > fit ? 'up/down moves  ·  left/right adjusts  ·  Esc back' : 'up/down moves  ·  left/right adjusts  ·  Enter toggles  ·  Esc back',
                  box.x + 30, box.y + box.h - 20);
     /* A click on either mark brings the next row in, for a hand on the mouse. */
     if (rows.length > fit) {
       ctx.textAlign = 'right';
       ctx.fillStyle = '#ffe6a8';
-      if (from > 0) ctx.fillText('▲ more', box.x + box.w - 30, box.top - 22);
+      if (from > 0) ctx.fillText('▲ more', box.x + box.w - 30, box.top - 42);
       if (from + fit < rows.length) ctx.fillText('▼ more', box.x + box.w - 30, box.y + box.h - 20);
-      if (from > 0) hot(box.x + box.w - 90, box.top - 36, 72, 20, function () {
+      if (from > 0) hot(box.x + box.w - 90, box.top - 56, 72, 20, function () {
         var t = from - 1;
         while (t > 0 && rows[t].kind === 'head') t--;
         m.sel = rows[t].kind === 'head' ? firstOption() : t;

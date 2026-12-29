@@ -185,7 +185,8 @@ else {
     global.innerHeight = h; (H.listeners.resize || []).forEach(function (f) { f(); });
     H.boxes = true;
     G.title = null; G.menu = { page: 'options', sel: at, edit: null, note: null };
-    var off = 0, unseen = 0, clash = 0;
+    var off = 0, unseen = 0, clash = 0, over = null;
+    G.menu.note = G.fullScreen.howOut();
     for (var i = 0; i < rows.length * 2; i++) {
       H.key('ArrowDown'); H.frame(16);
       var row = rows[G.menu.sel];
@@ -194,8 +195,16 @@ else {
       else if (hit.some(function (b) { return b.y1 > h - 30 - 24 || b.y0 < 30; })) off++;
       var foot = (H.textBoxes || []).filter(function (b) { return /^up\/down moves/.test(b.s); })[0];
       if (foot && hit.some(function (b) { return b.y1 > foot.y0; })) clash++;
+      /* And nothing on the card is written over anything else on it. */
+      var card = (H.textBoxes || []).filter(function (b) { return b.x0 >= 540 && b.x1 <= 1060; });
+      for (var p = 0; p < card.length && !over; p++) for (var q = p + 1; q < card.length; q++) {
+        var a = card[p], c = card[q];
+        if (Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0) > 1 && Math.min(a.y1, c.y1) - Math.max(a.y0, c.y0) > 1) { over = a.s + ' / ' + c.s; break; }
+      }
+      G.menu.note = 'Full screen on  -  ' + G.fullScreen.howOut();
     }
     check('at ' + h + ' px every row can be reached and seen', !off && !unseen && !clash, 'off ' + off + ', unseen ' + unseen + ', on the footer ' + clash);
+    check('...and nothing on the card is written over anything else', !over, over || '');
     H.boxes = false;
   });
   G.menu.viewCapture = true; H.key('w'); H.frame(16);
