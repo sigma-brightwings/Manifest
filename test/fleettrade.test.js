@@ -512,5 +512,59 @@ check('a shortfall at her star is priced the same from home and from afar', dige
 check('and it was felt', digest(atHome) !== digest(one));
 check('booking from afar pruned nothing', afar.G.shipTrade.shorts.length === 1);
 
+/* ---- what the first review found (2026-12-29) --------------------------------
+ * THE UNSAVED LEDGER, REACHED SIDEWAYS. The market keeps its own ledger of
+ * recent trades on each shelf (Economy.applyTrade writes it for every lot,
+ * hers included, and leaving a port's range writes it too). It is not in
+ * a save. The house's closed form reads the chips entry of it to pace a
+ * port's chip-fed factories (economy.js chipPace), so until this fix her
+ * price for computers, robotics and AI cores at a port that makes them
+ * hung on that ledger, and a reload priced them differently. The grep
+ * above only reads fleettrade.js and could not see a read two modules
+ * away; these two run it instead. */
+console.log('\nthe unsaved market ledger never reaches her prices');
+var wc = world('kawartha'); wc.use();
+var chipFed = null;
+wc.sys.ports.forEach(function (p) {
+  var ch = p.market && p.market.rows.chips;
+  if (chipFed || !ch || !(ch.cons > 0)) return;
+  ['computers', 'robotics', 'aicores'].forEach(function (cid) {
+    var row = p.market.rows[cid];
+    if (!chipFed && row && row.prod > 0 && row.exporter) chipFed = { port: p, cid: cid, cap: ch.cap };
+  });
+});
+check('the home system has a chip-fed export to ask about', !!chipFed);
+if (chipFed) {
+  var tq = T0 + 5 * DAY, clean = TF.stockAt(wc.G, wc.home.id, chipFed.port, chipFed.cid, tq, 1, TF.orderTerms());
+  chipFed.port.market.ledger.chips = { q: -chipFed.cap, t0: T0 };   // what a chips trade leaves, and no save keeps
+  var dented = TF.stockAt(wc.G, wc.home.id, chipFed.port, chipFed.cid, tq, 1, TF.orderTerms());
+  var houseDented = Eco.analyticStock(chipFed.port, chipFed.cid, tq);
+  delete chipFed.port.market.ledger.chips;
+  check('her shelf does not move when only the unsaved chips ledger does', clean === dented, clean + ' ' + dented);
+  check('and the market\'s own closed form still feels it, as before', houseDented !== Eco.analyticStock(chipFed.port, chipFed.cid, tq));
+}
+/* Whole careers, on the seed and the fleet the review's run diverged on:
+ * four ships about the system on 50,000 cr each, saved at day 9.3 and
+ * loaded into markets that have no ledger, against the same career with
+ * no reload; and the same career with every market's ledger wiped at that
+ * moment without a save at all. */
+function four(seed) {
+  var w = world(seed); w.use();
+  var lit = w.sys.ports.filter(function (p) { return p.market && !p.dark; }), hulls = ['talon', 'mule', 'longhaul', 'talon'];
+  for (var i = 0; i < 4 && i < lit.length; i++) FT.give(w.G, ship(w, 'm' + i, hulls[i], lit[(i * 3) % lit.length]), 50000, T0);
+  return w;
+}
+var CUT = T0 + 9.3 * DAY, FAR = T0 + 90 * DAY;
+var fa = four('mirven'); TF.book(fa.G, CUT);
+var fsnap = JSON.parse(JSON.stringify(Save.snapshot(fa.G)));
+var fb = world('mirven'); fb.G.fleet = fsnap.fleet; fb.G.firms = fsnap.firms; fb.G.t = fsnap.t; fb.G.ship.credits = fsnap.ship.credits;
+var fc = four('mirven'); TF.book(fc.G, CUT);
+check('chips were traded before the save, so the ledger had something to lose', fa.sys.ports.some(function (p) { return p.market && p.market.ledger && p.market.ledger.chips; }));
+fc.sys.ports.forEach(function (p) { if (p.market) p.market.ledger = {}; });
+fa.use(); TF.book(fa.G, FAR); fb.use(); TF.book(fb.G, FAR); fc.use(); TF.book(fc.G, FAR);
+check('three months with a save and a load in them are the three months without', digest(fa) === digest(fb), Math.round(fa.G.ship.credits) + ' ' + Math.round(fb.G.ship.credits));
+check('and the same with the unsaved ledger simply wiped', digest(fa) === digest(fc), Math.round(fa.G.ship.credits) + ' ' + Math.round(fc.G.ship.credits));
+check('they really traded', fa.G.fleet.every(function (r) { return !r.merchant || r.merchant.runs > 2; }));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

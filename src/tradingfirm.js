@@ -243,7 +243,7 @@
   }
 
   function orderTerms() {
-    return { edge: 0, mul: TUNE.depthMul, hl: TUNE.footHalfLife,
+    return { edge: 0, mul: TUNE.depthMul, hl: TUNE.footHalfLife, bare: true,
              pace: { turnLocal: TURN_LOCAL, turnSystem: TURN_SYSTEM, turnJump: TURN_JUMP } };
   }
 
@@ -435,7 +435,10 @@
   function stockAt(G, starId, port, cid, t, withFoot, P) {
     var E = Eco(), row = port.market && port.market.rows[cid];
     if (!row) return null;
-    var s = E.analyticStock(port, cid, t) +
+    /* A profile marked `bare` (orderTerms, 2026-12-29) is priced without
+     * the market's unsaved ledger: see Economy.chipPace. The house's own
+     * profiles are not marked and price as they always have. */
+    var s = E.analyticStock(port, cid, t, !!(P && P.bare)) +
             (withFoot ? withFoot * (P ? P.mul : 1) * footAt(G, footKey(starId, port, cid), t, P && P.hl) : 0);
     return clamp(s, 0, row.cap);
   }

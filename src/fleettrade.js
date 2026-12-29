@@ -29,6 +29,17 @@
  * survives a save, so a ship that read them would trade differently after
  * a reload than she would have without one. test/fleettrade.test.js greps
  * this file for the names.
+ *   HISTORY (2026-12-29, the first review). The grep was not enough: the
+ * house's closed form itself read the market's unsaved ledger, for the
+ * pace of a port's chip-fed factories (economy.js chipPace), so her price
+ * for computers, robotics and AI cores did change after a reload (seed
+ * mirven, four ships: 3 of 18 careers ended on a different purse). Her
+ * terms are now marked `bare` (TradingFirm.orderTerms) and stockAt asks
+ * the closed form without that ledger. The house's own hulls still price
+ * with it, as they did before this order existed; that is left for the
+ * owner, since mending it changes what a house earns. What her prices no
+ * longer feel is chips bought or sold at the counter in the last days;
+ * chips moved by fleet and house hulls are still in the saved footprint.
  *
  * WHY THE MEASURE IS PROFIT A DAY, and not profit over what the lot cost.
  * The stake is set aside whether she spends it or not, so the return that
