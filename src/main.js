@@ -431,7 +431,7 @@
      'clearanceSweptAt', 'lastFiredAt'].forEach(function (k) { delete G[k]; });
     G.cutting = null; G.cutProgress = null; G.cutCount = {};
     G.fieldSweep = null; G.sink = null; G.silentOn = false; G.ecmOn = false;
-    G.contrails = null; G.tenderRescues = 0; G.towsTaken = 0;
+    G.contrails = null; G.plasma = null; G.tenderRescues = 0; G.towsTaken = 0;
     G.walk = null; G.eva = null; G.aboard = null; G.talk = null;
     G.paused = false;
     G.msgLog = [];
@@ -11852,6 +11852,9 @@
       }
     }
 
+    /* After the heating, which is what says which way the air is coming. */
+    stepPlasma(dtReal);
+
     /* The ship's systems: the air, the people breathing it, the patch in
      * hand, and the dust on an unshielded run (systems.js). Before
      * Missions.update, so a passenger lost to bad air is already missing
@@ -14386,6 +14389,7 @@
     if (!inside) drawFieldLines(ctx, cam);
     if (glassNow) queueGlassLights(cam, inside);
 
+    if (!inside && !buried) drawPlasma(ctx, cam);
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
     /* Wreckage before the muzzle flashes, so a shard tumbling through a
@@ -15999,6 +16003,7 @@
        * the ship on top of its own shield. Outside the size branch, though:
        * a ship too small for a model still has a shield worth seeing flare,
        * and drawShipShield picks the cheap path for itself. */
+      if (!glLive() && s.reentryGlow > 0 && global.Plasma) global.Plasma.shock2D(ctx, G, cam, 's' + s.id);
       drawShipShield(ctx, cam, s, lenPx);
 
       /* Blooms likewise: at that distance the flash is the only thing
@@ -16601,76 +16606,81 @@
   }
 
   /* ---- re-entry, from the seat --------------------------------------------
-   * You cannot see your own hull from in here, so the sheath drawn round it
-   * in the exterior view (Render.drawReentryPlasma) would be invisible in
-   * the view people actually fly in. From the seat, re-entry is the glass
-   * filling with light from the direction you are travelling and flame
-   * streaming PAST the canopy, outward from that point — so that is what
-   * this is: a glow centred where the air is coming from, and streaks
-   * running from it to the frame. Where the flow is not in view (flying
-   * tail-first, or sideways), the glow is pinned to the edge on the side it
-   * is coming from, the same rule the shield flare uses.
+   * You cannot see your own hull from in here, so the light round it in the
+   * exterior view (plasma.js) would be invisible in the view people actually
+   * fly in. From the seat, re-entry is the glass filling with light from the
+   * direction you are travelling and flame sliding PAST the canopy, outward
+   * from that point. Tail-first, with the nose looking back up the way she
+   * came, it is the other end of the same thing: the wake closing in behind
+   * her and running away to a point. Where neither end is in view the glow is
+   * pinned to the edge on the side it is coming from, the same rule the
+   * shield flare uses.
    *
-   * Same bucketed hash as the rain, so it needs no state and a paused game
-   * has still flames. INSIDE the glass clip. */
+   * THE FLAMES FLOW (2026-12-29). They were ninety strokes thrown down afresh
+   * thirty times a second, which is static, not fire. Each streak now has its
+   * own place round the point and travels out along it, on plasma.js's clock,
+   * which stops when the game is paused. The colour is the air's own. INSIDE
+   * the glass clip. */
   function drawCanopyPlasma(ctx, cam, w, h) {
-    var g = G.ship.reentryGlow || 0, wind = G.ship.windDir;
-    if (!(g > 0.02) || !wind) return;
-    var vis = Render.plasmaVis(g);
-    var p = cam.projectDir(wind);
-    var x, y;
+    var P = global.Plasma, tr = P && G.plasma && G.plasma.sys === G.sys ? G.plasma.by.player : null, L = tr && tr.live;
+    if (!L || !(L.b.show > 0.01)) return;
+    var g = L.b.glow, vis = L.b.show;
+    var ahead = V.dot(L.flow, cam.f), back = ahead < -0.15, dir = back ? V.scale(L.flow, -1) : L.flow;
+    var p = cam.projectDir(dir), x, y;
     if (p && p.x > -w * 0.2 && p.x < w * 1.2 && p.y > -h * 0.2 && p.y < h * 1.2) {
       x = p.x; y = p.y;
     } else {
-      var sx = V.dot(wind, cam.r), sy = V.dot(wind, cam.u);
+      var sx = V.dot(dir, cam.r), sy = V.dot(dir, cam.u);
       var m = Math.hypot(sx, sy);
       if (!(m > 1e-6)) { sx = 0; sy = 1; m = 1; }
       x = w / 2 + (sx / m) * w * 0.55;
       y = h / 2 - (sy / m) * h * 0.55;
     }
-    var tS = nowSeconds();
-    var flick = 0.86 + 0.09 * Math.sin(tS * 29.1) + 0.05 * Math.sin(tS * 12.7);
-    /* Held orange. The canopy glass is tinted, and anything near white
-     * added over it came out green; a pilot also has to read the ladder
+    var tS = G.plasma.clock;
+    var flick = 0.92 + 0.05 * Math.sin(tS * 17.1) + 0.04 * Math.sin(tS * 6.7);
+    /* Held well under white. The canopy glass is tinted, and anything near
+     * white added over it came out green; a pilot also has to read the ladder
      * through this, so it lights the glass rather than blinding it. */
-    var col = Render.plasmaRGB(g * 0.55), hot = Render.plasmaRGB(g * 0.8);
-    var R = Math.max(w, h) * (0.35 + 0.40 * g);
+    var col = P.colour(L.body, L.b.speed), hot = P.colour(L.body, L.b.speed, 0.14);
+    var R = Math.max(w, h) * (0.35 + 0.40 * g) * (back ? 0.6 : 1);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     // The glass fills with light from where the air is arriving.
     var rg = ctx.createRadialGradient(x, y, 0, x, y, R);
-    rg.addColorStop(0, 'rgba(' + hot + ',' + Math.min(0.6, (0.30 + 0.30 * g) * vis * flick).toFixed(3) + ')');
-    rg.addColorStop(0.3, 'rgba(' + col + ',' + ((0.14 + 0.16 * g) * vis * flick).toFixed(3) + ')');
+    rg.addColorStop(0, 'rgba(' + hot + ',' + Math.min(0.6, (0.26 + 0.30 * g) * vis * flick).toFixed(3) + ')');
+    rg.addColorStop(0.3, 'rgba(' + col + ',' + ((0.12 + 0.16 * g) * vis * flick).toFixed(3) + ')');
     rg.addColorStop(1, 'rgba(' + col + ',0)');
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, w, h);
 
     // And the whole cockpit is lit by it.
-    ctx.globalAlpha = Math.min(0.16, (0.05 + 0.11 * g) * vis);
+    ctx.globalAlpha = Math.min(0.16, (0.04 + 0.11 * g) * vis);
     ctx.fillStyle = 'rgb(' + col + ')';
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
 
-    /* Flame streaking past, outward from the stagnation point. Hashed off a
-     * time bucket like the rain: no state, and three strokes in all — one
-     * per brightness band — however many streaks there are. */
-    var n = Math.round(30 + 60 * g);
-    var bucket = Math.floor(tS * 30);
-    var reach = Math.hypot(w, h);
+    /* Three strokes in all, one per band of brightness, however many streaks
+     * there are; a streak belongs to a band by how far along it is. */
+    var n = Math.round(34 + 50 * g), reach = Math.hypot(w, h), lines = [[], [], []];
+    for (var i = 0; i < n; i++) {
+      var ph = tS * (0.55 + 0.5 * hashUnit(i * 5.17)) * (0.7 + 0.6 * g) + hashUnit(i * 1.93), gen = Math.floor(ph), u = ph - gen;
+      var ang = (i + 0.9 * hashUnit(i * 3.71 + gen * 0.61)) / n * Math.PI * 2, far = back ? 1 - u : u;
+      var r0 = reach * (0.03 + 0.62 * Math.pow(far, 1.7)), len = reach * (0.03 + 0.24 * far * (0.6 + 0.4 * g));
+      var a = Math.sin(u * Math.PI) * (0.5 + 0.5 * hashUnit(i * 7.13 + gen));
+      lines[a > 0.66 ? 0 : a > 0.33 ? 1 : 2].push(Math.cos(ang), Math.sin(ang), r0, len);
+    }
     ctx.lineCap = 'round';
     for (var band = 0; band < 3; band++) {
+      var q = lines[band];
+      if (!q.length) continue;
       ctx.strokeStyle = 'rgba(' + (band === 0 ? hot : col) + ',' +
-        ((0.14 + 0.24 * g) * vis * (1 - band * 0.28)).toFixed(3) + ')';
-      ctx.lineWidth = (1.5 + 2.5 * g) * (1 - band * 0.3);
+        ((0.15 + 0.22 * g) * vis * (1 - band * 0.3) * (back ? 0.7 : 1)).toFixed(3) + ')';
+      ctx.lineWidth = (1.6 + 3 * g) * (1 - band * 0.25);
       ctx.beginPath();
-      for (var i = band; i < n; i += 3) {
-        var ang = hashUnit(i * 3.71 + bucket * 0.137) * Math.PI * 2;
-        var r0 = reach * (0.04 + 0.40 * hashUnit(i * 1.93 + bucket * 0.571));
-        var len = reach * (0.05 + 0.20 * g) * (0.5 + hashUnit(i * 7.13 + bucket * 0.29));
-        var ca = Math.cos(ang), sa = Math.sin(ang);
-        ctx.moveTo(x + ca * r0, y + sa * r0);
-        ctx.lineTo(x + ca * (r0 + len), y + sa * (r0 + len));
+      for (i = 0; i < q.length; i += 4) {
+        ctx.moveTo(x + q[i] * q[i + 2], y + q[i + 1] * q[i + 2]);
+        ctx.lineTo(x + q[i] * (q[i + 2] + q[i + 3]), y + q[i + 1] * (q[i + 2] + q[i + 3]));
       }
       ctx.stroke();
     }
@@ -27253,7 +27263,11 @@
     var air = airAt(pos, vel);
     if (!air || !(air.rho > 0.02)) return 0;      // the top of the air is thin
     if (air.through < CONTRAIL_MIN_SPEED) return 0;
-    return Math.max(0, Math.min(1, air.rho * 0.9)) * Math.min(1, air.through / 0.9);
+    /* Nor behind a ship the air is burning round: what she leaves there is
+     * too hot to be cloud (plasma.js lights it instead, from the speed where
+     * this has begun to thin). A grey bar lay along the glow. */
+    var hot = Math.max(0, Math.min(1, (air.through - 1.2) / 1.2));
+    return Math.max(0, Math.min(1, air.rho * 0.9)) * Math.min(1, air.through / 0.9) * (1 - hot);
   }
   /* The air at a point and how fast a hull is going through it: density,
    * the air's own velocity (it turns with its world), the hull's velocity
@@ -27451,6 +27465,76 @@
         color: missile ? '235,230,225' : '255,255,255'
       });
     }
+  }
+
+  /* ---- THE LIGHT OF A RE-ENTRY (plasma.js, 2026-12-29) --------------------
+   * Yours, and every ship's in sight that is going fast enough through some
+   * air. The timetable's ships are in it, unlike the contrails: the runners
+   * to a moon do come down through air at two to five km/s (measured over
+   * six systems), and plasma.js drops a trail whose ship is suddenly
+   * somewhere she could not have flown to. The list is the one drawTraffic has
+   * already had made for this moment.
+   *
+   * HOW FAST A SHIP ON THE TIMETABLE GOES is how far she has moved since the
+   * last frame. The velocity she is listed with is her port's while she comes
+   * down to it, and 20% short on a moon run (930 of 1,130 sampled in air, four
+   * systems), so by that number she would come in from space standing still. */
+  var PLASMA_SEEN_KM = 3000, plasmaSeen = {};
+  function movedAt(s) {
+    var q = plasmaSeen[s.id], dt = q ? G.t - q.t : 0;
+    plasmaSeen[s.id] = { p: s.pos, t: G.t, on: true };
+    if (s.spec && s.spec.live) return s.vel;
+    return dt > 1e-4 && dt < 2 ? V.scale(V.sub(s.pos, q.p), 1 / dt) : null;
+  }
+  function stepPlasma(dtReal) {
+    var P = global.Plasma;
+    if (!P) return;
+    P.clear();                     // nothing left over from a frame whose world was never drawn
+    if (G.paused || !G.sys) return;
+    var st = P.store(G);
+    st.clock += Math.min(0.1, dtReal || 0);
+    if (!G.ship.docked && !G.ship.landed && !G.ship.arrival) {
+      layPlasma('player', G.ship, G.ship.vel, Sim.hullBox ? Sim.hullBox(G.ship) : null, shipLen(), sparksOff(G.ship));
+    }
+    var list = Sim.shipsAll(G.sys, G.t);
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s.fwd || s.landed || s.inside || V.dist(s.pos, G.ship.pos) > PLASMA_SEEN_KM) continue;
+      var vel = movedAt(s);
+      if (!vel) continue;
+      s.reentryGlow = 0;
+      var a = layPlasma('s' + s.id, s, vel, Sim.hullBox ? Sim.hullBox(s) : null, s.size, 0);
+      if (a) { s.reentryGlow = a.glow; s.windDir = a.flow; }
+    }
+    for (var id in plasmaSeen) { if (!plasmaSeen[id].on) delete plasmaSeen[id]; else plasmaSeen[id].on = false; }
+    P.age(G);
+  }
+  function layPlasma(key, ship, vel, box, len, sparks) {
+    var air = airAt(ship.pos, vel);
+    /* A trail already laid ends by itself when there is no air left to
+     * light; nothing starts one below the first speed that shows. */
+    if (!air || !(air.rho > 0) || !(air.through > 0.5) || air.through > 400) return null;
+    var k = box && box[2] > 0 ? len / box[2] : 1;
+    box = box ? [box[0] * k, box[1] * k, box[2] * k] : [len * 0.5, len * 0.25, len];
+    var flow = V.scale(air.rel, 1 / air.through), glow = global.Plasma.glowOf(air.body, air.rho, air.through);
+    global.Plasma.lay(G, { key: key, ship: ship, box: box, body: air.body, flow: flow, speed: air.through, glow: glow,
+                           drift: air.airVel, sparks: sparks });
+    return { glow: glow, flow: flow };
+  }
+  /* What comes off her: nothing while she sheds what she takes, a few from
+   * about half of what her hull or her heat shield can do, a shower past it. */
+  function sparksOff(s) {
+    var most = Sim.BASE_HEAT_SHED + (s.heatShed || 0), k = (s.heatFlux || 0) / most;
+    return Math.max(0, Math.min(1, Math.max((k - 0.5) / 2, ((s.heat || 0) - Sim.HEAT_LIMIT) / Sim.HEAT_LIMIT)));
+  }
+  /* Before the traffic and before your own hull, so that on the canvas they
+   * are painted over their own trails. The GPU sorts it out by depth. */
+  function drawPlasma(ctx, cam) {
+    var P = global.Plasma;
+    if (!P || !G.plasma || !G.plasma.order.length) return;
+    var opts = { seat: G.viewMode === 'cockpit' && !G.eva && !(G.walk && G.walk.outside) };
+    if (glLive() && P.queue(G, cam, opts)) return;
+    P.paint2D(ctx, G, cam, opts);
   }
 
   /* The full-screen mode bodies live in screens.js. */
@@ -28424,11 +28508,11 @@
      * field is fitted to the hull you bought ('hull:<id>'), because that is
      * the model drawShipModel draws — a form-fitting shield has to fit the
      * ship that is on screen. */
-    /* Re-entry: the sheath and wake, round the hull you can see. Outside
-     * the size branch too — a streak of fire across the sky is exactly how
-     * a ship reads from far away while it is coming in. */
-    Render.drawReentryPlasma(ctx, cam, G.ship, shipLen(),
-                             G.ship.reentryGlow || 0, G.ship.windDir, nowSeconds());
+    /* Re-entry without the GPU: the shock over the hull just painted. Her
+     * trail went down before any hull (drawPlasma). Outside the size branch
+     * too: a streak of fire across the sky is how a ship reads from far away
+     * while it is coming in. */
+    if (!glLive() && global.Plasma) global.Plasma.shock2D(ctx, G, cam, 'player');
     /* And the vapour she pulls out of wet air in a hard turn (2026-11-22). */
     var pv = G.vapour && G.vapour.player;
     if (pv && pv.sheet > 0.03 && Render.drawVapourSheet && Sim.hullBox) {
