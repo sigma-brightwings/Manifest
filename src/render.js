@@ -4583,7 +4583,7 @@
       return !/[a-z0-9-]/i.test(key.charAt(id.length));
     };
     [PORT_CACHE, SOLIDITY, PORT_DOORS, INTERIOR_BOUNDS, CUT_COUNT, OPEN_BUCKET,
-     SECTIONS, DRESS, ADSET, BOOM, DECK, STAND_IN, TRIDEX, LEAF_BOUNDS, SHELL_MESHES].forEach(function (c) {
+     SECTIONS, DRESS, ADSET, BOOM, DECK, STAND_IN, TRIDEX, LEAF_BOUNDS, SHELL_MESHES, FLOOR_GRID].forEach(function (c) {
       if (!c) return;
       Object.keys(c).forEach(function (k) { if (own(k)) delete c[k]; });
     });
@@ -13969,10 +13969,26 @@
       }
       return false;
     }
+    /* A RAY STRAIGHT UP OR DOWN CAN ONLY HIT WHAT IS OVER IT IN PLAN
+     * (2026-12-29). Every cast put every triangle in reach through the
+     * whole of boomHit, and a berth's deck is some hundreds of casts: under
+     * the profiler this was a fifth of approachgate.test.js and most of the
+     * time a model takes to load. So a triangle wholly to one side of the
+     * point is passed over before any of that. CAST_SLACK is there because
+     * boomHit lets a hit lie a millionth of an edge outside its triangle,
+     * and an edge here is a radius or two at the most; ten millionths of a
+     * radius covers it, so the triangles left out are ones boomHit would
+     * have turned down, and the heights come out the same to the last
+     * digit (all 489 berths of the 87 models that have them, compared). */
+    var CAST_SLACK = 1e-5;
     function castZ(p, dz) {
-      var best = Infinity;
+      var best = Infinity, dir = [0, 0, dz];
+      var x0 = p[0] - CAST_SLACK, x1 = p[0] + CAST_SLACK, y0 = p[1] - CAST_SLACK, y1 = p[1] + CAST_SLACK;
       for (var t = 0; t < T.length; t += 3) {
-        var h = boomHit(p, [0, 0, dz], T[t], T[t + 1], T[t + 2]);
+        var A = T[t], B = T[t + 1], C = T[t + 2];
+        if ((A[0] < x0 && B[0] < x0 && C[0] < x0) || (A[0] > x1 && B[0] > x1 && C[0] > x1) ||
+            (A[1] < y0 && B[1] < y0 && C[1] < y0) || (A[1] > y1 && B[1] > y1 && C[1] > y1)) continue;
+        var h = boomHit(p, dir, A, B, C);
         if (h > 0 && h < best) best = h;
       }
       return best;
@@ -14138,27 +14154,69 @@
    * shell and the interior's own laid floors, which the solid hull leaves out
    * (Sim.layBy, 2026-12-24). A walk over every face, for a search and not for
    * a frame. */
-  function floorUnder(role, x, y, z) {
-    var lib = libPort(role), best = null;
-    if (!lib) return null;
+  /* INDEXED BY WHERE THEY LIE IN PLAN (2026-12-29). It was that walk, over
+   * every face of the shell and the interior, for every point asked: and a
+   * lay-by search asks a ring of points at every candidate, at every
+   * station size a test tries. Under the profiler it was an eighth of
+   * berthrefusal.test.js, in a function nobody had thought of as hot. So
+   * the triangles are sorted once into a 64 x 64 grid over the model's plan,
+   * each into every cell its own box touches, and a point reads one cell.
+   * The same triangles are put the same question, so the answer is the
+   * same number: it is a least height, and a least does not care in what
+   * order it was found. Forgotten with the model (portGeometryArrived). */
+  var FLOOR_GRID = {}, FLOOR_N = 64;
+  function floorGrid(role, lib) {
+    var g = FLOOR_GRID[role];
+    if (g && g.lib === lib) return g;
+    var tri = [], lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
     [lib.shell, lib.interior].forEach(function (m) {
       if (!m || !m.f) return;
       for (var i = 0; i < m.f.length; i++) {
         var t = m.f[i], a = m.v[t[0]];
         for (var j = 1; j + 1 < t.length; j++) {
           var b = m.v[t[j]], c = m.v[t[j + 1]];
-          if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x) ||
-              (a[1] < y && b[1] < y && c[1] < y) || (a[1] > y && b[1] > y && c[1] > y)) continue;
-          var d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-          if (Math.abs(d) < 1e-14) continue;
-          var u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
-          var w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
-          if (u < 0 || w < 0 || u + w > 1) continue;
-          var h = z - (a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]));
-          if (h > 0 && (best === null || h < best)) best = h;
+          tri.push(a, b, c);
+          for (var ax = 0; ax < 2; ax++) {
+            var mn = Math.min(a[ax], b[ax], c[ax]), mx = Math.max(a[ax], b[ax], c[ax]);
+            if (mn < lo[ax]) lo[ax] = mn;
+            if (mx > hi[ax]) hi[ax] = mx;
+          }
         }
       }
     });
+    var inv = [FLOOR_N / ((hi[0] - lo[0]) || 1), FLOOR_N / ((hi[1] - lo[1]) || 1)], bins = [];
+    function cell(v, ax) { var n = Math.floor((v - lo[ax]) * inv[ax]); return n < 0 ? 0 : n > FLOOR_N - 1 ? FLOOR_N - 1 : n; }
+    for (var k = 0; k < tri.length; k += 3) {
+      var p = tri[k], q = tri[k + 1], r = tri[k + 2];
+      var x0 = cell(Math.min(p[0], q[0], r[0]), 0), x1 = cell(Math.max(p[0], q[0], r[0]), 0),
+          y0 = cell(Math.min(p[1], q[1], r[1]), 1), y1 = cell(Math.max(p[1], q[1], r[1]), 1);
+      for (var cx = x0; cx <= x1; cx++) for (var cy = y0; cy <= y1; cy++) {
+        var at = cx * FLOOR_N + cy;
+        (bins[at] || (bins[at] = [])).push(k);
+      }
+    }
+    return (FLOOR_GRID[role] = { lib: lib, tri: tri, lo: lo, hi: hi, bins: bins, cell: cell });
+  }
+  function floorUnder(role, x, y, z) {
+    var lib = libPort(role), best = null;
+    if (!lib) return null;
+    var g = floorGrid(role, lib);
+    /* Outside the model's plan there is no face over the point. */
+    if (!(x >= g.lo[0] && x <= g.hi[0] && y >= g.lo[1] && y <= g.hi[1])) return null;
+    var bin = g.bins[g.cell(x, 0) * FLOOR_N + g.cell(y, 1)], tri = g.tri;
+    if (!bin) return null;
+    for (var n = 0; n < bin.length; n++) {
+      var a = tri[bin[n]], b = tri[bin[n] + 1], c = tri[bin[n] + 2];
+      if ((a[0] < x && b[0] < x && c[0] < x) || (a[0] > x && b[0] > x && c[0] > x) ||
+          (a[1] < y && b[1] < y && c[1] < y) || (a[1] > y && b[1] > y && c[1] > y)) continue;
+      var d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      if (Math.abs(d) < 1e-14) continue;
+      var u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d;
+      var w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+      if (u < 0 || w < 0 || u + w > 1) continue;
+      var h = z - (a[2] + u * (b[2] - a[2]) + w * (c[2] - a[2]));
+      if (h > 0 && (best === null || h < best)) best = h;
+    }
     return best;
   }
   /* The heights of the floors drawn at (x, y), for a frame: the same faces, kept
@@ -15024,7 +15082,17 @@
           }
         }
       }
-      out.push({ lo: lo, hi: hi });
+      /* AND THE BOX OF EVERYWHERE IT CAN BE (2026-12-29): the leaf's own
+       * box drawn out along its slide, from shut (0) to fully open (1).
+       * Every fraction leafHit works out is in that range, so a segment
+       * that misses this box misses the leaf wherever it stands, and the
+       * question of where it stands need not be asked. See leafHit. */
+      var slo = lo.slice(), shi = hi.slice();
+      for (var sa = 0; sa < 3; sa++) {
+        var slide = (lf.axis ? lf.axis[sa] : 0) * (lf.travel || 0);
+        if (slide < 0) slo[sa] += slide; else shi[sa] += slide;
+      }
+      out.push({ lo: lo, hi: hi, slo: slo, shi: shi });
     }
     LEAF_BOUNDS[role] = out;
     return out;
@@ -15038,8 +15106,24 @@
     var open = (doors && doors.open > 0) ? Math.min(1, doors.open) : 0;
     var want = doors && doors.berthMid;
     var best = null;
+    /* THE CHEAP QUESTION FIRST (2026-12-29). Measured on a transfer's
+     * route-finding (berthrefusal.test.js under the profiler): this loop
+     * was a third of the whole run, and nearly all of it on leaves the
+     * segment was nowhere near. For each of a station's leaves it worked
+     * out how far that leaf is open (partState and its kin), built two
+     * shifted points, and only then asked whether the segment was even
+     * in the leaf's box. So the box comes first, widened to everywhere
+     * the leaf can slide (leafBounds), with nothing allocated: a leaf
+     * that fails it could not have been hit at any opening, so the
+     * answers are the same ones, sooner. */
+    var s0x = a[0] < b[0] ? a[0] : b[0], s1x = a[0] < b[0] ? b[0] : a[0],
+        s0y = a[1] < b[1] ? a[1] : b[1], s1y = a[1] < b[1] ? b[1] : a[1],
+        s0z = a[2] < b[2] ? a[2] : b[2], s1z = a[2] < b[2] ? b[2] : a[2];
     for (var i = 0; i < d.leaves.length; i++) {
       var lf = d.leaves[i];
+      var sw = bounds[i];
+      if (s0x > sw.shi[0] || s1x < sw.slo[0] || s0y > sw.shi[1] || s1y < sw.slo[1] ||
+          s0z > sw.shi[2] || s1z < sw.slo[2]) continue;
       /* Only the berth that was given clearance moves; every other leaf in
        * the station is shut, which is the same rule drawStationModel uses. */
       var f = open;
