@@ -3991,11 +3991,11 @@
       if (w.type === 'desert') return;
       (w.children || []).forEach(function (pad) {
         if (!pad.surface || !pad.coastal) return;
-        makeSeaPlatform(pad, w);
+        makeSeaPlatform(pad, w, sys);
       });
     });
   }
-  function makeSeaPlatform(pad, w) {
+  function makeSeaPlatform(pad, w, sys) {
     pad.seaPlatform = true;
     pad.seaRolledUnderground = !!pad.underground;
     pad.platformWhy = (pad.coastalWhy || 'no dry ground') + '; built as a sea platform instead';
@@ -4014,6 +4014,90 @@
      * open sky until the last few metres. */
     pad.dockCaptureRadius = Math.max(pad.radius * 6, 2.5);
     pad.dockMaxSpeed = 0.030;
+    pad.seaCity = seaCitySite(pad, sys);
+  }
+
+  /* ---- THE CITY A SEAPORT STANDS OFF (2026-12-29) ------------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well."
+   *
+   * MEASURED FIRST (doctrine 6), over all 512 kawartha systems, and the
+   * answer decided the shape. A port is a sea platform only BECAUSE
+   * placeInland found it no dry ground, so of 238 platforms 201 are on
+   * worlds with no land at all and the other 37 on twilight worlds whose
+   * band is all sea (nearest dry ground 746 to 6,540 km off, outside the
+   * band); five share a world with a land port, the nearest 6,800 km away.
+   * And from the land side: the elevation field is planet-scale, so the
+   * narrowest strip between ground dry enough to dig in (Weather.dryAt)
+   * and open sea is 37 km on any world and about 90 on a typical one - the
+   * nearest open water to any of the 331 cities on a world with sea is
+   * 47 km. A deck 28 m up sees 12 to 20 km. No land city can ever be in
+   * sight of a platform, and no platform has one to stand off.
+   *
+   * So the city is afloat, like the port: a town on pontoons a few
+   * kilometres over the water, in plain sight from every pad, for the
+   * shuttles and the boats to run to. THE PORT DOES NOT MOVE - not its
+   * site, its id, its name or its market - so nothing a save, a mission
+   * or the timetable holds can be wrong afterwards.
+   *
+   * FOUR KILOMETRES, centre to centre, and each end of that is a
+   * measurement. Not nearer: the capture envelope is 2.5 km (above; pad
+   * radii run 0.10 to 0.24 km, so six of them never exceed it) and ships
+   * turned away from a full deck hold within 0.8 km of the rig's middle
+   * (sim.js, the SEA_OFF branch), so at four the town's nearest edge is a
+   * kilometre clear of the envelope and of anything arriving. Not further: the port is drawn whichever
+   * way you face out to ten kilometres (main.js SEA_PORT_SEEN_KM), and on
+   * the smallest world that has a platform (2,512 km) the sea's horizon
+   * from the deck is 11.9 km - at four, the town's own decks are above it
+   * on every world, not just its towers.
+   *
+   * NO DRAWS. The bearing and the town's seed are a hash of the system's
+   * seed and the port's id, so the pass still takes nothing from any stream, and the same port
+   * has the same town in every run. Additive: nothing that predates this
+   * reads `seaCity`, and a system built without it (an old fixture) has
+   * no town and nothing that minds.
+   *
+   * The table, in KILOMETRES in the port's own frame (east, north, the
+   * frame seaPad's x and y are in):
+   *   x, y     the town's centre off the port's;
+   *   r        its reach about that centre - every deck is inside it;
+   *   bearing  the way from the port to the town, radians from east;
+   *   seed     0..1, what Render.seaCityMesh lays the town out from.
+   * Gen.seaCity(port) answers with it, plus the two places traffic wants,
+   * in the same frame: `quay`, the boat landing on the town's port-facing
+   * side at the water, and `pad`, the shuttle deck over the town's middle
+   * with `padZ` its height off the sea. */
+  var SEA_CITY_KM = 4.0;            // centre to centre
+  var SEA_CITY_R = 0.50;            // the town's reach: its breakwaters' ends are at 0.48
+  var SEA_CITY_QUAY = 0.40;         // the boat landing, out from its centre toward the port
+  var SEA_CITY_PAD_Z = 0.060;       // the shuttle deck, above the sea
+  function seaCityHash(id) {
+    var s = 'sea-city|' + String(id), h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    /* Stirred to the end (murmur3's finaliser): port ids differ in their
+     * last character or two ('b36', 'b39'), FNV alone leaves that in a few
+     * bits, and the first cut of this put 16 of 53 towns in one octant. */
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
+    return h >>> 0;
+  }
+  function seaCitySite(pad, sys) {
+    /* The system's seed with the id: ids are per system ('b36' is a port
+     * in dozens of them), and on the id alone all of those towns stood on
+     * the same bearing in the same layout. */
+    var key = String(sys && sys.seed !== undefined ? sys.seed : '') + '|' + pad.id;
+    var h = seaCityHash(key), h2 = seaCityHash('layout|' + key);
+    var bearing = h / 4294967296 * 2 * Math.PI;
+    return { x: Math.cos(bearing) * SEA_CITY_KM, y: Math.sin(bearing) * SEA_CITY_KM,
+             r: SEA_CITY_R, bearing: bearing, seed: h2 / 4294967296 };
+  }
+  function seaCity(port) {
+    var c = port && port.seaPlatform && port.seaCity;
+    if (!c) return null;
+    var ux = Math.cos(c.bearing), uy = Math.sin(c.bearing);
+    return { x: c.x, y: c.y, r: c.r, bearing: c.bearing, seed: c.seed, dist: Math.hypot(c.x, c.y),
+             quay: { x: c.x - ux * SEA_CITY_QUAY, y: c.y - uy * SEA_CITY_QUAY },
+             pad: { x: c.x, y: c.y }, padZ: SEA_CITY_PAD_Z };
   }
 
   function markCoastal(W, w, pad, band) {
@@ -7142,6 +7226,7 @@
     shaftBay: shaftBay,
     stationBay: stationBay,
     seaBay: seaBay, seaPad: seaPad, seaLayout: seaLayout, isSeaPlatform: isSeaPlatform,
+    seaCity: seaCity, SEA_CITY: { km: SEA_CITY_KM, r: SEA_CITY_R, quay: SEA_CITY_QUAY, padZ: SEA_CITY_PAD_Z },
     makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge,
     berthOffset: berthOffset,
     tableBerthOffset: tableBerthOffset,

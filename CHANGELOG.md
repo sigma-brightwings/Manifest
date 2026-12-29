@@ -40,6 +40,22 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, a town off every seaport)
+
+- **Every sea platform now stands off a floating town,** four kilometres over
+  the water and in plain sight from the pads: a tower and its neighbours on a
+  middle deck, domes, tanks and housing on the decks round it, and a harbour
+  on the side facing the port.
+- **Why it floats.** A port is only built on the sea when its world has no dry
+  ground it can use, so no seaport has a coast to stand off: over the 512
+  systems of `kawartha`, 201 of 238 are on worlds with no land at all.
+- The town has a quay at the water and a shuttle deck over its middle, for
+  the boats and shuttles round a seaport to run to.
+- It is scenery, as the rig's own structure is: nothing collides with it.
+
+**Saves:** carry on. No port moved, and the town is worked out from the
+system's seed and the port, never stored.
+
 ### Added (2026-12-29, braking a re-entry)
 
 - **The re-entry autopilot now brakes for you.** After the burn it waits,
