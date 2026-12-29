@@ -56,7 +56,9 @@ G.mail = []; G.journal = []; G.ledgerLog = [];
 var idle = trader('Idle'); waiting(30);
 check('nothing pays: one letter, not one a day', idle.merchant.waits === 31 && letters('Nothing pays here', idle).length === 1, idle.merchant.waits);
 check('at a port', /^trading at .+, next run in [\d.]+ (min|h|d)$/.test(FT.phaseOf(idle, G.t)), FT.phaseOf(idle, G.t));
-check('what she has made', /^(made|lost) [\d,]+ cr in \d+ runs? in [\d.]+ (min|h|d)  ·  stake 20,000 cr$/.test(FT.madeWords(idle, G.t + 30 * DAY)), FT.madeWords(idle, G.t + 30 * DAY));
+/* Thirty days of berth and not one run: she says so, and does not call it
+ * a loss (2026-12-29, below: "before her first run is finished"). */
+check('what she has made, with no run behind her', idle.merchant.runs === 0 && FT.madeOf(idle) < 0 && FT.madeWords(idle, G.t + 30 * DAY) === 'no run finished yet  ·  stake 20,000 cr', FT.madeWords(idle, G.t + 30 * DAY));
 check('taking command, either way', ['keep', 'tradein'].every(function (m) { return /is trading on your account — stand her down first$/.test(Combat.commandRefusal(G, idle, m)); }));
 check('loading a contract', Missions.loadRefusal(G, idle, { cid: 'alloys', tonnes: 1 }, G.sys.byId[idle.port]) === BUSY);
 check('an idle trading ship on your own clamp is not "berthed here"', idle.port === G.ship.docked && !Fleet.berthedWithYou(G, idle));
@@ -184,6 +186,81 @@ check('the loads on those lines are her runs, less the day not yet closed', dl.r
 check('your ledger keeps six lines however many she sells', G.ledgerLog.length === 6 && G.ledgerLog.some(function (e) { return /^Dayling sold /.test(e.text); }), G.ledgerLog.length);
 check('and her log keeps her last five runs', FT.lastRuns(days).length === 5);
 Fleet.recall(G, days, t0d + 8 * DAY);
+
+/* ---- what a look at the running game found (2026-12-29) ----------------------
+ * Three faults of wording, none of them in what she does.
+ *
+ * BEFORE HER FIRST RUN IS FINISHED. The first stop's berth is charged when
+ * she casts off, so a minute after the order was given her row and the
+ * yard's HER RUNS read "lost 214 cr in 0 runs in 1 min": true to the
+ * credit, and it read as a fault in the order. While no run is finished
+ * she says that and her stake; the sum underneath (madeOf) is unchanged
+ * and the berth is still charged. From her first sale the made/lost
+ * sentence stands. An order that ENDS with no run finished says what the
+ * berth came to, since by then it is the whole of the account and there
+ * is no "yet".
+ *
+ * ONE ARRIVAL, ONE WAY OF SAYING WHEN. Her row said "alongside in 4.5 d"
+ * (the house's fmtSpan), her answer and the desk's NO ORDERS line said
+ * "108 h" (the fleet's fmtEta), and the yard's click said "1d" under a row
+ * that read "41 h" (the log's age). Every duration of the order is now
+ * FleetTrade.span, the one her row has always used. Her leg is stretched
+ * to 108 h here because the house's and the fleet's part company only
+ * past two days; under that they happen to agree. The yard's click is
+ * held where the yard is drawn (test/textoverlap.test.js). */
+console.log('\nbefore her first run is finished, and one way of saying when');
+G.mail = []; G.journal = []; G.ledgerLog = [];
+var FD = global.FleetDesk;
+var newly = trader('Newly'); TF.book(G, G.t);
+var NWL = newly.merchant.leg;
+check('cast off: the berth is charged and no run is finished', !!NWL && newly.merchant.runs === 0 && FT.madeOf(newly) < 0, FT.madeOf(newly));
+check('she does not call that a loss', FT.madeWords(newly, NWL.t0) === 'no run finished yet  ·  stake 20,000 cr', FT.madeWords(newly, NWL.t0));
+check('nor do her report and her row', [Fleet.report(G, newly, NWL.t0), Fleet.overview(G, G.sys, NWL.t0).ships.filter(function (r) { return r.id === newly.id; })[0].doing].every(function (s) {
+  return /  ·  no run finished yet  ·  stake 20,000 cr/.test(s) && !/lost|made/.test(s); }), Fleet.report(G, newly, NWL.t0));
+TF.book(G, NWL.arrive);
+check('after her first sale the sum is said as it was', newly.merchant.runs === 1 && /^(made|lost) [\d,]+ cr in 1 run in [\d.]+ (min|h|d)  ·  stake 20,000 cr$/.test(FT.madeWords(newly, NWL.arrive)), FT.madeWords(newly, NWL.arrive));
+var NW2 = newly.merchant.leg, when = G.t;
+NW2.arrive = when + 108 * 3600;
+var inRow = 'alongside in ' + TF.fmtSpan(108 * 3600);
+check('her row says when in days', inRow === 'alongside in 4.5 d' && FT.phaseOf(newly, when).indexOf(inRow) >= 0 && FT.span(108 * 3600) === '4.5 d', FT.phaseOf(newly, when));
+var down = FD.orders(G, newly, when)[0].go(when);
+check('her answer at the desk says the same', down.ok && /Standing down after this run\. Alongside in 4\.5 d\."$/.test(down.text), down.text || down.why);
+check('and the desk\'s line after it', FD.orders(G, newly, when)[0].detail === 'She is standing down after this run, alongside in 4.5 d.', FD.orders(G, newly, when)[0].detail);
+var byR = byRadio(newly);
+check('and her answer by radio', /Standing down after this run\. Alongside in 4\.5 d\./.test(byR), byR);
+FT.endFor(G, newly, G.t, 'stood down');
+/* The ending with no run behind her: Idle's journal line, far above, was
+ * "lost 6,634 cr in 0 runs". */
+var never = trader('Never'); waiting(2); Fleet.recall(G, never, G.t + 2 * DAY);
+var nl = lines('Never stands down at ')[0];
+check('an order that ends with no run finished says what the berth came to', !never.merchant && !!nl && /: no run finished, [\d,]+ cr of berth paid in [\d.]+ (min|h|d)\s+·\s+stake 20,000 cr$/.test(nl.text), nl && nl.text);
+var atOnce = trader('Atonce'); Fleet.recall(G, atOnce, G.t);
+var al = lines('Atonce stands down at ')[0];
+check('and one ended before anything was charged says only that', !!al && /: no run finished\s+·\s+stake 20,000 cr$/.test(al.text), al && al.text);
+
+/* HER ANSWER TO TRADE AND THE ROW IT WAS PRESSED FROM (the third thing the
+ * look found: the row said 4,689 cr and her answer 4,690). It is not two
+ * roundings of one sum. The row is up to a second old when it is pressed
+ * (fleetdesk.js current), the order is given at the instant of the press,
+ * and the far shelf's forecast had moved a credit in between: measured
+ * here on a Talon at 20,000 cr, 858 of 20,000 pairs of previews one second
+ * apart differ, each by a credit of proceeds. Her answer states the run
+ * as the booking will ask it, at the instant the stake is taken, which is
+ * the one she flies; forcing the row's figure into it would have her say
+ * a sum her own booking does not hold. So it is left, and pinned: pressed
+ * at the row's own instant the two agree to the credit, and pressed later
+ * her answer is that instant's. */
+var third = T.park('talon', 'Third'); third.id += '-Third'; third.fit.utility1 = 'tradescan'; G.ship.credits = 200000;
+var trow = FD.orders(G, third, G.t).filter(function (o) { return o.id === 'trade:20000'; })[0];
+var later = 0;
+for (var dk = 1; dk <= 600 && !later; dk++) { var pk = FT.preview(G, third, 20000, G.t + dk); if (pk.ok && pk.text !== trow.detail) later = dk; }
+var purse3 = G.ship.credits, same = trow.go(G.t);
+check('pressed at the row\'s own instant, her answer is the row\'s run to the credit', same.ok && same.text.indexOf('First run: ' + trow.detail.split('  ·  ')[0] + '.') >= 0, same.text || same.why);
+FT.endFor(G, third, G.t, 'stood down'); G.ship.credits = purse3;
+var late = later ? trow.go(G.t + later) : null;
+check('pressed later, it is the run as it stands at the press', !!late && late.ok && late.text.indexOf('First run: ' + FT.preview(G, ghost3(), 20000, G.t + later).text.split('  ·  ')[0] + '.') >= 0, late ? late.text || late.why : 'no later instant differed in ten minutes');
+function ghost3() { var g = {}; for (var k in third) g[k] = third[k]; g.merchant = null; return g; }
+if (third.merchant) FT.endFor(G, third, G.t + later, 'stood down');
 
 console.log('\non your wing');
 /* The live wing, last in the file because you have to cast off for it: a record that somehow carries Follow me and the order

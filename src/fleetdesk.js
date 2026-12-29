@@ -133,7 +133,19 @@
    * preview, since FleetTrade.give alone would take the stake and leave
    * her waiting at her clamp on the strength of a line that is no longer
    * true. Her answer is the run without its percentage, which the row
-   * has already shown. */
+   * has already shown.
+   *
+   * SO HER ANSWER CAN BE A CREDIT OFF THE ROW, AND THAT IS LEFT
+   * (2026-12-29). A look at the running game saw "4,690 cr" answered
+   * under a row that said "4,689 cr". It is not two roundings of one
+   * sum: both are carryText's. The far shelf's forecast had moved one
+   * credit of proceeds between the row's instant and the press
+   * (measured on a Talon at 20,000 cr: 858 of 20,000 pairs of previews
+   * one second apart differ). The answer is the run as the booking asks
+   * it at t1, the one she then flies, and making it repeat the row
+   * would have her state a sum her own booking does not hold. Pressed
+   * at the row's instant the two agree to the credit
+   * (test/fleettradewords.test.js holds both). */
   /* WHERE THE TWO GO. The stake rows stand after SEND HER TO and before
    * the work she can be put to (portOrders). NOT YET stands last of all,
    * under the wing order and the formations (orders): it is a reason and
@@ -199,10 +211,15 @@
      * that the row is a line that says when, as a recalled miner's is.
      * Asked before the house's test below: `merchant` is yours, `trade`
      * is theirs, and a record never honestly has both. */
+    /* HER TIMES ARE SAID AS HER ROW SAYS THEM (2026-12-29): FleetTrade.span
+     * and not this desk's `span`, which is the fleet's fmtEta and never
+     * leaves hours. A look at the running game found her row reading
+     * "alongside in 4.5 d" beside this line and her answer below both
+     * reading "108 h", one arrival two ways on one screen. */
     var FT = global.FleetTrade;
     if (rec.merchant && FT) {
       var m = rec.merchant, leg = m.phase === 'leg' && m.leg ? m.leg : null;
-      if (m.stop && leg) return why('She is standing down after this run, alongside in ' + span(leg.arrive - t) + '.');
+      if (m.stop && leg) return why('She is standing down after this run, alongside in ' + FT.span(leg.arrive - t) + '.');
       return [{ id: 'standdown', head: 'TRADE', label: 'STAND HER DOWN', ok: true,
                 detail: leg ? 'she finishes the run she is on, sells, and berths at ' + leg.toName
                             : 'she ends the order where she lies and the stake comes back',
@@ -210,7 +227,7 @@
                   var r = Fl.recall(G, rec, t1);
                   if (!r.ok) return r;
                   return { ok: true, text: said(rec, r.at === t1 ? 'Standing down. The stake is back with you.'
-                                                                 : 'Standing down after this run. Alongside in ' + span(r.at - t1) + '.') };
+                                                                 : 'Standing down after this run. Alongside in ' + FT.span(r.at - t1) + '.') };
                 } }];
     }
     if (rec.trade) {

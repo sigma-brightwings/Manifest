@@ -2064,13 +2064,18 @@
        * run. Home in 1 min" when the order had ended on the spot, and for
        * one on a leg called the port she sells at "home". Whether she was
        * trading is noted before the recall, which takes the order off an
-       * idle ship. A working ship's answer is unchanged. */
+       * idle ship. A working ship's answer is unchanged.
+       *
+       * Her "alongside in" is FleetTrade.span (2026-12-29), the formatter
+       * her row uses, so the answer and the row state one arrival one
+       * way; through the fleet's fmtEta it read "108 h" where her row
+       * read "4.5 d" (found by a look at the running game). */
       var wasM = !!rec.merchant;
       var rr = F.recall(G, rec, t);
       if (!rr.ok) lines.push(who + ': "Cannot do it: ' + rr.why + '."');
       else if (wasM) {
         lines.push(who + (rr.at <= t ? ': "Standing down. The stake is back with you."'
-                                     : ': "Standing down after this run. Alongside in ' + F.fmtEta(rr.at - t) + '."'));
+                                     : ': "Standing down after this run. Alongside in ' + global.FleetTrade.span(rr.at - t) + '."'));
       }
       else lines.push(who + ': "Standing down after this run. Home in ' + F.fmtEta(Math.max(0, rr.at - t)) + '."');
       break;

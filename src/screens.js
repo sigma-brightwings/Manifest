@@ -6027,7 +6027,10 @@
               function () {
                 var r = Fleet.recall(G, rec, G.t);
                 if (!r.ok) { say('She stays: ' + r.why, 5); return; }
-                say(r.at > G.t ? rec.name + ' will stand down at ' + mleg.toName + ' in ' + fmtLogAge(Math.max(0, r.at - G.t))
+                /* When, as her row above says it (FleetTrade.span, 2026-12-29).
+                 * Through the log's age it read "in 1d" under a row that
+                 * said "alongside in 41 h": whole days, rounded down. */
+                say(r.at > G.t ? rec.name + ' will stand down at ' + mleg.toName + ' in ' + FTy.span(r.at - G.t)
                                : rec.name + ' stands down at ' + (rec.portName || 'her port') + ' and the stake is back with you', 6);
               }, stopping);
           return;

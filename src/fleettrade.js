@@ -631,6 +631,17 @@
    * star and after a load. */
   function signed(n) { return (n >= 0 ? '+' : '-') + thousands(Math.abs(n)); }
   function nameOf(rec) { return (typeof rec.name === 'string' && rec.name) || 'A ship'; }
+  /* THE ONE WAY A TIME OF THE ORDER IS SAID (exported as `span` since
+   * 2026-12-29): the house's fmtSpan, minutes, then hours, then days past
+   * two of them. HISTORY: her row always used it, but the desk said her
+   * arrival through the fleet's fmtEta, which never leaves hours, and the
+   * yard's click through the message log's age, which drops the fraction,
+   * so a look at the running game found one arrival read "alongside in
+   * 4.5 d" on her row, "Alongside in 108 h" in her answer and on the
+   * desk's NO ORDERS line, and "in 1d" from the yard under a row that
+   * said "41 h". Every page that states a time of this order asks here
+   * (fleetdesk.js portOrders, screens.js drawYardFleet, radio.js), so one
+   * instant reads one way wherever it is said. */
   function span(s) { return TFm().fmtSpan(fin(s) && s > 0 ? s : 0); }
 
   /* "trading → Carrow Ring, 64 t of alloys, alongside in 9 h" on a leg,
@@ -650,13 +661,34 @@
   /* "made 12,400 cr in 6 runs in 9.0 d  ·  stake 20,000 cr". The sum is
    * madeOf's; a loss reads "lost". The time is a span since the order was
    * given and not a date: the game has no calendar of months to name one
-   * in (decision 11 of the stage 1 plan, 2026-12-28). */
-  function madeWords(rec, t) {
+   * in (decision 11 of the stage 1 plan, 2026-12-28).
+   *
+   * UNTIL HER FIRST RUN IS FINISHED she says "no run finished yet  ·
+   * stake 20,000 cr" (2026-12-29). HISTORY: the first stop's berth is
+   * charged when she casts off (castOff), so a minute after the order was
+   * given her row and the yard's HER RUNS read "lost 214 cr in 0 runs in
+   * 1 min", which a look at the running game took for a fault in the
+   * order, and fairly: a loss before any run is not what happened, a
+   * berth was paid on the way to one. Only the sentence changed. madeOf
+   * is the same sum, the berth is charged as before, and from her first
+   * sale the sentence above stands.
+   *
+   * `ended` is the same question asked for the papers written when the
+   * order ends (endFor: the journal line and the letter). There is no
+   * "yet" then, and what the berth came to is the whole of the account,
+   * so it is said as what it is: "no run finished, 642 cr of berth paid
+   * in 2.0 d". A record with no run and a sum above nothing is not one
+   * this module makes; it gets the plain sentence. */
+  function madeWords(rec, t, ended) {
     var m = rec && rec.merchant;
     if (!m || !TFm()) return '';
-    var made = madeOf(rec), runs = m.runs || 0;
+    var made = madeOf(rec), runs = m.runs || 0, stake = '  \u00b7  stake ' + thousands(m.stake) + ' cr';
+    if (runs === 0 && made <= 0) {
+      if (!ended) return 'no run finished yet' + stake;
+      return 'no run finished' + (made < 0 ? ', ' + thousands(-made) + ' cr of berth paid in ' + span(t - m.since) : '') + stake;
+    }
     return (made < 0 ? 'lost ' : 'made ') + thousands(Math.abs(made)) + ' cr in ' + runs + (runs === 1 ? ' run' : ' runs') +
-           ' in ' + span(t - m.since) + '  \u00b7  stake ' + thousands(m.stake) + ' cr';
+           ' in ' + span(t - m.since) + stake;
   }
 
   /* Her last runs, newest first: a copy, so a page cannot write to her. */
@@ -786,7 +818,7 @@
     if (pay(G, m.cash)) { back = m.cash; m.paid = (typeof m.paid === 'number' && isFinite(m.paid) ? m.paid : 0) + back; }
     m.cash = 0;
     flushDay(G, rec);
-    var port = rec.portName || 'her port', made = madeWords(rec, t), said = why && why !== 'stood down' ? why : null;
+    var port = rec.portName || 'her port', made = madeWords(rec, t, true), said = why && why !== 'stood down' ? why : null;
     journal(G, rec, nameOf(rec) + ' stands down at ' + port + ': ' + made + (said ? ' (' + said + ')' : ''), t);
     if (why === 'nobody aboard can helm her') {
       var tons = 0;
@@ -1276,7 +1308,7 @@
     any: any, nextAt: nextAt,
     shapeWhy: shapeWhy, check: check, onLoad: onLoad, mendFoot: mendFoot,
     canTrade: canTrade, give: give, pay: pay, endFor: endFor, standDown: standDown, madeOf: madeOf,
-    phaseOf: phaseOf, madeWords: madeWords, lastRuns: lastRuns, routeLeg: routeLeg,
+    phaseOf: phaseOf, madeWords: madeWords, span: span, lastRuns: lastRuns, routeLeg: routeLeg,
     step: step
   };
   global.FleetTrade = FleetTrade;

@@ -524,6 +524,13 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     if (downs.length) downs[downs.length - 1].fn();
     ok('the yard: a click on STAND HER DOWN stands her down after this run, and says where and when', downs.length === 2 && wRun.merchant && wRun.merchant.stop === true && !wTr.merchant.stop &&
        WT.said(new RegExp('^Alder Runner will stand down at ' + wRun.merchant.leg.toName + ' in ')), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+    /* WHEN, AS HER ROW SAYS IT (2026-12-29). The click said it through the
+     * log's age ("in 1d", whole days rounded down, or "15h") under a row
+     * that said "alongside in 41 h": found by a look at the running game.
+     * Both are FleetTrade.span now, so the same instant reads the same. */
+    var whenRow = /alongside in ([\d.]+ (?:min|h|d))/.exec(FT.phaseOf(wRun, G.t));
+    ok('the yard: and says when in the words her row uses', !!whenRow && whenRow[1] === FT.span(wRun.merchant.leg.arrive - G.t) &&
+       WT.said(new RegExp('^Alder Runner will stand down at ' + wRun.merchant.leg.toName + ' in ' + whenRow[1].replace('.', '\\.') + '$')), (whenRow && whenRow[1]) + ' // ' + (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
     page('the yard\'s FLEET tab, a trading ship standing down');
     var rowsD = (H.texts || []).filter(function (t) { return /^   \u25a0 STAND HER DOWN/.test(t); });
     ok('the yard: then her row says so and cannot be pressed again', rowsD.length === 2 && /^   \u25a0 STAND HER DOWN   \u00b7   standing down after this run$/.test(rowsD[1]) &&
