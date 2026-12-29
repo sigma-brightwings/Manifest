@@ -40,6 +40,37 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-29, the tests take less time)
+
+- **Docking at a station works out faster.** Finding a hull her berth, her
+  deck and her way in asks the station's shape a great many questions, and
+  three of them were being asked the slow way: which door leaves are in the
+  way (every leaf was placed before asking whether the line came near it),
+  what floor is under a point (every face of the station, each time), and
+  where a berth's deck is (every nearby triangle, for a ray that can only
+  hit what is over it). Each now looks only where the answer can be. The
+  answers are the same ones: the floor on 40,500 points over all 105 station
+  models, and the deck of all 489 berths, compared before and after to the
+  last digit. In play it is a shorter pause when a station first loads; in
+  the tests it is the difference, since the slowest files do little else.
+  A cut-down `berthrefusal.test.js` went from 51 s to under half that.
+- **The test runner can run files side by side.** `npm run test:fast`, or
+  `node tools/run-tests.js --jobs 4`. Asked for nothing it still runs one
+  file at a time, as before. With `--jobs` it starts a file only when its
+  memory fits: each run records what every file cost on that machine, the
+  next run reads it, and a file with no record is taken to be as big as the
+  biggest. The slowest files start first. `--mem 12` sets the budget in GB.
+- **Two corrections after its first whole run** (the Crawler, four at a
+  time, 329 of 331 files in two hours, one red). A file that fails beside
+  other files is now run once more alone before it is called red: the one
+  red was a speed check, 154 microseconds against a limit of 150, and it
+  passed alone. And the record of what each file cost is saved after every
+  file, not once at the end, where a run stopped early lost all of it. On
+  four cores each file runs about half as slow again beside three others,
+  so expect roughly twice the pace, not four times.
+- **Saves:** unaffected. Nothing in the game's rules or a save's contents
+  changed, and the save version is still 6.
+
 ### Added (2026-12-29, braking a re-entry)
 
 - **The re-entry autopilot now brakes for you.** After the burn it waits,
@@ -640,6 +671,18 @@ career's `formation`. A save made here and opened by an older build reads a
 following or orbiting ship as berthed at her last port, with no error; it
 also bills her berth there from her last settling, since it knows nothing of
 orbits.
+
+### Fixed (2026-12-28, a ride through a station timed for another one)
+
+- **Every station keeps its own timetable for the ride in and out.** A port's id
+  is only unique in its own system, and the timetable was kept by id, berth and
+  design. So a station in a later system could be ridden through at the pace of
+  one docked at earlier: crawling round the corner under a small ring's lift, up
+  to 57 s longer than it should be, or hurried, up to 48 s shorter. On six trips
+  through twelve neighbouring systems, docking everywhere, one ride in ten was
+  more than 3 s out. Starting the game again put it right until the next jump.
+- **Tests:** `test/ridetimetable.test.js`, in the berths group.
+- **Saves:** unaffected; the timetable was never saved.
 
 ### Added (2026-12-26, the four works, and wars that use things up)
 
