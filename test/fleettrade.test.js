@@ -669,5 +669,45 @@ var hop = FT.best(hopW.G, hp, hopW.sys, hopW.home.id, hopW.port, T0, 5000, hb);
 check('a hop\'s promised run fits what the hop\'s berth leaves', !!hop && hop.kind === 'empty' &&
   hop.then.cost + berthOf(hp, hop.then.leg.local) + berthOf(hp, hop.leg.local) <= 5000, JSON.stringify(hop && [hop.kind, hop.then && hop.then.cost]));
 
+/* A STRANGER'S FILE, THREE MORE WAYS (the first review, 2026-12-29). */
+console.log('\na save\'s sums are whole, its cargo is bounded by her hold, and an idle order has no leg');
+[['cash with a fraction', function (r) { r.merchant.cash += 0.4; }],
+ ['paid with a fraction', function (r) { r.merchant.paid = 0.4; }],
+ ['a basis with a fraction', function (r) { r.merchant.basis += 0.5; }],
+ ['a lot\'s cost with a fraction', function (r) { r.merchant.leg.cost += 0.25; }],
+ ['a stop\'s berth with a fraction', function (r) { r.merchant.leg.berth += 0.25; }],
+ ['a leg left on an idle order', function (r) { r.merchant.phase = 'idle'; }]
+].forEach(function (c) {
+  var b = loaded(c[1]), rec = b.G.fleet[0];
+  check(c[0] + ': the order is ended on the load', !rec.merchant && b.lines.length === 1, b.lines[0]);
+  check(c[0] + ': and only whole credits come back', Number.isInteger(b.G.ship.credits) && b.G.ship.credits >= 1000 && b.G.ship.credits <= 21000, b.G.ship.credits);
+});
+/* What an arrival sells is what her hold could carry, whatever the saved
+ * cargo says, and only if it is a number at all. Until this fix a good
+ * saved as the string "1e9" was sold as a thousand million tonnes and
+ * paid to the purse, and a lot of 1e300 took the purse past whole-number
+ * arithmetic. */
+function dearest(b, rec) {
+  var B = b.sys.byId[rec.merchant.leg.to], top = 0;
+  B.market.order.forEach(function (c) { var q = Eco.quoteStock(B, c, 0); if (q && q.sell > top) top = q.sell; });
+  return top * Fleet.capacityOf(rec).cargoCap;
+}
+var hs = loaded(function (r) {
+  var w = world('kawartha'), B = w.sys.byId[r.merchant.leg.to];
+  var x = B.market.order.filter(function (c) { return TF.legalGood(c) && c !== r.merchant.leg.cid; })[0];
+  r.cargo[x] = '1e9'; r.merchant.stop = true;
+}), hr = hs.G.fleet[0], hBound = dearest(hs, hr), hCap = Fleet.capacityOf(hr).cargoCap;
+check('a cargo that is a word passes the load (it is not her order)', !!hr.merchant);
+TF.book(hs.G, hr.merchant.next);
+check('cargo saved as a word is not sold as a tonnage', hs.G.ship.credits <= 1000 + 20000 + 2 * hBound, hs.G.ship.credits + ' ' + hBound);
+check('and no shelf was handed more than a hold', Object.keys(hs.G.firms.foot).every(function (k) { return hs.G.firms.foot[k].every(function (e) { return Math.abs(e[1]) <= hCap; }); }));
+var hq = loaded(function (r) { r.cargo[r.merchant.leg.cid] = 1e300; r.merchant.leg.qty = 9007199254740991; r.merchant.stop = true; }), hqr = hq.G.fleet[0], hqBound = dearest(hq, hqr);
+TF.book(hq.G, hqr.merchant.next);
+check('a lot saved as 1e300 t sells a hold of it and no more', Number.isSafeInteger(hq.G.ship.credits) && hq.G.ship.credits <= 1000 + 20000 + hqBound, hq.G.ship.credits + ' ' + hqBound);
+check('and no shelf was handed more than a hold', Object.keys(hq.G.firms.foot).every(function (k) { return hq.G.firms.foot[k].every(function (e) { return Math.abs(e[1]) <= hCap; }); }));
+var wsx = world('kawartha'); wsx.use(); var sx = ship(wsx, 'word', 'talon'), sxRun = FT.preview(wsx.G, sx, 20000, T0).plan.run;
+FT.give(wsx.G, sx, 20000, T0); sx.cargo[sxRun.cid] = '3'; TF.book(wsx.G, T0);
+check('a lot bought on top of cargo saved as a word is a number of tonnes', !sx.merchant || !sx.merchant.leg || typeof sx.cargo[sx.merchant.leg.cid] === 'number', JSON.stringify(sx.cargo));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

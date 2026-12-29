@@ -739,7 +739,13 @@
    * cash is paid back only if BOTH pass, whatever else is wrong with the
    * record (see `scrap`). */
   function stakeOk(m) { return Number.isSafeInteger(m.stake) && m.stake >= 1 && m.stake <= STAKE_MAX; }
-  function cashOk(m) { return fin(m.cash) && m.cash >= 0 && m.cash <= m.stake; }
+  /* WHOLE CREDITS (2026-12-29, the first review). Every sum she keeps is
+   * made of rounded trades and rounded berth, so a fraction can only have
+   * come from an edited save; until this was asked, 0.4 of a credit on a
+   * saved `cash` was paid into the purse with the next profit, and a buy
+   * rounded up past a fractional cash left her a fraction below nothing. */
+  function whole(x) { return Number.isSafeInteger(x); }
+  function cashOk(m) { return whole(m.cash) && m.cash >= 0 && m.cash <= m.stake; }
 
   function shapeWhy(rec) {
     var m = rec && rec.merchant;
@@ -751,10 +757,16 @@
     if (rec.trade || rec.work || rec.order || rec.follow) return 'she has two sets of orders';
     if (!stakeOk(m)) return 'her stake is not a sum';
     if (!cashOk(m)) return 'what she holds is not a sum within her stake';
-    if (!fin(m.paid) || Math.abs(m.paid) > PAID_MAX) return 'what she has paid you is not a sum';
-    if (!fin(m.basis) || m.basis < 0) return 'what her cargo cost is not a sum';
+    if (!whole(m.paid) || Math.abs(m.paid) > PAID_MAX) return 'what she has paid you is not a sum';
+    if (!whole(m.basis) || m.basis < 0) return 'what her cargo cost is not a sum';
     if (!fin(m.since) || !fin(m.next) || m.next < m.since) return 'her clock is not a time';
     if (m.phase !== 'idle' && m.phase !== 'leg') return 'she is neither at a clamp nor on a leg';
+    /* At a clamp she has no leg: every path that sets 'idle' sets `leg`
+     * to null with it. The fleet's pages, the sky and the radio's row all
+     * read `merchant.leg` without asking the phase, so a leg left on an
+     * idle order would be drawn unchecked (2026-12-29: a `toName` that
+     * was an object printed as "[object Object]" in her line). */
+    if (m.phase === 'idle' && m.leg != null) return 'her leg is not a leg';
     if (typeof m.stop !== 'boolean') return 'whether she is stood down is not yes or no';
     if (!count(m.runs) || !count(m.waits)) return 'her count of runs is not a count';
     if (!plain(m.burnt)) return 'her list of losing runs is not a list';
@@ -779,7 +791,7 @@
       if (!fin(leg.t0) || !fin(leg.depart) || !fin(leg.arrive) || !fin(leg.cruise) || !fin(leg.distance)) return 'her leg is not timed';
       if (!(m.since <= leg.t0 && leg.t0 <= leg.arrive) || !(leg.cruise > 0)) return 'her leg is not timed';
       if (!count(leg.qty)) return 'her lot is not a tonnage';
-      if (!fin(leg.cost) || leg.cost < 0 || !fin(leg.berth) || leg.berth < 0) return 'what her run cost is not a sum';
+      if (!whole(leg.cost) || leg.cost < 0 || !whole(leg.berth) || leg.berth < 0) return 'what her run cost is not a sum';
       if (leg.cid !== null && typeof leg.cid !== 'string') return 'her lot is not a good';
     }
     return null;
@@ -790,7 +802,8 @@
    * any plain object, so `sys.byId[leg.to]` answers for a port named
    * 'constructor', and the house's legalGood('__proto__') is true (it
    * asks what a good is NOT). A leg's tonnage above what her hold has is
-   * not an error here: the arrival sells what is there and no more. */
+   * not an error here: the arrival sells what is there, held to what her
+   * hold could carry (see `arrive`), and no more. */
   function check(G, rec, sys) {
     var bad = shapeWhy(rec);
     if (bad) return bad;
@@ -958,7 +971,11 @@
       else {
         m.cash -= got.cr; m.basis = got.cr;
         if (!rec.cargo || typeof rec.cargo !== 'object') rec.cargo = {};
-        rec.cargo[run.cid] = (rec.cargo[run.cid] > 0 ? rec.cargo[run.cid] : 0) + got.qty;
+        /* On top of what is there if that is a tonnage; a saved cargo
+         * that is a word ("3") would otherwise be joined to the lot as
+         * text ("38"), found by a test on 2026-12-29. */
+        var had = rec.cargo[run.cid];
+        rec.cargo[run.cid] = (typeof had === 'number' && isFinite(had) && had > 0 ? had : 0) + got.qty;
         /* The leg was timed with the lot the plan named. If the desk cut
          * it, she is lighter than that: timed again as she is, and the
          * plan's own time kept if the planner will not answer. */
@@ -1032,19 +1049,29 @@
     /* `spent` is what this lot cost her, with the stop's berth: her own
      * lot is charged it, and anything else aboard cost her nothing, so
      * the ledger lines of one arrival add up to the run's line in her log. */
-    var sold = 0;
+    /* WHAT SHE SELLS IS BOUNDED BY HER HOLD, not by what her saved cargo
+     * says. `rec.cargo` is not part of her order and nothing checks it on
+     * a load, and a sale is clamped to nothing by the house (only a buy
+     * is held to the shelf). Until the first review (2026-12-29) a good
+     * saved as the string "1e9" was sold as that many tonnes and paid to
+     * the purse, the one path where an edited record paid out more than
+     * the stake's bound. So a tonnage is a finite number or it is not
+     * sold, and one arrival sells at most one hold's worth in all. */
+    var sold = 0, room = FleetM().capacityOf(rec).cargoCap;
+    function tons(cid) { var q = rec.cargo[cid]; return typeof q === 'number' && isFinite(q) && q > 0 ? q : 0; }
     function sell(cid, qty, spent) {
+      qty = Math.min(qty, room);
       if (!(qty > 0)) return;
       got = T.trade(G, P, starId, B, cid, qty, t, -1);
       if (!got) return;
-      proceeds += got.cr; sold++;
+      proceeds += got.cr; sold++; room -= got.qty;
       rec.cargo[cid] -= got.qty;
       if (!(rec.cargo[cid] > 0)) delete rec.cargo[cid];
       ledgerSale(G, rec, starId, B.name, cid, got.qty, got.cr - spent, t);
     }
     if (B && B.market && B.market.rows) {
       if (leg.cid && own.call(B.market.rows, leg.cid) && own.call(rec.cargo, leg.cid)) {
-        sell(leg.cid, Math.min(leg.qty, rec.cargo[leg.cid] || 0), leg.cost + leg.berth);
+        sell(leg.cid, Math.min(leg.qty, tons(leg.cid)), leg.cost + leg.berth);
       }
       /* In the port's own listing order, so the sales fall in the same
        * order however her cargo happens to be keyed. */
@@ -1053,7 +1080,7 @@
         var cid = order[i];
         if (cid === leg.cid || !own.call(rec.cargo, cid) || !own.call(E.BY_ID, cid) || !own.call(B.market.rows, cid)) continue;
         if (!T.legalGood(cid)) continue;
-        sell(cid, rec.cargo[cid], 0);
+        sell(cid, tons(cid), 0);
       }
     }
     m.cash += proceeds;
