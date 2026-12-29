@@ -31405,6 +31405,7 @@
         run: function () { beginSeedEntry(null); } },
       { label: 'Options', hint: 'sound, display, flight, keys',
         run: function () { G.title = null; G.menu = { page: 'options', sel: firstOption(), edit: null, note: null, fromTitle: true }; } },
+    ].concat(fullScreenItem()).concat([
       /* Last, and set apart by its hint rather than by a separator: it is the
        * only item here that does not come back. The hint tells the truth
        * about which build you are in before you press it, so nobody clicks a
@@ -31413,7 +31414,64 @@
         hint: isDesktopShell() ? 'close the window — the autosave is committed first'
                                : 'a browser tab cannot close itself',
         run: quitGame }
-    ];
+    ]);
+  }
+
+  /* ---- full screen in a browser (fullscreen.js, 2026-12-29) ---------------
+   * On the title card, because a browser player meets it before they have
+   * found Options, and on F11 and in Options after that. Nowhere in the
+   * desktop build, which has its own F11 in electron/main.js, nor in a
+   * browser that has no full screen to give. */
+  var fullScreen = null;
+  function fullScreenHere() { return !!(fullScreen && fullScreen.supported()); }
+  function toggleFullScreen() { fullScreen.set(!fullScreen.wanted()); }
+  function fullScreenItem() {
+    return fullScreenHere() ? [{ label: 'Full screen', hint: fullScreen.words(), run: toggleFullScreen }] : [];
+  }
+  function bindFullScreen() {
+    if (!global.FullScreen || typeof document === 'undefined') return;
+    var ls = null;
+    try { ls = window.localStorage; } catch (e) { /* storage can be absent or refuse */ }
+    fullScreen = global.FullScreen.make({
+      doc: document, nav: typeof navigator !== 'undefined' ? navigator : null, win: window, store: ls,
+      desktop: isDesktopShell(),
+      now: function () { return performance.now(); },
+      later: function (fn, ms) { return setTimeout(fn, ms); },
+      /* Said where the player is looking: the title card and the menu have a
+       * line of their own, and the flight message is behind them. */
+      tell: function (words) {
+        if (G.title) G.title.note = words;
+        else if (G.menu) G.menu.note = words;
+        else say(words, 6);
+      }
+    });
+    G.fullScreen = fullScreen;       // fullscreenplay.test.js, and the console
+    fullScreen.attach();
+  }
+  /* Across the top of whatever is on screen, the title card and the star
+   * view included, while full screen is wanted and the browser has taken it.
+   * Drawn last and in its own transform, because every page above it leaves
+   * the context as it likes. */
+  function drawFullScreenNote() {
+    var words = fullScreen && fullScreen.note();
+    if (!words) return;
+    var ps = pixelScale(), w = canvas.width / ps;
+    ctx.save();
+    ctx.setTransform(ps, 0, 0, ps, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    var bw = Math.min(w, ctx.measureText(words).width + 40);
+    ctx.fillStyle = 'rgb(5,9,16)';
+    ctx.fillRect((w - bw) / 2, 0, bw, 28);
+    ctx.strokeStyle = 'rgba(255,208,138,0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect((w - bw) / 2 + 0.5, -0.5, bw - 1, 28);
+    ctx.fillStyle = '#ffd08a';
+    ctx.fillText(words, w / 2, 18);
+    ctx.restore();
   }
 
   /* THE SEED IS ON THIS LINE, and it is not decoration. It is the one
@@ -31495,6 +31553,7 @@
       };
       rd.readAsText(f);
     };
+    if (global.FullScreen) global.FullScreen.picking();     // the picker takes the screen; that is not the player leaving
     input.click();
   }
   function exportSaveFile() {
@@ -31506,6 +31565,7 @@
     a.href = URL.createObjectURL(blob);
     a.download = 'manifest-' + String(label).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.json';
     document.body.appendChild(a);
+    if (global.FullScreen) global.FullScreen.picking();     // a browser set to ask where to save does the same
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     G.menu.note = 'Written out as ' + a.download + '.';
@@ -31774,7 +31834,12 @@
        * A hint naming a binding that no longer exists is worse than no hint:
        * it sends the player to press something and quietly does nothing.
        * Only V still has one, because V still has a key. */
-      { kind: 'head', label: 'DISPLAY' },
+      { kind: 'head', label: 'DISPLAY' }
+    ].concat(fullScreenHere() ? [
+      { kind: 'toggle', label: 'Full screen', key: 'F11',
+        get: function () { return fullScreen.wanted(); },
+        set: function (v) { fullScreen.set(v); } }
+    ] : []).concat([
       { kind: 'toggle', label: 'Orbit lines', key: '',
         get: function () { return G.showOrbits; },
         set: function (v) { G.showOrbits = v; } },
@@ -31866,7 +31931,7 @@
         run: function () { G.showHelp = true; G.helpPage = 0; G.showCatalogue = false; G.menu = null; } },
       { kind: 'action', label: 'Catalogue', key: 'Shift+C',
         run: function () { G.showCatalogue = true; G.showHelp = false; G.menu = null; } }
-    ];
+    ]);
   }
 
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -32421,8 +32486,23 @@
     var box = menuShell(ctx, w, h, 'OPTIONS',
                         'settings follow you, not the career — they are not in the save',
                         rows.length + 1);
-    for (var i = 0; i < rows.length; i++) {
-      var y = box.top + i * 26;
+    /* THE LIST FITS THE WINDOW (2026-12-29). It was drawn at 26 px a row
+     * whatever the height, and with thirty rows that is more than a browser
+     * tab on a laptop has: the last ones, the keys page and the mount keys
+     * among them, were below the edge of the screen, where the arrows still
+     * walked and nobody could see. So the rows close up a little first, and
+     * past that the list moves with the cursor. */
+    var room = box.y + box.h - 50 - box.top, step = 26;
+    if ((rows.length - 1) * step > room) step = 23;
+    var fit = Math.max(3, Math.floor(room / step) + 1), from = 0;
+    if (rows.length > fit) {
+      from = Math.max(0, Math.min(rows.length - fit, m.from || 0));
+      if (m.sel - 1 < from) from = Math.max(0, m.sel - 1);
+      if (m.sel + 1 >= from + fit) from = Math.min(rows.length - fit, m.sel + 2 - fit);
+    }
+    m.from = from;
+    for (var i = from; i < Math.min(rows.length, from + fit); i++) {
+      var y = box.top + (i - from) * step;
       var r = rows[i];
       if (r.kind === 'head') {
         ctx.save();
@@ -32447,7 +32527,24 @@
     ctx.fillStyle = 'rgba(160,185,220,0.55)';
     ctx.fillText('up/down moves  ·  left/right adjusts  ·  Enter toggles  ·  Esc back',
                  box.x + 30, box.y + box.h - 20);
+    /* A click on either mark brings the next row in, for a hand on the mouse. */
+    if (rows.length > fit) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffe6a8';
+      if (from > 0) ctx.fillText('▲ more', box.x + box.w - 30, box.top - 22);
+      if (from + fit < rows.length) ctx.fillText('▼ more', box.x + box.w - 30, box.y + box.h - 20);
+      if (from > 0) hot(box.x + box.w - 90, box.top - 36, 72, 20, function () {
+        var t = from - 1;
+        while (t > 0 && rows[t].kind === 'head') t--;
+        m.sel = rows[t].kind === 'head' ? firstOption() : t;
+      });
+      if (from + fit < rows.length) hot(box.x + box.w - 90, box.y + box.h - 34, 72, 20, function () { m.sel = from + fit - 1; moveOptionSel(1); });
+    }
     ctx.restore();
+    /* What a setting had to say for itself. It was written down and never
+     * drawn here, so a cockpit filter key that was refused was refused in
+     * silence. */
+    drawMenuNote(ctx, box, m.note);
   }
 
   /* ---- the title card ----------------------------------------------------
@@ -32934,7 +33031,13 @@
       ['Shift + arrows', 'in the notes: select, as a drag with the mouse does'],
       ['Ctrl + Z', 'in the notes: put back the last selection taken out'],
       ['', ''],
-      ['F11', 'full screen (in the desktop build)'],
+      ['F11', 'full screen on / off'],
+    ], fullScreenHere() ? [
+      ['', 'also on the title card and in Options. It stays on until you'],
+      ['', 'switch it off: ' + (fullScreen.state.lockSeen === false
+        ? 'if Esc drops it, any key or click goes back'
+        : 'F11 again, or hold Esc')]
+    ] : [], [
       ['click a panel', 'change what that screen shows'],
       ['B', 'respawn above your start world after a crash'],
       ['H', 'close this'],
@@ -33200,6 +33303,7 @@
     resize();
     window.addEventListener('resize', resize);
     bindInput();
+    bindFullScreen();      // after it: the game has had the key or the click before full screen is asked for
 
     /* Hand the screens module everything it is allowed to touch. One call,
      * one object, and the dependency points one way: screens.js never
@@ -33344,10 +33448,10 @@
       try {
         /* The designer has the screen while it is open, unless you are
          * walking the plan it made (Walk it). */
-        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); requestAnimationFrame(frame); return; }
+        if (G.designer && !G.walk && global.Designer) { syncPointerLock(false); global.Designer.frame(ctx, G, canvas, pixelScale()); drawFullScreenNote(); requestAnimationFrame(frame); return; }
         /* So does the star view (starviewer.js): it draws the star itself,
          * through the world layer, and the world is paused behind it. */
-        if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
+        if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); drawFullScreenNote(); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
         draw();
@@ -33361,6 +33465,7 @@
         /* (glFlush is GLWorld.end, except on a covered frame that left the
          * world layer alone: see glQuietFrame.) */
         glFlush();
+        drawFullScreenNote();
       } catch (err) {
         console.error(err);
         ctx.fillStyle = '#ff8080';

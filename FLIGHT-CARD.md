@@ -65,6 +65,12 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`` ` `` | **Filters on the cockpit glass.** Each tap is the next one your ship can show: shortwave infrared, H-alpha, H-gamma, calcium K, ultraviolet, Doppler, X-ray, magnetic field, then plain sight. **Hold it** to go straight back to plain sight. A hull scanner opens infrared, hydrogen and calcium; a combat scanner Doppler; the combat analyser ultraviolet and X-rays; a magnetometer the field. The **hard X-ray/gamma laminate** opens ultraviolet and X-rays by itself. In those two an arrow on the edge of the glass points to the strongest star out of view. The field lines draw over any of them. Change the key in Options, Cockpit filter key |
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
+`F11` is full screen, on and off. In a browser it is also on the title card and
+in Options, and it hides the tabs, which the browser's own full screen may not.
+`Esc` still works in the game there: hold it, or press `F11`, to leave. If the
+browser takes full screen away (another tab, a file picker, a reload, or `Esc`
+in an older Firefox), the next key or click goes back.
+
 `1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
 always comes back to the cockpit. **The icon bar along the bottom is clickable,
 and so is everything on a screen** — the nav list, the star chart, the eject
