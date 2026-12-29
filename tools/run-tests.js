@@ -51,6 +51,24 @@
  * before. Times are wall time beside other files, so they read longer than
  * the same file alone; the record keeps the smaller of the two.
  *
+ * TWO THINGS THE FIRST REAL RUN TAUGHT (the Crawler, 2026-12-29, --jobs 4,
+ * 329 of 331 files in its two hours):
+ *
+ *   - rockwalk.test.js went red on 'one step is cheap', 154 us against a
+ *     limit of 150, and passed alone a minute later. A score of files
+ *     assert on how long something takes, and beside three others a
+ *     timing is not the code's. So with --jobs a file that fails is not
+ *     called red yet: it is run once more with nothing beside it, after
+ *     everything else, and that run is its result. A real failure fails
+ *     again and costs one rerun; the line says which it was.
+ *   - the run was stopped at its time limit two files short, and the
+ *     record of what 329 files had cost went with it, because it was
+ *     written once, at the end. It is written after every file now.
+ *
+ * And what it measured, so nobody expects four times: on four cores each
+ * file ran about half as fast again as it does alone (render 11 min for
+ * 7, berths 22 for 20), so side by side is worth perhaps twice, not four.
+ *
  * Every test file must be in exactly one group. A new test nobody added
  * here would otherwise never run, which is the failure this whole repo is
  * built to avoid — so an ungrouped or double-grouped file is itself a
@@ -79,6 +97,7 @@ var GROUPS = {
     'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js', 'test/fieldswitch.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/starviewer.test.js', 'test/stormwind.test.js', 'test/radreading.test.js',
+    'test/plasma.test.js',
     'test/crawlerplay.test.js', 'test/gpucheck.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
@@ -90,7 +109,7 @@ var GROUPS = {
     'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
-  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js'],
+  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js', 'test/ridetimetable.test.js'],
   ships: [
     'test/meshcull.test.js', 'test/outside.test.js', 'test/wingfold.test.js', 'test/wholemesh.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',
@@ -253,13 +272,23 @@ if (jobs > 1) {
 
 var results = [], t0 = Date.now(), stopped = false;
 var running = 0, usedMB = 0, lastGroup = null;
+var again = [];                         // failed beside other files: to be run alone (see the header)
+
+function saveCosts() { try { fs.writeFileSync(COSTS_FILE, JSON.stringify(costs, null, 1)); } catch (e) {} }
 
 function report(r) {
+  if (jobs > 1 && !r.ok && !r.alone && !stop) {
+    again.push({ g: r.group, f: r.file });
+    console.log('  ?    ' + pad(r.group, 9) + pad(path.basename(r.file), 30) + pad(fmtTime(r.ms), 10) +
+                'failed beside other files; to be run again alone at the end');
+    return;
+  }
   results.push(r);
   if (jobs === 1 && r.group !== lastGroup) { lastGroup = r.group; console.log('=== ' + r.group + ' (' + GROUPS[r.group].length + ') ==='); }
   var how = r.ok ? 'ok  ' : r.signal ? 'DIED' : 'FAIL';
   console.log('  ' + how + ' ' + (jobs > 1 ? pad(r.group, 9) : '') + pad(path.basename(r.file), 30) + pad(fmtTime(r.ms), 10) +
-              pad(r.rssMB === null ? 'no peak (killed?)' : Math.round(r.rssMB) + ' MB', 12) + r.tally);
+              pad(r.rssMB === null ? 'no peak (killed?)' : Math.round(r.rssMB) + ' MB', 12) + r.tally +
+              (r.alone ? (r.ok ? '   (alone; it had failed beside other files)' : '   (alone as well)') : ''));
   if (!r.ok) {
     if (r.signal) console.log('       killed by ' + r.signal + (r.signal === 'SIGKILL' ? ' — most likely out of memory' : ''));
     (r.fails.length ? r.fails.slice(0, 12) : [r.tail]).forEach(function (l) { console.log('       ' + l.trim()); });
@@ -271,6 +300,7 @@ function report(r) {
   if (r.rssMB !== null && !r.signal) {
     var was = costs[r.file];
     costs[r.file] = { ms: was && was.ms > 0 && jobs > 1 ? Math.min(was.ms, r.ms) : r.ms, mb: Math.round(Math.max(r.rssMB, jobs > 1 && was ? was.mb || 0 : 0)) };
+    saveCosts();
   }
 }
 
@@ -295,14 +325,24 @@ function pump() {
       });
     })(queue.splice(at, 1)[0]);
   }
-  if (running === 0 && (stopped || !queue.length)) finish();
+  if (running === 0 && (stopped || !queue.length)) {
+    /* Everything else is done: the ones that failed in company, one at a
+     * time, with the machine to themselves. */
+    if (!stopped && again.length) {
+      var q = again.shift();
+      running++;
+      runFile(q.f, function (r) { running--; r.group = q.g; r.alone = true; report(r); pump(); });
+      return;
+    }
+    finish();
+  }
 }
 
 var finished = false;
 function finish() {
   if (finished) return;
   finished = true;
-  try { fs.writeFileSync(COSTS_FILE, JSON.stringify(costs, null, 1)); } catch (e) {}
+  saveCosts();
   var bad = results.filter(function (r) { return !r.ok; });
   console.log('');
   if (jobs > 1) groups.forEach(function (g) {
