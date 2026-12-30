@@ -1,6 +1,7 @@
 # Faults with a place, and pressure doors
 
-Design, 2026-12-30. Status: **awaiting approval. Nothing is built.**
+Design, 2026-12-30. Status: **approved by the owner 2026-12-30. Nothing is built yet.**
+Plan for Part 1: `docs/superpowers/plans/2026-12-30-faults-with-a-place.md`.
 
 ## Why
 
@@ -119,9 +120,14 @@ still have a place there; there is simply less ship to search.
 - **From the repair console.** As today: slow, one system at a time, and
   now only on faults that have been found. The console lists each found
   fault with its room and deck, so it is also the map.
-- **Both stop at the field cap**, as today. A fault mended in the field
-  keeps a small remainder that only a yard clears. The yard clears all
-  faults and restores every system, on the same bill as now.
+- **Neither is a full repair.** The console stops a system at the field
+  cap, as today. A fault mended by hand keeps a remainder, the same
+  fraction of its own loss as the field cap leaves of a system, that only
+  a yard clears. (Settled while planning: with the cap left on the system
+  alone, a system above it could not be touched by hand at all, and most
+  marks on the wall would have been unmendable.) So going there recovers
+  more than the console, as well as sooner. The yard clears all faults
+  and restores every system, on the same bill as now.
 
 The balance to hold: the console alone must still get a ship home, so
 nobody is forced to walk. Walking has to be clearly quicker. Rates:
