@@ -18,6 +18,7 @@ require('../src/ports.js');
 ['spine-m', 'yard-m'].forEach(function (id) { global.PortGeo.load(id); });
 global.PortGeo.unload = function () { return false; };
 const H = require('./headless-boot.js');
+H.lazy = true;   // frames nobody reads are not drawn: measured for this file, see headless-boot.js (2026-12-29)
 const G = H.G, V = global.V, Sim = global.Sim, R = global.Render;
 let pass = 0, fail = 0;
 function check(name, ok, info) {
