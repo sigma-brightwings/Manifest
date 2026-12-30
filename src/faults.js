@@ -260,10 +260,82 @@
     return out;
   }
 
+  /* ---- mending by hand ---------------------------------------------------
+   * At the spot, with your own hands, faster than the console and good for
+   * faults the console will not touch (it refuses any system already over
+   * its field cap, however many small holes are in it).
+   *
+   * HOW FAST, measured before it was chosen (tools/measure-faults.js,
+   * 2026-12-30; 2,000 dust strikes and 2,000 hits from 29 guns on 23 hulls):
+   *
+   *     loss per fault      median   90th    worst
+   *     dust strike         0.372    0.514   0.550
+   *     hit in a fight      0.194    0.400   0.400
+   *     both                0.311    0.479   0.550
+   *
+   * The console takes 784 s to put back what hands put back of the median
+   * fault (523 s with an engineer). At 1/400 of a system a second, hands
+   * take 87 s for that median: 104 s for a dust strike, 54 s for a hit, 154
+   * s for the worst there is. Nine times the console, which is the point of
+   * walking there; long enough that three faults after a fight are a job
+   * and not a button. The same two things speed it as speed the console:
+   * power to the subsystems, and engineers aboard to pass the tools. */
+  var HAND_RATE = 1 / 400;
+  var WORDS = {
+    none: 'no such fault',
+    done: 'patched as far as hands can take it — a yard does the rest'
+  };
+
+  function byId(ship, id) {
+    var f = all(ship);
+    for (var i = 0; i < f.length; i++) if (f[i].id === id) return f[i];
+    return null;
+  }
+  /* What hands leave of a fault. Each fault has its own, from what it WAS:
+   * a system's field cap is one line for the whole system, and a rule like
+   * that here would make the fifth small hole unmendable because of the
+   * first four. */
+  function floorOf(f) { return REMAIN * f.loss0; }
+  function handRate(ship) {
+    var hands = Math.min(2, SS.engineers(ship) * 0.5);
+    return HAND_RATE * SS.sysMul(ship) * (1 + hands);
+  }
+  function mendRefusal(ship, id) {
+    var f = byId(ship, id);
+    if (!f) return WORDS.none;
+    if (f.loss <= floorOf(f) + EPS) return WORDS.done;
+    return null;
+  }
+  function mendEta(ship, id) {
+    var f = byId(ship, id);
+    if (!f || !SS) return 0;
+    var rate = handRate(ship);
+    return rate > 0 ? Math.max(0, f.loss - floorOf(f)) / rate : Infinity;
+  }
+  /* `dt` game seconds of work on one fault. What comes off the fault goes
+   * onto the system in the same breath, so the rule never opens. A dt of
+   * any size ends at the remainder and no further: a tab left asleep for a
+   * week must not hand back a whole ship. */
+  function mend(ship, id, dt) {
+    var f = byId(ship, id), why = mendRefusal(ship, id);
+    if (why) return { ok: false, why: why, done: !!f, loss: f ? f.loss : 0 };
+    if (!(dt > 0) || !isFinite(dt)) return { ok: true, done: false, loss: f.loss };
+    var h = SS.health(ship, f.sys);
+    var take = Math.min(handRate(ship) * dt, f.loss - floorOf(f), 1 - h);
+    if (take > 0) {
+      f.loss -= take;
+      SS.setHealth(ship, f.sys, h + take);
+      /* systems.js does the same when its own repair lands on the reactor. */
+      if (f.sys === 'reactor') SS.fit(ship);
+    }
+    return { ok: true, done: f.loss <= floorOf(f) + EPS, loss: f.loss };
+  }
+
   var Faults = {
     EPS: EPS, REMAIN: REMAIN,
     list: list, missing: missing, sync: sync, place: place, where: where, roomOf: roomOfFault,
-    INSET: INSET, CLEAR: CLEAR, CLEAR_MIN: CLEAR_MIN
+    INSET: INSET, CLEAR: CLEAR, CLEAR_MIN: CLEAR_MIN,
+    HAND_RATE: HAND_RATE, mendRefusal: mendRefusal, mend: mend, mendEta: mendEta, byId: byId
   };
   global.Faults = Faults;
   if (typeof module !== 'undefined' && module.exports) module.exports = Faults;

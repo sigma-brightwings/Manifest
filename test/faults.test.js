@@ -211,5 +211,70 @@ console.log('--- placed late, and placed again ---');
   check('a plan with no rooms, no place', Faults.place({ rooms: [], doors: [], items: [] }, 'drive', seeded(1)) === null);
 })();
 
+console.log('--- mending by hand ---');
+(function () {
+  var s = ship();
+  SS.damage(s, 'drive', 0.2); Faults.sync(s, null);
+  var f = Faults.list(s, 'drive')[0];
+  check('a fresh fault can be mended', Faults.mendRefusal(s, f.id) === null, Faults.mendRefusal(s, f.id));
+  check('an unknown one cannot, and says so', Faults.mendRefusal(s, 'drive-999') === 'no such fault' && Faults.mend(s, 'drive-999', 1).ok === false);
+  var eta = Faults.mendEta(s, f.id);
+  check('it says how long', eta > 0 && isFinite(eta), eta);
+  check('the median fault is a minute or two of work, not ten', near(eta, 0.14 / Faults.HAND_RATE, 1e-6) && Faults.HAND_RATE > SS.REPAIR_RATE * 3, Faults.HAND_RATE);
+  var r = Faults.mend(s, f.id, 1);
+  check('a second of work takes a second off', r.ok && !r.done && near(0.2 - f.loss, Faults.HAND_RATE, 1e-9), 0.2 - f.loss);
+  check('and gives it to the system', near(SS.health(s, 'drive'), 0.8 + Faults.HAND_RATE, 1e-9), SS.health(s, 'drive'));
+  rule(s, 'part way through a mend');
+  var steps = 0;
+  while (!r.done && steps < 100000) { r = Faults.mend(s, f.id, 0.5); steps++; }
+  check('small steps end at the remainder', r.done && near(f.loss, 0.06), f.loss);
+  check('having taken about as long as it said', near(steps * 0.5 + 1, eta, 1), steps * 0.5 + 1 + ' vs ' + eta);
+  check('the system has the rest back', near(SS.health(s, 'drive'), 0.94), SS.health(s, 'drive'));
+  check('what it was is still remembered', near(f.loss0, 0.2));
+  rule(s, 'after a whole mend');
+  var before = f.loss, hBefore = SS.health(s, 'drive');
+  r = Faults.mend(s, f.id, 5);
+  check('hands can do no more, in those words', r.ok === false && r.why === 'patched as far as hands can take it — a yard does the rest' && Faults.mendRefusal(s, f.id) === r.why, r.why);
+  check('and the refusal changed nothing', f.loss === before && SS.health(s, 'drive') === hBefore);
+  check('no time left on it', Faults.mendEta(s, f.id) === 0);
+
+  /* One enormous step: a save loaded after a week away, a stalled tab. */
+  var t = ship();
+  SS.damage(t, 'shields', 0.2); SS.damage(t, 'weapons', 0.5); Faults.sync(t, null);
+  var g = Faults.list(t, 'shields')[0];
+  r = Faults.mend(t, g.id, 1e7);
+  check('one huge step ends at the same figures', r.ok && r.done && near(g.loss, 0.06) && near(SS.health(t, 'shields'), 0.94), g.loss);
+  check('and no system is over whole', SS.SYSTEMS.every(function (x) { return SS.health(t, x.id) <= 1; }));
+  check('nor is another system touched', near(SS.health(t, 'weapons'), 0.5));
+  rule(t, 'after one huge step');
+  check('nonsense time mends nothing', Faults.mend(t, Faults.list(t, 'weapons')[0].id, NaN).loss === 0.5 && Faults.mend(t, Faults.list(t, 'weapons')[0].id, -5).loss === 0.5);
+
+  /* Who helps, and what power does. */
+  var a = ship(), b = ship(), c = ship();
+  [a, b, c].forEach(function (x) { SS.damage(x, 'lifesupport', 0.3); Faults.sync(x, null); });
+  b.crew = [{ role: 'engineer' }]; c.crew = [{ role: 'engineer' }];
+  var ida = Faults.list(a)[0].id;
+  check('an engineer aboard makes it shorter', Faults.mendEta(b, ida) < Faults.mendEta(a, ida), Faults.mendEta(b, ida) + ' vs ' + Faults.mendEta(a, ida));
+  var plain = Faults.mendEta(c, ida);
+  for (var i = 0; i < 4; i++) SS.push(c, 'sys');
+  check('power to the subsystems, shorter still', Faults.mendEta(c, ida) < plain, Faults.mendEta(c, ida) + ' vs ' + plain);
+
+  /* The reactor gives its power back as it is mended. */
+  var q = ship();
+  SS.damage(q, 'reactor', 0.5); Faults.sync(q, null);
+  var low = SS.pipsAvailable(q);
+  Faults.mend(q, Faults.list(q, 'reactor')[0].id, 1e7);
+  check('a mended reactor feeds more than a broken one', SS.pipsAvailable(q) > low, SS.pipsAvailable(q) + ' vs ' + low);
+  rule(q, 'after the reactor');
+
+  /* Somebody else raised the system meanwhile: the fault that is left may
+   * already be under what hands could have reached. */
+  var u = ship();
+  SS.damage(u, 'drive', 0.4); Faults.sync(u, null);
+  SS.setHealth(u, 'drive', 0.95); Faults.sync(u, null);
+  var left = Faults.list(u, 'drive')[0];
+  check('a fault already under its remainder asks for a yard', left && left.loss < Faults.REMAIN * left.loss0 && /a yard does the rest/.test(Faults.mendRefusal(u, left.id)), left && left.loss);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
