@@ -1,6 +1,6 @@
 # Faults with a place, and pressure doors
 
-Design, 2026-12-30. Status: **approved by the owner 2026-12-30. Nothing is built yet.**
+Design, 2026-12-30. Status: **approved by the owner 2026-12-30. Part 1 (faults) is built, 2026-12-30; parts 2 to 4 are not.**
 Plan for Part 1: `docs/superpowers/plans/2026-12-30-faults-with-a-place.md`.
 
 ## Why
@@ -116,6 +116,9 @@ still have a place there; there is simply less ship to search.
 ### How one is mended
 
 - **By hand, at the spot.** Stand at the fault, hold the use key. Fast.
+  (As built: the use key starts and stops the work, and it goes on while
+  you face the fault. The key only reports its press, and a typical fault
+  is a minute and a half of work. Holding instead is the owner's to ask for.)
   An engineer aboard makes it faster, as engineers already speed repairs.
 - **From the repair console.** As today: slow, one system at a time, and
   now only on faults that have been found. The console lists each found
@@ -132,6 +135,12 @@ still have a place there; there is simply less ship to search.
 The balance to hold: the console alone must still get a ship home, so
 nobody is forced to walk. Walking has to be clearly quicker. Rates:
 **measure**, against how long today's console repair takes.
+
+Measured (`tools/measure-faults.js`, 2026-12-30): the median fault after
+dust or a fight is 0.31 of a system; the console takes 784 s over it (523 s
+with an engineer); by hand, at 1/400 of a system a second, 87 s (dust 104 s,
+a fight 54 s, the worst seen 154 s). The remainder hands leave is 30% of
+the fault's own first size.
 
 ### What the player sees
 
