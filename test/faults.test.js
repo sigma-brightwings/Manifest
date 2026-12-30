@@ -180,6 +180,37 @@ hullIds.forEach(function (hullId) {
  * own door and tanks, and the fault still belongs in that room. */
 console.log('  placed closer than ' + Faults.CLEAR + ' m: ' + (Object.keys(tightBy).map(function (k) { return k + ' ' + tightBy[k]; }).join(', ') || 'none'));
 
+console.log('--- faults keep apart from each other ---');
+/* Found by the branch's review (2026-12-30): nothing kept two faults
+ * apart, and in a fighter's cockpit five weapons hits landed on one spot.
+ * The walker faces the nearest, so only the first could ever be mended by
+ * hand. Four faults in every system of every hull, three ship names each. */
+(function () {
+  var stacked = [], close = 0, pairs = 0, unplaced = 0;
+  hullIds.forEach(function (hullId) {
+    var plan = planOf(hullId);
+    ['Aster', 'Brand', 'Culver'].forEach(function (name) {
+      var s = { hullId: hullId, shipName: name, hullMax: 100, crew: [] }; SS.init(s);
+      for (var n = 0; n < 4; n++) {
+        SS.SYSTEMS.forEach(function (sd) { SS.damage(s, sd.id, 0.08); });
+        Faults.sync(s, plan, { kind: 'hit' });
+      }
+      var l = Faults.list(s);
+      for (var i = 0; i < l.length; i++) {
+        if (l[i].room === null) { unplaced++; continue; }
+        for (var j = i + 1; j < l.length; j++) {
+          if (l[j].room === null || String(l[i].deck) !== String(l[j].deck)) continue;
+          var d = Math.sqrt(Math.pow(l[i].x - l[j].x, 2) + Math.pow(l[i].z - l[j].z, 2));
+          pairs++;
+          if (d < 0.35 - 1e-9) { close++; if (stacked.length < 5) stacked.push(hullId + ' ' + l[i].id + '/' + l[j].id + ' ' + d.toFixed(2)); }
+        }
+      }
+    });
+  });
+  check('no two faults of a ship within 0.35 m of each other, on any hull', close === 0, close + ' of ' + pairs + ' pairs: ' + stacked.join(', '));
+  check('and none left without a place for want of room', unplaced === 0, unplaced);
+})();
+
 console.log('--- placed late, and placed again ---');
 (function () {
   var s = ship(), dart = planOf('dart'), carrier = planOf('carrier');

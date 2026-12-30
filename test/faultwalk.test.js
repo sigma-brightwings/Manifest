@@ -203,6 +203,16 @@ check('every other damaged system still has its row', r8.length >= 3 + 4, r8.len
 fits(c8, 'twelve faults');
 G.lsConsole = null; H.frame();
 
+console.log('--- every fault can be reached, however many a system has ---');
+/* The review's case: a fighter, hit again and again in the same system. */
+boot('fighter');
+for (var hn = 0; hn < 6; hn++) { SS.damage(G.ship, 'weapons', 0.06); SS.damage(G.ship, 'lifesupport', 0.05); H.frame(); }
+stand();
+var many = Faults.list(G.ship), unfaced = [];
+many.forEach(function (mf) { goTo(mf); if (!G.walk.near || G.walk.near.fault !== mf.id) unfaced.push(mf.id + ' got ' + (G.walk.near && (G.walk.near.fault || G.walk.near.kind))); });
+check('twelve faults aboard a fighter', many.length === 12, many.length);
+check('standing at each one, it is the one you face', unfaced.length === 0, unfaced.join(', '));
+
 console.log('--- what it costs a frame ---');
 (function () {
   var s = { hullId: 'dart', hullMax: 80, crew: [] }; SS.init(s);

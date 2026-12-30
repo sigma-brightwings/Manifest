@@ -158,15 +158,37 @@
     if (d.axis === 'x') return { x0: d.at, x1: d.at, z0: d.z0, z1: d.z1 };
     return d;
   }
-  function clearAt(plan, room, x, z, clear) {
+  /* APART FROM EACH OTHER (2026-12-30, from the branch's review). Nothing
+   * kept two faults apart: each is placed from its own stream, and a room
+   * with one clear spot gave it to every fault that came. Five weapons
+   * hits in a fighter's cockpit sat on one point, and the walker faces
+   * the nearest thing, so the first was the only one hands could reach;
+   * once it was patched the four behind it could not be mended at all.
+   * `taken` is the faults already placed. A new one keeps a mark's width
+   * from each where the room allows, and never less than APART_MIN, which
+   * is enough to face one and not the other. A room that is full sends the
+   * next fault to another room of the system, then to a passage. */
+  var APART = 0.7, APART_MIN = 0.35;
+  function clearAt(plan, room, x, z, clear, taken) {
     var i;
+    if (taken) {
+      var apart = Math.max(APART_MIN, APART * clear / CLEAR);
+      for (i = 0; i < taken.length; i++) {
+        var tk = taken[i];
+        if (!same(tk.deck, room.deck)) continue;
+        var tx = tk.x - x, tz = tk.z - z;
+        if (tx * tx + tz * tz < apart * apart) return false;
+      }
+    }
     for (i = 0; i < plan.doors.length; i++) {
       var d = plan.doors[i];
       if (same(d.deck, room.deck) && d.x0 !== undefined && gap(doorway(d), x, z) < clear) return false;
     }
     for (i = 0; i < plan.items.length; i++) {
       var it = plan.items[i];
-      if (!same(it.deck, room.deck)) continue;
+      /* A fault's own walk item (main.js walkFaults) is in this list only
+       * on a deck that has been walked; `taken` is the whole answer. */
+      if (!same(it.deck, room.deck) || it.kind === 'fault') continue;
       var dx = it.x - x, dz = it.z - z;
       if (dx * dx + dz * dz < clear * clear) return false;
       var c = it.counter;
@@ -190,7 +212,7 @@
     return { x: room.x0 + ix + t * (lx - 2 * ix), z: room.z1 - iz };
   }
   var WALLS = ['x0', 'x1', 'z0', 'z1'];
-  function placeIn(plan, room, rnd) {
+  function placeIn(plan, room, rnd, taken) {
     var i, w, p;
     function hit(clear) { return { room: room.id, deck: room.deck, x: p.x, z: p.z, wall: w, clear: clear }; }
     for (var c = 0; c < CLEARS.length; c++) {
@@ -198,7 +220,7 @@
       for (i = 0; i < TRIES; i++) {
         w = WALLS[Math.min(3, Math.floor(rnd() * 4))];
         p = spot(room, w, rnd());
-        if (clearAt(plan, room, p.x, p.z, clear)) return hit(clear);
+        if (clearAt(plan, room, p.x, p.z, clear, taken)) return hit(clear);
       }
       /* The dice found nothing (a room that is mostly door and console):
        * look along every wall in order before settling for less room. */
@@ -207,14 +229,22 @@
         var len = (w === 'x0' || w === 'x1') ? room.z1 - room.z0 : room.x1 - room.x0, n = Math.max(1, Math.ceil(len / SCAN));
         for (i = 0; i <= n; i++) {
           p = spot(room, w, i / n);
-          if (clearAt(plan, room, p.x, p.z, clear)) return hit(clear);
+          if (clearAt(plan, room, p.x, p.z, clear, taken)) return hit(clear);
         }
       }
     }
     return null;
   }
-  function place(plan, sysId, rnd) {
+  function place(plan, sysId, rnd, taken) {
     if (!plan || !plan.rooms || !plan.rooms.length) return null;
+    if (taken && taken.length) {
+      /* Clear of the others first; a ship so shot up that nowhere is, is
+       * still better with a stacked fault than with one that has no place. */
+      return placeAmong(plan, sysId, rnd, taken) || placeAmong(plan, sysId, rnd, null);
+    }
+    return placeAmong(plan, sysId, rnd, null);
+  }
+  function placeAmong(plan, sysId, rnd, taken) {
     rnd = rnd || seeded(null, sysId);
     var lists = (HOME[sysId] || []).concat(ANYWHERE);
     for (var l = 0; l < lists.length; l++) {
@@ -224,7 +254,7 @@
        * rooms does not always break in the first. */
       var start = Math.min(rooms.length - 1, Math.floor(rnd() * rooms.length));
       for (var i = 0; i < rooms.length; i++) {
-        var at = placeIn(plan, rooms[(start + i) % rooms.length], rnd);
+        var at = placeIn(plan, rooms[(start + i) % rooms.length], rnd, taken);
         if (at) return at;
       }
     }
@@ -276,14 +306,20 @@
      * plan: damage taken in the seat before the deck was ever built, an old
      * save, a new hull bought over the old one's troubles. */
     if (plan && ship.faults) {
-      for (var p = 0; p < ship.faults.length; p++) {
-        var q = ship.faults[p];
+      /* In a room of this plan AND inside it: a save can name a real
+       * room and a spot a light-year off it. Those that stand are what the
+       * rest keep clear of (clearAt), in the order they were made. */
+      var taken = [], homeless = [], p, q;
+      for (p = 0; p < ship.faults.length; p++) {
+        q = ship.faults[p];
         var in0 = roomOfFault(q, plan);
-        /* In a room of this plan AND inside it: a save can name a real
-         * room and a spot a light-year off it. */
-        if (in0 && q.x >= in0.x0 && q.x <= in0.x1 && q.z >= in0.z0 && q.z <= in0.z1) continue;
-        var at = place(plan, q.sys, opts.rnd || seeded(ship, q.id));
-        if (at) { q.room = at.room; q.deck = at.deck; q.x = at.x; q.z = at.z; q.wall = at.wall; }
+        if (in0 && q.x >= in0.x0 && q.x <= in0.x1 && q.z >= in0.z0 && q.z <= in0.z1) taken.push(q);
+        else homeless.push(q);
+      }
+      for (p = 0; p < homeless.length; p++) {
+        q = homeless[p];
+        var at = place(plan, q.sys, opts.rnd || seeded(ship, q.id), taken);
+        if (at) { q.room = at.room; q.deck = at.deck; q.x = at.x; q.z = at.z; q.wall = at.wall; taken.push(q); }
         else { q.room = null; q.deck = null; }
       }
     }
