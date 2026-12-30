@@ -169,6 +169,7 @@ require(ROOT + '/src/wing.js');           // Follow me; on its own line for the 
 require(ROOT + '/src/wingfight.js');      // Follow me, stage 2; on its own line for the same reason
 require(ROOT + '/src/shippod.js');        // the pod a lost ship leaves; on its own line for the same reason
 require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is one line that every new file edits
+require(ROOT + '/src/faults.js');         // where her damage is, aboard; on its own line for the same reason
 ['planedit', 'shipplans', 'customdeck', 'customhull', 'yarddesign', 'designerui'].forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });   // the designer's other parts
 require(ROOT + '/src/stationburn.js');
 require(ROOT + '/src/landguide.js');      // likewise

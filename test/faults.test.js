@@ -363,6 +363,22 @@ console.log('--- into a save and out again ---');
   Faults.sync(G.ship, own);
   check('a save without them loads, and the damage is found aboard', Faults.list(G.ship).length === 2 && Faults.list(G.ship).every(function (f) { return f.room !== null; }));
   rule(G.ship, 'after an older save');
+
+  console.log('--- parked, and come back to ---');
+  /* A ship you park damaged is damaged when you come back (fleet.js keeps
+   * her `sys`); the holes go with her, and do not follow you into the next. */
+  G.ship.sys = {}; G.ship.faults = []; G.ship.faultSeq = 0;
+  SS.damage(G.ship, 'shields', 0.3); Faults.sync(G.ship, own);
+  var parked = flat(Faults.list(G.ship));
+  var rec = JSON.parse(JSON.stringify(global.Fleet.record(G.ship, null, 'Parked')));
+  check('her record carries her faults', Array.isArray(rec.faults) && rec.faults.length === 1 && rec.faults[0].sys === 'shields');
+  var next = { hullId: G.ship.hullId, sys: {}, faults: [{ id: 'drive-9', sys: 'drive', loss: 0.2, loss0: 0.2, kind: 'strike', found: true, room: null, deck: null, x: 0, z: 0 }], faultSeq: 9 };
+  Faults.unpack(next, rec.faults); next.sys = rec.sys;
+  check('and stepping aboard her finds them where they were', flat(Faults.list(next)) === parked, flat(Faults.list(next)));
+  check('with none of the last ship\'s', Faults.list(next, 'drive').length === 0);
+  delete rec.faults;
+  Faults.unpack(next, rec.faults); Faults.sync(next, own);
+  check('a record from before has her damage found aboard', Faults.list(next).length === 1 && Faults.list(next)[0].sys === 'shields' && Faults.list(next)[0].room !== null);
   G.ship.sys = was.sys; G.ship.faults = was.faults; G.ship.faultSeq = was.seq;
 })();
 
