@@ -95,5 +95,121 @@ console.log('--- nothing to sync ---');
   check('the remainder is what the field cap leaves', near(Faults.REMAIN, 1 - SS.FIELD_CAP));
 })();
 
+console.log('--- where a fault goes: every hull the game has ---');
+/* The real plans, from the real game: placement is only worth anything
+ * against the rooms a player will actually walk. */
+var H = require('./headless-boot.js');
+H.start('kawartha');
+var Render = global.Render, Combat = global.Combat, Walk = global.Walk;
+function planOf(hullId) {
+  var d = Render.shipInterior(Object.assign({}, H.G.ship, { hullId: hullId }));
+  return d ? d.plan : null;
+}
+/* A small seeded stream, so a failure here is the same failure tomorrow. */
+function seeded(n) { var a = n >>> 0 || 1; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function deckView(plan, deck) { return plan.decks ? plan.decks[deck] : plan; }
+function gapTo(box, x, z) {                       // how far a point is from a box in plan
+  var dx = Math.max(box.x0 - x, 0, x - box.x1), dz = Math.max(box.z0 - z, 0, z - box.z1);
+  return Math.sqrt(dx * dx + dz * dz);
+}
+/* The way through a door: the gap in the wall, not the wide box around it
+ * that opens the door as you come up. Worked out here from the door's own
+ * numbers, not asked of faults.js, so the two can disagree. */
+function opening(d) {
+  if (d.axis === 'z') return { x0: d.x0, x1: d.x1, z0: d.at, z1: d.at };
+  if (d.axis === 'x') return { x0: d.at, x1: d.at, z0: d.z0, z1: d.z1 };
+  return d;
+}
+var PER = 20, tightBy = {};
+/* And a ship the player drew herself: three decks, from the designer. The
+ * same drawing customdeck.test.js walks through, copied so that this file
+ * does not depend on that one's order of work. */
+var SP = global.StationPlans;
+function drawn() {
+  var p = SP.blank('ship', 'Three Decks'), d0 = 'd0';
+  function put(id, x0, x1, z0, z1, decks) { var q = { uid: 'p' + (++p.seq), id: id, decks: [].concat(decks), x0: x0, x1: x1, z0: z0, z1: z1, rot: 0 }; p.pieces.push(q); return q; }
+  p.decks = [{ id: d0, y: 0 }, { id: 'd1', y: -3 }, { id: 'd2', y: -6 }]; p.pieces = []; p.doors = [];
+  var cock = put('cockpit', -1.5, 1.5, 4, 7, d0), hall = put('spine', -0.8, 0.8, -2, 4, d0), lift = put('lift', -1.2, 1.2, -4.4, -2, [d0, 'd1', 'd2']);
+  var mid = put('spine', -0.8, 0.8, -2, 5, 'd1'), eng = put('engine', -2.4, 2.4, -10, -4.4, 'd1'), ls = put('lifesupport', 0.8, 3.4, 0, 3, 'd1'), quart = put('quarters', -4.8, -0.8, -1, 3, 'd1'), radio = put('ship:radio', 0.8, 2.8, 1, 3, d0);
+  var hold = put('cargo', -3, 3, -10, -4.4, 'd2'), lock = put('airlock', -1.3, 1.3, -2, 4, 'd2'), store = put('ship:stores', -1.3, 1.3, 4, 7, 'd2');
+  [[cock, hall], [hall, lift], [mid, lift], [mid, ls], [mid, quart], [eng, lift], [radio, hall], [hold, lift], [lock, lift]].forEach(function (d) { var r = SP.addDoor(p, d[0].uid, d[1].uid, 'door'); if (!r.ok) console.log('door', d[0].id, d[1].id, r.why); });
+  var l = SP.addLadder(p, mid.uid, store.uid, 0, 4.5); if (!l.ok) console.log('ladder', l.why);
+  return p;
+}
+var own = global.CustomHull.register(drawn());
+check('the drawn ship can be built', own.ok, own.why);
+var hullIds = Object.keys(Combat.HULLS);
+if (own.ok && hullIds.indexOf(own.id) < 0) hullIds.push(own.id);   // a drawn hull is looked up, not listed
+hullIds.forEach(function (hullId) {
+  var plan = planOf(hullId), rnd = seeded(hullId.length * 7919 + 13);
+  if (!plan) { check(hullId + ' has an interior to place in', false); return; }
+  var bad = { room: 0, door: 0, item: 0, stand: 0, nul: 0, tier: 0 }, tight = 0, n = 0, lsIn = 0, lsRooms = plan.rooms.filter(function (r) { return r.kind === 'lifesupport'; }).length;
+  SS.SYSTEMS.forEach(function (sys) {
+    for (var i = 0; i < PER; i++) {
+      var at = Faults.place(plan, sys.id, rnd); n++;
+      if (!at) { bad.nul++; continue; }
+      var room = plan.rooms.filter(function (r) { return r.id === at.room && String(r.deck) === String(at.deck); })[0];
+      if (!room || at.x < room.x0 || at.x > room.x1 || at.z < room.z0 || at.z > room.z1) { bad.room++; continue; }
+      if (sys.id === 'lifesupport' && room.kind === 'lifesupport') lsIn++;
+      if (!(at.clear >= Faults.CLEAR_MIN && at.clear <= Faults.CLEAR)) bad.tier++;
+      if (at.clear < Faults.CLEAR) tight++;
+      plan.doors.forEach(function (d) { if (String(d.deck) === String(at.deck) && d.x0 !== undefined && gapTo(opening(d), at.x, at.z) < at.clear - 1e-9) bad.door++; });
+      plan.items.forEach(function (it) { if (String(it.deck) === String(at.deck) && Math.hypot(it.x - at.x, it.z - at.z) < at.clear - 1e-9) bad.item++; });
+      /* Somewhere to stand within a metre: E reaches 1.8 m (walk.js REACH),
+       * so a metre is a fault you can plainly get at. Searched on a grid,
+       * because the ground beside a tank is a strip a few probes miss. */
+      var dv = deckView(plan, at.deck), ok = false;
+      for (var gx = -1; gx <= 1.0001 && !ok; gx += 0.1) for (var gz = -1; gz <= 1.0001 && !ok; gz += 0.1) {
+        ok = gx * gx + gz * gz <= 1.0001 && Walk.standable(dv, at.x + gx, at.z + gz, true);
+      }
+      if (!ok) bad.stand++;
+    }
+  });
+  check(hullId + ': every fault has a place', bad.nul === 0, bad.nul + ' of ' + n);
+  check(hullId + ': inside a room of her own', bad.room === 0, bad.room);
+  check(hullId + ': a clearance it can name', bad.tier === 0, bad.tier);
+  if (tight) tightBy[hullId] = tight + '/' + n;
+  check(hullId + ': clear of every doorway', bad.door === 0, bad.door);
+  check(hullId + ': clear of everything you use', bad.item === 0, bad.item);
+  check(hullId + ': within a metre of somewhere to stand', bad.stand === 0, bad.stand);
+  if (lsRooms) check(hullId + ': life support faults are in life support', lsIn === PER, lsIn + ' of ' + PER);
+});
+
+/* MEASURED, not asserted: how often a room was too small for the full
+ * clearance. A crawlspace 0.8 m wide cannot keep anything 0.6 m from its
+ * own door and tanks, and the fault still belongs in that room. */
+console.log('  placed closer than ' + Faults.CLEAR + ' m: ' + (Object.keys(tightBy).map(function (k) { return k + ' ' + tightBy[k]; }).join(', ') || 'none'));
+
+console.log('--- placed late, and placed again ---');
+(function () {
+  var s = ship(), dart = planOf('dart'), carrier = planOf('carrier');
+  SS.damage(s, 'drive', 0.3);
+  var threw = false;
+  try { Faults.sync(s, null); } catch (e) { threw = true; }
+  var f = Faults.list(s)[0];
+  check('damage with no plan to hand does not throw', !threw);
+  check('and leaves the fault unplaced', f && f.room === null);
+  check('which says so in words', Faults.where(f, null) === 'not yet found aboard' && Faults.where(f, dart) === 'not yet found aboard');
+  Faults.sync(s, dart, { rnd: seeded(5) });
+  check('the next sync with a plan places it', f.room !== null && dart.rooms.some(function (r) { return r.id === f.room; }), f.room);
+  check('and then it can say where', /\S/.test(Faults.where(f, dart)) && Faults.where(f, dart) !== 'not yet found aboard', Faults.where(f, dart));
+  var was = { x: f.x, z: f.z, room: f.room };
+  Faults.sync(s, dart, { rnd: seeded(99) });
+  check('a placed fault stays where it is', f.x === was.x && f.z === was.z && f.room === was.room);
+
+  /* A new hull under the same damage: nothing is lost, everything is found again. */
+  SS.damage(s, 'lifesupport', 0.2); Faults.sync(s, dart, { rnd: seeded(6) });
+  var losses = Faults.list(s).map(function (x) { return x.loss; }).join(',');
+  Faults.sync(s, carrier, { rnd: seeded(7) });
+  var moved = Faults.list(s);
+  check('another hull: every fault is in one of HER rooms', moved.every(function (x) { return carrier.rooms.some(function (r) { return r.id === x.room && String(r.deck) === String(x.deck); }); }),
+        moved.map(function (x) { return x.room + '@' + x.deck; }).join(' '));
+  check('and none changed size', moved.map(function (x) { return x.loss; }).join(',') === losses);
+  rule(s, 'after a change of hull');
+
+  check('no interior, no place', Faults.place(null, 'drive', seeded(1)) === null);
+  check('a plan with no rooms, no place', Faults.place({ rooms: [], doors: [], items: [] }, 'drive', seeded(1)) === null);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

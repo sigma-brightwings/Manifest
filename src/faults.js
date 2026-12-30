@@ -67,7 +67,160 @@
     return sysId + '-' + ship.faultSeq;
   }
 
-  /* Make the rule true again. `plan` may be null (Task 2 places with it). */
+  /* ---- where a fault goes -------------------------------------------------
+   * `plan` is a ship's whole deck plan as shipdeck.js makes it: every room,
+   * door and thing to use on every deck, each carrying its `deck`.
+   *
+   * A system's faults turn up where that system is, so a player learns her
+   * ship: the air is always the scrubber room, the drive is always aft.
+   * Each list is tried in order and the first that has any room wins; a
+   * hull with none of them falls back to a passage, and a hull with no
+   * passage to anywhere at all, so every hull places every fault. */
+  function isKind(k) { return function (r) { return r.kind === k; }; }
+  function isSub() { var subs = arguments; return function (r) { return r.kind === 'naval' && Array.prototype.indexOf.call(subs, r.sub) >= 0; }; }
+  function hasStation(role) {
+    return function (r, plan) {
+      for (var i = 0; i < plan.items.length; i++) {
+        var it = plan.items[i];
+        if (it.kind === 'station' && it.role === role && same(it.deck, r.deck) &&
+            it.x >= r.x0 && it.x <= r.x1 && it.z >= r.z0 && it.z <= r.z1) return true;
+      }
+      return false;
+    };
+  }
+  var HOME = {
+    lifesupport: [isKind('lifesupport')],
+    reactor: [isSub('reactor', 'reactorctl'), isKind('engine')],
+    drive: [isSub('engine'), isKind('engine'), isSub('reactor', 'reactorctl')],
+    shields: [hasStation('engineer'), isSub('dccentral', 'repair', 'aux'), isKind('engine')],
+    weapons: [hasStation('gunner'), isSub('magazine', 'cic'), isKind('bridgedeck')]
+  };
+  var ANYWHERE = [function (r) { return r.kind === 'passage' || (r.kind === 'naval' && (r.sub === 'passage' || r.sub === 'cross')); },
+                  function (r) { return r.kind !== 'lift' && r.kind !== 'airlock'; },
+                  function () { return true; }];
+
+  /* How far off the wall the fault's spot is: where you stand to work on
+   * it, not the wall itself, so walk.js will let you get there. */
+  var INSET = 0.4;
+  /* Clear of a doorway and of anything you use by this much, so a fault
+   * never sits in the way through and E at a console is never E at a fault.
+   *
+   * Measured before it was kept (doctrine 6): with the one figure, eleven
+   * of the twenty-three hulls could not place a life support fault in life
+   * support at all. A scout's scrubber space is a crawlway 0.8 m wide with
+   * a door, a console and the tanks in it; nothing in there is 0.6 m from
+   * everything. Where the fault is matters more than the margin, so a room
+   * is tried at each clearance in turn before it is given up for the next
+   * kind of room, and the fault remembers which it got. */
+  var CLEAR = 0.6, CLEARS = [0.6, 0.45, 0.3], CLEAR_MIN = 0.3;
+  /* Not inside the solid part of a console, a tank or a bed. */
+  var SOLID = 0.15;
+  var TRIES = 16, SCAN = 0.25;
+
+  function same(a, b) { return String(a) === String(b); }
+  function gap(box, x, z) {
+    var dx = Math.max(box.x0 - x, 0, x - box.x1), dz = Math.max(box.z0 - z, 0, z - box.z1);
+    return Math.sqrt(dx * dx + dz * dz);
+  }
+  /* The way through a door is the gap in the wall. A door's own box is
+   * much wider than that: it is the ground that opens the door as you walk
+   * up, 0.9 m either side, and keeping clear of all of it left a 2 m room
+   * with nowhere to put anything. */
+  function doorway(d) {
+    if (d.axis === 'z') return { x0: d.x0, x1: d.x1, z0: d.at, z1: d.at };
+    if (d.axis === 'x') return { x0: d.at, x1: d.at, z0: d.z0, z1: d.z1 };
+    return d;
+  }
+  function clearAt(plan, room, x, z, clear) {
+    var i;
+    for (i = 0; i < plan.doors.length; i++) {
+      var d = plan.doors[i];
+      if (same(d.deck, room.deck) && d.x0 !== undefined && gap(doorway(d), x, z) < clear) return false;
+    }
+    for (i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i];
+      if (!same(it.deck, room.deck)) continue;
+      var dx = it.x - x, dz = it.z - z;
+      if (dx * dx + dz * dz < clear * clear) return false;
+      var c = it.counter;
+      if (c && x > c[0] - SOLID && x < c[2] + SOLID && z > c[1] - SOLID && z < c[3] + SOLID) return false;
+    }
+    /* Another room's box over this spot (a lift car in a lobby, a well):
+     * the fault would be in two rooms at once. */
+    for (i = 0; i < plan.rooms.length; i++) {
+      var o = plan.rooms[i];
+      if (o !== room && same(o.deck, room.deck) && x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1) return false;
+    }
+    return true;
+  }
+  /* A spot `t` of the way along wall `w` of a room, INSET off it. */
+  function spot(room, w, t) {
+    var lx = room.x1 - room.x0, lz = room.z1 - room.z0;
+    var ix = Math.min(INSET, lx / 2), iz = Math.min(INSET, lz / 2);
+    if (w === 'x0') return { x: room.x0 + ix, z: room.z0 + iz + t * (lz - 2 * iz) };
+    if (w === 'x1') return { x: room.x1 - ix, z: room.z0 + iz + t * (lz - 2 * iz) };
+    if (w === 'z0') return { x: room.x0 + ix + t * (lx - 2 * ix), z: room.z0 + iz };
+    return { x: room.x0 + ix + t * (lx - 2 * ix), z: room.z1 - iz };
+  }
+  var WALLS = ['x0', 'x1', 'z0', 'z1'];
+  function placeIn(plan, room, rnd) {
+    var i, w, p;
+    function hit(clear) { return { room: room.id, deck: room.deck, x: p.x, z: p.z, wall: w, clear: clear }; }
+    for (var c = 0; c < CLEARS.length; c++) {
+      var clear = CLEARS[c];
+      for (i = 0; i < TRIES; i++) {
+        w = WALLS[Math.min(3, Math.floor(rnd() * 4))];
+        p = spot(room, w, rnd());
+        if (clearAt(plan, room, p.x, p.z, clear)) return hit(clear);
+      }
+      /* The dice found nothing (a room that is mostly door and console):
+       * look along every wall in order before settling for less room. */
+      for (var k = 0; k < 4; k++) {
+        w = WALLS[k];
+        var len = (w === 'x0' || w === 'x1') ? room.z1 - room.z0 : room.x1 - room.x0, n = Math.max(1, Math.ceil(len / SCAN));
+        for (i = 0; i <= n; i++) {
+          p = spot(room, w, i / n);
+          if (clearAt(plan, room, p.x, p.z, clear)) return hit(clear);
+        }
+      }
+    }
+    return null;
+  }
+  function place(plan, sysId, rnd) {
+    if (!plan || !plan.rooms || !plan.rooms.length) return null;
+    rnd = rnd || Math.random;
+    var lists = (HOME[sysId] || []).concat(ANYWHERE);
+    for (var l = 0; l < lists.length; l++) {
+      var rooms = plan.rooms.filter(function (r) { return lists[l](r, plan); });
+      if (!rooms.length) continue;
+      /* Start at a room the dice pick and go round, so a system with three
+       * rooms does not always break in the first. */
+      var start = Math.min(rooms.length - 1, Math.floor(rnd() * rooms.length));
+      for (var i = 0; i < rooms.length; i++) {
+        var at = placeIn(plan, rooms[(start + i) % rooms.length], rnd);
+        if (at) return at;
+      }
+    }
+    return null;
+  }
+  function roomOfFault(f, plan) {
+    if (!f || f.room === null || !plan || !plan.rooms) return null;
+    for (var i = 0; i < plan.rooms.length; i++) {
+      var r = plan.rooms[i];
+      if (r.id === f.room && same(r.deck, f.deck)) return r;
+    }
+    return null;
+  }
+  /* In words, for a line, a console row and a label. */
+  function where(f, plan) {
+    var r = roomOfFault(f, plan);
+    if (!r) return 'not yet found aboard';
+    var deckName = plan.deckName && plan.deckName[r.deck];
+    return (r.label || r.id) + (plan.decks ? ', ' + (deckName || r.deck) + ' deck' : '');
+  }
+
+  /* Make the rule true again. `plan` may be null: a fault then waits,
+   * unplaced, for the first sync that has one. */
   function sync(ship, plan, opts) {
     var out = { added: [], cleared: [] };
     if (!ship || !SS) return out;
@@ -92,12 +245,25 @@
         }
       }
     }
+    /* A PLACE for every fault that has none, or whose room is not in this
+     * plan: damage taken in the seat before the deck was ever built, an old
+     * save, a new hull bought over the old one's troubles. */
+    if (plan && ship.faults) {
+      for (var p = 0; p < ship.faults.length; p++) {
+        var q = ship.faults[p];
+        if (roomOfFault(q, plan)) continue;
+        var at = place(plan, q.sys, opts.rnd);
+        if (at) { q.room = at.room; q.deck = at.deck; q.x = at.x; q.z = at.z; q.wall = at.wall; }
+        else { q.room = null; q.deck = null; }
+      }
+    }
     return out;
   }
 
   var Faults = {
     EPS: EPS, REMAIN: REMAIN,
-    list: list, missing: missing, sync: sync
+    list: list, missing: missing, sync: sync, place: place, where: where, roomOf: roomOfFault,
+    INSET: INSET, CLEAR: CLEAR, CLEAR_MIN: CLEAR_MIN
   };
   global.Faults = Faults;
   if (typeof module !== 'undefined' && module.exports) module.exports = Faults;
