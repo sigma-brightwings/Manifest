@@ -276,5 +276,95 @@ console.log('--- mending by hand ---');
   check('a fault already under its remainder asks for a yard', left && left.loss < Faults.REMAIN * left.loss0 && /a yard does the rest/.test(Faults.mendRefusal(u, left.id)), left && left.loss);
 })();
 
+console.log('--- into a save and out again ---');
+(function () {
+  var Save = global.Save, dart = planOf('dart');
+  check('the save version has not moved', Save.VERSION === 6, Save.VERSION);
+  function flat(x) { return x.map(function (f) { return [f.id, f.sys, f.loss, f.loss0, f.kind, f.found, f.room, f.deck, f.x, f.z, f.wall].join('|'); }).join('  '); }
+
+  var s = ship();
+  SS.damage(s, 'drive', 0.3); Faults.sync(s, dart);
+  SS.damage(s, 'lifesupport', 0.25); Faults.sync(s, dart, { kind: 'hit' });
+  Faults.mend(s, Faults.list(s, 'drive')[0].id, 20);
+  var packed = JSON.parse(JSON.stringify(Faults.pack(s)));
+  var t = ship(); t.sys = JSON.parse(JSON.stringify(s.sys));
+  Faults.unpack(t, packed);
+  check('what was packed comes back the same', flat(Faults.list(t)) === flat(Faults.list(s)) && Faults.list(t).length === 2, flat(Faults.list(t)));
+  check('and syncing it changes nothing', (function () { var r = Faults.sync(t, dart); return !r.added.length && !r.cleared.length && flat(Faults.list(t)) === flat(Faults.list(s)); })());
+  SS.damage(t, 'drive', 0.1); Faults.sync(t, dart);
+  var ids = Faults.list(t).map(function (f) { return f.id; });
+  check('a fault after the reload gets a name nobody has', ids.length === 3 && ids.filter(function (x, i) { return ids.indexOf(x) === i; }).length === 3, ids.join(','));
+  check('a whole ship packs to nothing', Faults.pack(ship()) === null);
+
+  console.log('--- a save from before there were faults ---');
+  function old() { var o = ship(); o.shipName = 'Marigold'; o.sys = { drive: 0.55, shields: 0.8, reactor: 1 }; Faults.unpack(o, undefined); Faults.sync(o, dart); return o; }
+  var a = old(), b = old();
+  check('one fault for each damaged system', Faults.list(a).length === 2 && Faults.list(a, 'drive').length === 1 && Faults.list(a, 'shields').length === 1, Faults.list(a).length);
+  check('known about, and somewhere', Faults.list(a).every(function (f) { return f.found === true && f.room !== null; }));
+  check('the same place every time it is loaded', flat(Faults.list(a)) === flat(Faults.list(b)), flat(Faults.list(a)) + '   vs   ' + flat(Faults.list(b)));
+  rule(a, 'on an old save');
+  var c = ship(); c.shipName = 'Bramble'; c.sys = { drive: 0.55, shields: 0.8 }; Faults.unpack(c, undefined); Faults.sync(c, dart);
+  check('another ship of the same hull is hurt somewhere of her own', flat(Faults.list(c)) !== flat(Faults.list(a)));
+  check('the stream is seeded, not the clock', (function () { var r1 = Faults.seeded(a), r2 = Faults.seeded(a); return r1() === r2() && typeof r1() === 'number'; })());
+
+  console.log('--- a save from a stranger ---');
+  function hostile(name, data, sys) {
+    var h = ship(); h.sys = sys || { drive: 0.5, weapons: 0.9 };
+    var threw = null;
+    try { Faults.unpack(h, data); Faults.sync(h, dart); } catch (e) { threw = e.message; }
+    check(name + ': nothing thrown', threw === null, threw);
+    var l = Faults.list(h);
+    check(name + ': every fault left is a real one', l.length <= Faults.MAX + SS.SYSTEMS.length && l.every(function (f) {
+      return SS.BY_ID[f.sys] && isFinite(f.loss) && f.loss > 0 && f.loss <= 1 && f.loss0 >= f.loss && /^(strike|hit|wear|breach)$/.test(f.kind) &&
+        typeof f.id === 'string' && f.id.length < 40 && typeof f.found === 'boolean' && isFinite(f.x) && isFinite(f.z) &&
+        dart.rooms.some(function (r) { return r.id === f.room && f.x >= r.x0 && f.x <= r.x1 && f.z >= r.z0 && f.z <= r.z1; });
+    }), JSON.stringify(l).slice(0, 200));
+    var uniq = {}; l.forEach(function (f) { uniq[f.id] = 1; });
+    check(name + ': no two share a name', Object.keys(uniq).length === l.length);
+    rule(h, 'after ' + name);
+    return h;
+  }
+  hostile('not a list', { length: 3, 0: {} });
+  hostile('a word', 'faults');
+  hostile('a number', 7);
+  hostile('nothings', [null, undefined, 0, 'x', [], {}]);
+  hostile('a loss that is not a number', [{ id: 'drive-1', sys: 'drive', loss: NaN, loss0: 0.5 }]);
+  hostile('a loss of fifty', [{ id: 'drive-1', sys: 'drive', loss: 50, loss0: 50 }]);
+  hostile('a loss below nothing', [{ id: 'drive-1', sys: 'drive', loss: -0.5, loss0: 0.5 }]);
+  hostile('a system there is none of', [{ id: 'warp-1', sys: 'warp', loss: 0.5, loss0: 0.5 }, { id: 'x-2', sys: '__proto__', loss: 0.5, loss0: 0.5 }]);
+  hostile('a place off the ship', [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.5, room: 'engine', deck: 'main', x: 1e300, z: -1e300 }]);
+  hostile('a place that is not a number', [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.5, room: 'engine', deck: 'main', x: 'left', z: {} }]);
+  hostile('a room with a name a page long', [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.5, room: new Array(5000).join('r'), deck: new Array(5000).join('d'), x: 0, z: 0 }]);
+  hostile('names that are not names', [{ id: { toString: function () { throw new Error('ran'); } }, sys: 'drive', loss: 0.25, loss0: 0.25 }, { id: new Array(999).join('i'), sys: 'drive', loss: 0.25, loss0: 0.25 }]);
+  hostile('two with one name', [{ id: 'drive-1', sys: 'drive', loss: 0.25, loss0: 0.25 }, { id: 'drive-1', sys: 'drive', loss: 0.25, loss0: 0.25 }]);
+  hostile('a kind there is none of', [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.1, kind: '<img src=x onerror=alert(1)>', found: 'yes', wall: 'ceiling' }]);
+  var many = []; for (var i = 0; i < 10000; i++) many.push({ id: 'drive-' + i, sys: 'drive', loss: 0.01, loss0: 0.01 });
+  var big = hostile('ten thousand of them', many);
+  check('ten thousand: only so many are kept', Faults.list(big).length <= 65, Faults.list(big).length);
+  var more = hostile('more damage than the ship has', [{ id: 'drive-1', sys: 'drive', loss: 0.9, loss0: 0.9 }, { id: 'reactor-2', sys: 'reactor', loss: 0.4, loss0: 0.4 }]);
+  check('a fault the systems do not bear out is gone', Faults.list(more, 'reactor').length === 0 && near(Faults.missing(more, 'drive'), 0.5));
+  check('a bad kind reads as a strike', (function () { var h = ship(); h.sys = { drive: 0.5 }; Faults.unpack(h, [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.5, kind: 'zzz' }]); return Faults.list(h)[0].kind === 'strike'; })());
+  check('a hidden fault stays hidden', (function () { var h = ship(); h.sys = { drive: 0.5 }; Faults.unpack(h, [{ id: 'drive-1', sys: 'drive', loss: 0.5, loss0: 0.5, kind: 'wear', found: false }]); return Faults.list(h)[0].found === false && Faults.list(h)[0].kind === 'wear'; })());
+
+  console.log('--- through the real save ---');
+  var G = H.G, was = { sys: G.ship.sys, faults: G.ship.faults, seq: G.ship.faultSeq };
+  var own = Render.shipInterior(G.ship).plan;
+  G.ship.sys = {}; G.ship.faults = []; G.ship.faultSeq = 0;
+  SS.damage(G.ship, 'drive', 0.3); SS.damage(G.ship, 'weapons', 0.2); Faults.sync(G.ship, own);
+  var want = flat(Faults.list(G.ship));
+  var snap = JSON.parse(JSON.stringify(Save.snapshot(G)));
+  check('the save carries them', Array.isArray(snap.ship.faults) && snap.ship.faults.length === 2, JSON.stringify(snap.ship.faults).slice(0, 120));
+  check('and is still version 6', snap.v === 6, snap.v);
+  G.ship.faults = []; G.ship.faultSeq = 0; G.ship.sys = {};
+  Save.restore(G, snap);
+  check('and a restore puts them back', flat(Faults.list(G.ship)) === want, flat(Faults.list(G.ship)) + '   wanted   ' + want);
+  delete snap.ship.faults;
+  Save.restore(G, snap);
+  Faults.sync(G.ship, own);
+  check('a save without them loads, and the damage is found aboard', Faults.list(G.ship).length === 2 && Faults.list(G.ship).every(function (f) { return f.room !== null; }));
+  rule(G.ship, 'after an older save');
+  G.ship.sys = was.sys; G.ship.faults = was.faults; G.ship.faultSeq = was.seq;
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

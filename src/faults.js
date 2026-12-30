@@ -46,6 +46,33 @@
   var REMAIN = SS ? 1 - SS.FIELD_CAP : 0.3;
   var KINDS = { strike: 1, hit: 1, wear: 1, breach: 1 };
 
+  /* ---- the dice ----------------------------------------------------------
+   * Where a fault lands is a pure function of whose ship it is and which
+   * fault it is (doctrine 1): never Math.random, so the same save loaded
+   * twice finds the same damage in the same corridor, and a save from
+   * before there were faults is not hurt somewhere new on every load.
+   * Its own stream, named for nothing else (doctrine 2): no draw here is
+   * one that generation or the dust was counting on.
+   *
+   * RNG is looked up when asked for, not when this file loads: under node
+   * a test may load rng.js after this. */
+  function rngClass() {
+    if (global.RNG) return global.RNG;
+    if (typeof require === 'function') { try { return require('./rng.js'); } catch (e) { /* the fallback below */ } }
+    return null;
+  }
+  function seeded(ship, salt) {
+    var label = 'faults:' + String((ship && (ship.shipName || ship.hullId)) || '') + (salt ? ':' + salt : '');
+    var R = rngClass();
+    if (R) { var r = new R(label); return function () { return r.next(); }; }
+    /* No rng.js at all (it is always there in the game): still not the
+     * clock. A small hash and mulberry32, the same shape rng.js uses. */
+    var h = 2166136261;
+    for (var i = 0; i < label.length; i++) h = Math.imul(h ^ label.charCodeAt(i), 16777619);
+    var a2 = h >>> 0;
+    return function () { a2 = (a2 + 0x6D2B79F5) >>> 0; var t = a2; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
   function all(ship) { return (ship && ship.faults) || []; }
 
   function list(ship, sysId) {
@@ -188,7 +215,7 @@
   }
   function place(plan, sysId, rnd) {
     if (!plan || !plan.rooms || !plan.rooms.length) return null;
-    rnd = rnd || Math.random;
+    rnd = rnd || seeded(null, sysId);
     var lists = (HOME[sysId] || []).concat(ANYWHERE);
     for (var l = 0; l < lists.length; l++) {
       var rooms = plan.rooms.filter(function (r) { return lists[l](r, plan); });
@@ -251,8 +278,11 @@
     if (plan && ship.faults) {
       for (var p = 0; p < ship.faults.length; p++) {
         var q = ship.faults[p];
-        if (roomOfFault(q, plan)) continue;
-        var at = place(plan, q.sys, opts.rnd);
+        var in0 = roomOfFault(q, plan);
+        /* In a room of this plan AND inside it: a save can name a real
+         * room and a spot a light-year off it. */
+        if (in0 && q.x >= in0.x0 && q.x <= in0.x1 && q.z >= in0.z0 && q.z <= in0.z1) continue;
+        var at = place(plan, q.sys, opts.rnd || seeded(ship, q.id));
         if (at) { q.room = at.room; q.deck = at.deck; q.x = at.x; q.z = at.z; q.wall = at.wall; }
         else { q.room = null; q.deck = null; }
       }
@@ -331,11 +361,64 @@
     return { ok: true, done: f.loss <= floorOf(f) + EPS, loss: f.loss };
   }
 
+  /* ---- saves --------------------------------------------------------------
+   * Additive (doctrine 4): a field beside `sys`, and the version stays 6.
+   * A save without it is every save made before 2026-12-30; it loads with
+   * no faults, and the first sync gives each damaged system one, found,
+   * where the seeded stream puts it.
+   *
+   * A save file is a letter from a stranger (doctrine 7). unpack copies the
+   * fields it knows, one at a time, into objects it made itself; nothing a
+   * save says is kept that is not a number in range, one of a few known
+   * words, or a short string that is only ever compared and drawn as text.
+   * Whatever is thrown away, sync puts the rule right afterwards. */
+  var MAX = 64, NAME = /^[a-z]+-[0-9]{1,9}$/;
+  function pack(ship) {
+    var f = all(ship);
+    if (!f.length) return null;
+    return f.map(function (x) {
+      return { id: x.id, sys: x.sys, loss: x.loss, loss0: x.loss0, kind: x.kind, found: x.found,
+               room: x.room, deck: x.deck, x: x.x, z: x.z, wall: x.wall || null };
+    });
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function word(v) { return typeof v === 'string' && v.length > 0 && v.length < 64; }
+  function unpack(ship, data) {
+    if (!ship) return;
+    var out = [], seen = Object.create(null), top = 0, i;
+    if (Array.isArray(data) && SS) {
+      for (i = 0; i < data.length && out.length < MAX; i++) {
+        var d = data[i];
+        if (!d || typeof d !== 'object') continue;
+        /* hasOwnProperty: "__proto__" is in every object, and is no system. */
+        if (typeof d.sys !== 'string' || !Object.prototype.hasOwnProperty.call(SS.BY_ID, d.sys)) continue;
+        if (!num(d.loss) || !(d.loss > 0) || d.loss > 1) continue;
+        var f = { id: null, sys: d.sys, loss: d.loss,
+                  loss0: num(d.loss0) && d.loss0 >= d.loss && d.loss0 <= 1 ? d.loss0 : d.loss,
+                  kind: typeof d.kind === 'string' && Object.prototype.hasOwnProperty.call(KINDS, d.kind) ? d.kind : 'strike',
+                  found: d.found !== false, room: null, deck: null, x: 0, z: 0 };
+        if (word(d.room) && word(d.deck) && num(d.x) && num(d.z) && WALLS.indexOf(d.wall) >= 0) {
+          f.room = d.room; f.deck = d.deck; f.x = d.x; f.z = d.z; f.wall = d.wall;
+        }
+        if (typeof d.id === 'string' && d.id.length < 40 && NAME.test(d.id) && d.id.indexOf(d.sys + '-') === 0 && !seen[d.id]) {
+          f.id = d.id; seen[d.id] = true;
+          top = Math.max(top, parseInt(d.id.slice(d.sys.length + 1), 10) || 0);
+        }
+        out.push(f);
+      }
+    }
+    ship.faults = out;
+    ship.faultSeq = top;
+    /* Names the save did not give, or gave twice, after the highest it did. */
+    for (i = 0; i < out.length; i++) if (!out[i].id) out[i].id = nextId(ship, out[i].sys);
+  }
+
   var Faults = {
     EPS: EPS, REMAIN: REMAIN,
     list: list, missing: missing, sync: sync, place: place, where: where, roomOf: roomOfFault,
     INSET: INSET, CLEAR: CLEAR, CLEAR_MIN: CLEAR_MIN,
-    HAND_RATE: HAND_RATE, mendRefusal: mendRefusal, mend: mend, mendEta: mendEta, byId: byId
+    HAND_RATE: HAND_RATE, mendRefusal: mendRefusal, mend: mend, mendEta: mendEta, byId: byId,
+    pack: pack, unpack: unpack, seeded: seeded, MAX: MAX
   };
   global.Faults = Faults;
   if (typeof module !== 'undefined' && module.exports) module.exports = Faults;
