@@ -160,6 +160,49 @@ goTo(fs[0]);
 check('on its deck, the fault is there to use', faultItems().some(function (i) { return i.fault === fs[0].id; }) && G.walk.near && G.walk.near.fault === fs[0].id, G.walk.near && G.walk.near.label);
 check('and its label says which deck in no more words than it needs', G.walk.near && G.walk.near.label.length < 90, G.walk.near && G.walk.near.label);
 
+console.log('--- the console lists them ---');
+boot('dart');
+stand();
+SS.damage(G.ship, 'reactor', 0.25); H.frame();
+SS.damage(G.ship, 'reactor', 0.1); H.frame();
+function consoleFrame() { G.lsConsole = { sel: 0 }; H.boxes = true; H.frame(); var b = H.textBoxes.slice(), t = H.texts.slice(); H.boxes = false; return { boxes: b, texts: t }; }
+function faultRows(c) { return c.texts.filter(function (t) { return /^\s*└/.test(t); }); }
+function boxOf(c, re) { return c.boxes.filter(function (b) { return re.test(b.s); })[0]; }
+var c2 = consoleFrame(), rws = faultRows(c2), rf = Faults.list(G.ship, 'reactor');
+check('two reactor faults, two rows', rws.length === 2, rws.join(' | '));
+check('each names its room', rf.every(function (x) { return rws.some(function (t) { return t.indexOf(Faults.where(x, whole())) >= 0; }); }), rws.join(' | ') + '   wanted ' + Faults.where(rf[0], whole()));
+check('the bigger one first, with its size', /25\s*%/.test(rws[0]) && /10\s*%/.test(rws[1]), rws.join(' | '));
+check('and what hands would take over it', c2.texts.some(function (t) { return /^by hand\s+\d/.test(t); }), c2.texts.filter(function (t) { return /hand/.test(t); }).join(' | '));
+var rowY = c2.boxes.filter(function (b) { return /^\s*└/.test(b.s); }).map(function (b) { return b.y0; });
+var reactorY = boxOf(c2, /\d Reactor$/), driveY = boxOf(c2, /\d Drive$/);
+check('under the reactor\'s row and above the next system\'s', reactorY && driveY && rowY.every(function (y) { return y > reactorY.y0 && y < driveY.y0; }), rowY.join(',') + ' between ' + (reactorY && reactorY.y0) + ' and ' + (driveY && driveY.y0));
+check('a whole system has no rows of its own', rws.length === Faults.list(G.ship).length);
+function fits(c, name) {
+  var foot = boxOf(c, /^↑ ↓ pick/), title = boxOf(c, /SYSTEMS/);
+  check(name + ': the footer is still on the screen', foot && foot.y1 <= 900 - 20, foot && foot.y1);
+  /* The panel's own lines: from its title down to its footer. The function
+   * bar along the bottom of the screen is under the footer and not its. */
+  var body = c.boxes.filter(function (b) { return b !== foot && title && foot && b.y0 >= title.y0 && b.y0 < foot.y1 && b.x0 >= title.x0 - 4 && b.x1 <= title.x0 + 680; });
+  check(name + ': every fault row is above the footer', foot && c.boxes.filter(function (b) { return /^\s*└/.test(b.s); }).every(function (b) { return b.y1 <= foot.y0 + 1; }));
+  check(name + ': nothing is drawn over the footer', foot && body.every(function (b) { return b.y1 <= foot.y0 + 1; }), body.filter(function (b) { return b.y1 > foot.y0 + 1; }).map(function (b) { return b.s; }).join(' | '));
+  var clash = [];
+  for (var i = 0; i < body.length; i++) for (var j = i + 1; j < body.length; j++) {
+    var p = body[i], q = body[j];
+    if (p.x0 < q.x1 - 1 && q.x0 < p.x1 - 1 && p.y0 < q.y1 - 1 && q.y0 < p.y1 - 1) clash.push(p.s + ' / ' + q.s);
+  }
+  check(name + ': no line lands on another', clash.length === 0, clash.slice(0, 3).join(' || '));
+}
+fits(c2, 'two faults');
+for (var more = 0; more < 6; more++) { SS.damage(G.ship, 'reactor', 0.02 + more * 0.003); H.frame(); }
+SS.damage(G.ship, 'drive', 0.2); SS.damage(G.ship, 'shields', 0.2); SS.damage(G.ship, 'weapons', 0.2); SS.damage(G.ship, 'lifesupport', 0.2); H.frame();
+var c8 = consoleFrame(), r8 = faultRows(c8);
+check('eight reactor faults aboard', Faults.list(G.ship, 'reactor').length === 8);
+check('the console shows the largest of them', r8.some(function (t) { return /25\s*%/.test(t); }), r8.join(' | '));
+check('and counts the rest instead of listing them', r8.some(function (t) { return /and 6 more/.test(t); }) && r8.filter(function (t) { return t.indexOf('Reactor') >= 0 || /more/.test(t); }).length <= 3, r8.join(' | '));
+check('every other damaged system still has its row', r8.length >= 3 + 4, r8.length);
+fits(c8, 'twelve faults');
+G.lsConsole = null; H.frame();
+
 console.log('--- what it costs a frame ---');
 (function () {
   var s = { hullId: 'dart', hullMax: 80, crew: [] }; SS.init(s);

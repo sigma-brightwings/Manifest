@@ -2974,10 +2974,59 @@
     }
   }
 
+  /* The console's fault rows (faults.js, 2026-12-30), per system: at most
+   * three lines under each, the largest first, and when there are more
+   * than three the third line counts the rest. A fight can leave a dozen
+   * small holes in one system, and a dozen lines would push the power
+   * board off the panel. `budget` is how many lines the window has room
+   * for in all; short of it, each system keeps only its largest with the
+   * count on the same line, and with no room at all there are none (the
+   * health column still says she is hurt). Hidden faults are not listed:
+   * the console knows what somebody has found. */
+  var LS_FAULT_H = 15, LS_FAULT_PER = 3;
+  var FAULT_KIND = { strike: 'Strike', hit: 'Hit', wear: 'Burn-out', breach: 'Breach' };
+  function lsFaultRows(s, budget) {
+    var F = global.Faults, SS = global.ShipSystems, out = {};
+    if (!F || !SS || !s || !(budget > 0)) return out;
+    var plan = ownPlan(), total = 0, by = {}, i, id;
+    for (i = 0; i < SS.SYSTEMS.length; i++) {
+      id = SS.SYSTEMS[i].id;
+      var l = F.list(s, id).filter(function (f) { return f.found; }).sort(function (a, b) { return b.loss - a.loss; });
+      if (!l.length) continue;
+      by[id] = l; total += Math.min(l.length, LS_FAULT_PER);
+    }
+    var tight = total > budget, n = 0;
+    for (id in by) n++;
+    if (tight && n > budget) return out;
+    function row(f, more) {
+      var why = F.mendRefusal(s, f.id);
+      return { text: '└ ' + (FAULT_KIND[f.kind] || 'Fault') + ' in ' + F.where(f, plan) + '  ·  ' + Math.max(1, Math.round(f.loss * 100)) + '%' +
+                     (more ? '  ·  and ' + more + ' more' : ''),
+               right: why ? 'patched  ·  yard' : 'by hand ' + mendClock(F.mendEta(s, f.id)), dim: !!why };
+    }
+    for (id in by) {
+      var fl = by[id], rows = [];
+      if (tight) rows.push(row(fl[0], fl.length - 1));
+      else if (fl.length <= LS_FAULT_PER) for (i = 0; i < fl.length; i++) rows.push(row(fl[i], 0));
+      else {
+        for (i = 0; i < LS_FAULT_PER - 1; i++) rows.push(row(fl[i], 0));
+        var rest = 0; for (i = LS_FAULT_PER - 1; i < fl.length; i++) rest += fl[i].loss;
+        rows.push({ text: '└ and ' + (fl.length - LS_FAULT_PER + 1) + ' more  ·  ' + Math.max(1, Math.round(rest * 100)) + '% between them', right: '', dim: true });
+      }
+      out[id] = rows;
+    }
+    return out;
+  }
+
   function drawLsConsole(ctx, w, h) {
     var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
     if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { if (G.station) closeStation(); closeLsConsole(); return; }
     var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
+    /* WHERE THE DAMAGE IS (faults.js, 2026-12-30): rows under each hurt
+     * system, and the panel grows by them, as far as the window lets it. */
+    var fRows = lsFaultRows(s, Math.floor((h - 40 - ph) / LS_FAULT_H)), fCount = 0;
+    for (var fk in fRows) fCount += fRows[fk].length;
+    ph += fCount * LS_FAULT_H;
     ph = Math.min(ph, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
     panel(ctx, px, py, pw, ph, true);
@@ -3032,9 +3081,11 @@
     ctx.fillText('FIELD PATCH (TO ' + Math.round(SS.FIELD_CAP * 100) + '%)', px + pw - 20, y);
     ctx.textAlign = 'left';
     y += 8;
-    var rowH = 26;
+    var rowH = 26, ry = y - rowH, fAbove = 0;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
-      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id), ry = y + i * rowH;
+      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id);
+      ry += rowH + fAbove * LS_FAULT_H;                  // below the last system and its faults
+      fAbove = (fRows[sd.id] || []).length;
       var on = m.sel === i;
       if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
       (function (idx) { hot(px + 10, ry, pw - 20, rowH - 2, function () { G.lsConsole.sel = idx; }, null); })(i);
@@ -3071,8 +3122,19 @@
         ctx.fillText(hh >= 0.999 ? 'whole' : 'yard only', rx, ry + 17);
       }
       ctx.textAlign = 'left';
+      /* Her faults, under her: where each is, how much of her it is, and
+       * what a pair of hands would take over it. Not buttons: a fault is
+       * mended where it is, which is the reason to go and look. */
+      var fr = fRows[sd.id] || [];
+      for (var fi = 0; fi < fr.length; fi++) {
+        var fy = ry + rowH + fi * LS_FAULT_H + 9;
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = fr[fi].dim ? '#6f84a3' : '#9fb6d4';
+        ctx.fillText(clipText(fr[fi].text, Math.floor((pw - 40 - 150) / 6.7)), x0 + 22, fy);
+        if (fr[fi].right) { ctx.textAlign = 'right'; ctx.fillText(fr[fi].right, px + pw - 20, fy); ctx.textAlign = 'left'; }
+      }
     }
-    y += SS.SYSTEMS.length * rowH + 12;
+    y = ry + rowH + fAbove * LS_FAULT_H + 12;
 
     /* THE POWER BOARD. */
     var p = SS.pips(s), avail = SS.pipsAvailable(s);
