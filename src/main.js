@@ -33375,6 +33375,18 @@
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
+        /* A FRAME NOBODY WILL LOOK AT (2026-12-29). The play tests boot this
+         * file under node and crank this loop thousands of times to let time
+         * pass, and under the profiler the drawing was 45% of the slowest
+         * of them (intercept.test.js), painted into a stub that keeps
+         * nothing. So whoever cranks the loop may set G.skipDraw: the frame
+         * is then updated and not drawn, G.drawOwed says so, and G.drawNow()
+         * draws it late, from the same state, when somebody does want to
+         * look (test/headless-boot.js, which asks before every read and
+         * every key). Nothing in the game sets it, and a player's frame is
+         * what it was. */
+        if (G.skipDraw) { G.drawOwed = true; requestAnimationFrame(frame); return; }
+        G.drawOwed = false;
         draw();
         /* Flush the world layer AFTER the whole frame has been walked, not
          * partway through it. Ships and stations are queued well after the
@@ -33486,6 +33498,18 @@
    * ran. That is how the Threshold Dock cutaway was first "seen" to fail:
    * shots at 45 m and 813 m were the same GL picture, and the ship missing
    * from them was the probe, not the game. */
+  /* The frame G.skipDraw left undrawn, drawn now (see frame). With the
+   * same catch the loop has, so an error in it is told the same way. */
+  G.drawNow = function () {
+    if (!G.drawOwed) return false;
+    G.drawOwed = false;
+    try { draw(); glFlush(); } catch (err) {
+      console.error(err);
+      ctx.fillStyle = '#ff8080'; ctx.font = '13px monospace';
+      ctx.fillText('error: ' + err.message, 20, 200);
+    }
+    return true;
+  };
   G.step = function (dt) {
     /* The star view as frame() runs it: paused world, its own drawing. */
     if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt || 0.016); return; }

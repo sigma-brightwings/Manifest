@@ -23,6 +23,7 @@
  */
 'use strict';
 var T = require('./wing-helpers.js'), H = T.H, G = T.G;
+H.lazy = true;   // frames nobody reads are not drawn: measured for this file, see headless-boot.js (2026-12-29)
 var pass = 0, fail = 0;
 function check(n, c, d) {
   if (c) { pass++; console.log('  ok   ' + n + (d !== undefined ? '   ' + d : '')); }
