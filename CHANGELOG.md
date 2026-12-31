@@ -40,6 +40,47 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-31, the yard has a window of its own)
+
+The yard was the lower right of the F5 ship page: a narrow list in small
+type, sharing the page with the cargo hold, with every row's name and
+figures run together on one line and cut where the panel ended. It is a
+window now, as the trade console is, and all of it moved: fitting, buying,
+hulls, crew, fleet, industry, and the crate shelf where there is one.
+
+- **`B` while docked opens it**, over whatever you were looking at, and
+  the F5 page has a button where the yard used to be, named for the port.
+  In flight `B` is still the missile; docked it used to answer only "Not
+  now". The hull and crew counters on a concourse open the window on their
+  own tab. A dock in the dark opens it on INDUSTRY alone and says why
+  (that is where her reactor is fed); not docked, in slipspace, or with
+  the trade console or the analyser up, it does not open and says which.
+- **The list is 13 px, in columns from one left edge:** the thing and its
+  price, then its figures. A cursor walks it: `↑` `↓`, `PgUp` `PgDn`,
+  `Home` `End`, and the wheel; `Enter` does what a click does; `←` `→` or
+  `Tab` and `Shift`+`Tab` change tab. Clicks work as they did.
+- **A card beside the list** says the whole of the row under the cursor,
+  wrapped and never cut, with the item's picture or the hull's where there
+  is one. In a window too narrow for it the card lies under the list
+  instead. The item card, the crate card and the order sheet open inside
+  the window as before.
+- **It has the keyboard while it is up.** Nothing under it flies, fires
+  or scrolls. `Esc` closes an open card first and then the window; `B`
+  closes it; undocking, a jump, a new game or a load close it.
+- **The F5 page gives the freed room to the cargo hold.**
+- **The words that sent you to F5 for the yard** (the docked hint, the
+  help page, the tutorial's cards, the catalogue, the flight card) now
+  name `B`. The help page's fire-group line pointed at a FIT row that no
+  longer set groups; it says to click the gun on F5, which is what does.
+
+**Known limits.** A hull is still bought with the mouse, from the
+showroom strip at the foot of the HULLS list; `Enter` on a hull row only
+selects it. The showroom strip and the item and crate cards keep their
+smaller type.
+
+**Saves:** unaffected. The window is screen state and is not written;
+no new saved field, save version stays 6.
+
 ### Added (2026-12-29, the FTL link buoy: the uplink has a body)
 
 Every claimed system has had one long-range uplink since the relays went
