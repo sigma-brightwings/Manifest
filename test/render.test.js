@@ -1172,10 +1172,19 @@ console.log('--- the yard, the board, and a fight on screen ---');
   })[0] || G.sys.ports[0];
 
   // Dock, with an empty hold, and open the ship screen: the yard is there.
+  /* (2026-12-31: it is not there any more. The yard is a window of its
+   * own, opened from that page's button or with B; the page stays behind
+   * it here, so every click below also proves the window's hotspots are
+   * the ones a click finds, and not the page's under it.) */
   G.ship.cargo = {};
   Sim.refreshShip(G.ship);
   Sim.dockShip(G.ship, port, G.sys, G.t);
   G.panel = 4;
+  frames(2);
+  check('the ship page offers the yard a button, and no longer draws it',
+        G.hotspots.some(function (h) { return /OUTFITTING/.test(h.hint || ''); }) &&
+        !G.hotspots.some(function (h) { return h.hint === 'FITTING'; }));
+  check('the yard\'s window opens at a dock', G.openYard().ok && !!G.yard);
   frames(2);
   check('the yard renders while docked', errorsSince(mark).length === 0, errorsSince(mark)[0]);
 
@@ -1184,7 +1193,7 @@ console.log('--- the yard, the board, and a fight on screen ---');
    * missile rack finds nothing and says so as "0 buttons", which reads like
    * a dead shop rather than a tab that isn't open. Walk them. */
   var yardBtns = [];
-  ['fit', 'buy', 'hulls'].forEach(function (tab) {
+  ['fit', 'buy', 'hull'].forEach(function (tab) {
     G.yardTab = tab;
     frames(2);
     check('the ' + tab.toUpperCase() + ' tab renders', errorsSince(mark).length === 0,
@@ -1203,7 +1212,7 @@ console.log('--- the yard, the board, and a fight on screen ---');
    * exact shape of mistake a showroom should not allow. The row selects;
    * a separate BUY button on the card, beside the ship you are looking at,
    * is the one that takes the money. */
-  G.yardTab = 'hulls';
+  G.yardTab = 'hull';
   frames(2);
   var hullRows = G.hotspots.filter(function (h) {
     return h.hint && /\[[SML]\]/.test(h.hint);
@@ -1268,6 +1277,11 @@ console.log('--- the yard, the board, and a fight on screen ---');
             parked ? parked.berthTo + ' / ' + G.t : 'nothing parked');
       /* And she shows up where a fleet is looked at. */
       G.yardTab = 'fleet';
+      frames(2);
+      /* The cursor on her row (2026-12-31): a row's figures are a column
+       * cut to its width now, and the whole of them is on the card beside
+       * the list. What the clamp costs is asked of the page, card and all. */
+      W.Screens.yardRows().forEach(function (r, k) { if (/ON THIS CLAMP/.test(r.label)) { G.yard.sel = k; G.yard.follow = true; } });
       var fMark2 = drawn.texts.length;
       frames(2);
       check('and she is listed under FLEET',
@@ -1302,7 +1316,7 @@ console.log('--- the yard, the board, and a fight on screen ---');
                 G.ship.credits + ' vs ' + (sellWorth - 4000));
         }
       }
-      G.yardTab = 'hulls';
+      G.yardTab = 'hull';
       frames(2);
     }
 
@@ -1393,6 +1407,10 @@ console.log('--- the yard, the board, and a fight on screen ---');
     G.yardItem = null;
   }
 
+  /* The window has the screen until it is closed: the board under it
+   * could not be clicked. */
+  check('the yard\'s window stayed up through all of that', !!G.yard);
+  G.closeYard();
   // The board, and a signature on it.
   G.panel = 6;
   frames(2);
