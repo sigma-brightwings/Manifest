@@ -539,6 +539,31 @@
     /* And the isotope refineries' RTG fuel (comsats.js), after the
      * system's traffic is built, so no route moves. Idempotent. */
     if (global.Comsats) global.Comsats.attachRefineries(G.systemCache[star.id]);
+    /* And the deliveries you bought off ships bound for this star
+     * (shiptrade.js attach, 2026-12-28). They were put on a system's
+     * shelves only when you entered it, so a system built here for a
+     * booking from afar (a house hull, a ship of yours trading on a
+     * stake) had none of them after a load, and priced a choked shelf a
+     * little differently than it would have with you there. Attached for
+     * THIS star, and without pruning the saved list: a booking must not
+     * change what is saved.
+     *
+     * Skipped when this system already carries this list. systemFor is
+     * asked on every booking, and the attach is a filter of the whole
+     * list for every port. The stamp is the list object and its length:
+     * a load and a prune each replace the list and a new shortfall
+     * lengthens it, so the stamp goes stale exactly when the shelves do.
+     * It is not enumerable, so nothing that copies or walks a system
+     * sees it. */
+    if (global.ShipTrade && global.ShipTrade.attach) {
+      var stSys = G.systemCache[star.id];
+      var stList = (G.shipTrade && Array.isArray(G.shipTrade.shorts)) ? G.shipTrade.shorts : null;
+      var stLen = stList ? stList.length : 0, stSeen = stSys._shortsSeen;
+      if (!stSeen || stSeen.list !== stList || stSeen.n !== stLen) {
+        global.ShipTrade.attach(G, stSys, G.t || 0, { star: star.id, keep: true });
+        Object.defineProperty(stSys, '_shortsSeen', { value: { list: stList, n: stLen }, enumerable: false, writable: true, configurable: true });
+      }
+    }
     return G.systemCache[star.id];
   }
   /* Your ships working in other systems book their sales against that
@@ -727,7 +752,10 @@
     var stationHost = null, habitable = null;
     for (var j = 0; j < sys.bodies.length; j++) {
       var body = sys.bodies[j];
-      if (body.kind === 'station' && !body.surface && !stationHost) stationHost = body.parentBody;
+      /* Not the FTL link buoy (2026-12-29): it is a station-kind body in
+       * sys.bodies with no port, and were it the first one met a career
+       * would start beside a mast instead of low over the port. */
+      if (body.kind === 'station' && !body.surface && !body.buoy && !stationHost) stationHost = body.parentBody;
       if (body.kind === 'planet' && body.habitable && !habitable) habitable = body;
     }
     return stationHost || habitable ||
@@ -896,8 +924,11 @@
      * made the pad `station`, and a pad has no orbit to park under - every
      * reader below (and of G.homeStation) wants the station in the sky.
      * (The NPC line, 2026-10-19, fell back to any station, pad included;
-     * that is the case that crashed spawnShip, so the fallback is gone.) */
-    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit; })[0];
+     * that is the case that crashed spawnShip, so the fallback is gone.)
+     * Nor the FTL link buoy (2026-12-29): it has an orbit and no berth,
+     * and over a world with no orbital station it is the only child that
+     * passed the test as it stood, so home would have been a mast. */
+    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; })[0];
     G.homeStation = station || null;
     G.spawnHost = host;
 
@@ -4492,8 +4523,16 @@
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
           /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
           if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
+          /* Nor is an FTL link buoy (2026-12-29). It is refused here, ahead
+           * of all three roads to an approach below (the intercept's
+           * hand-over, the second press, the clamp): an approach flown at
+           * a body with no dock has no capture radius to fly to, and put
+           * the ship at NaN on its first frame. */
+          if (dockCand && dockCand.buoy) { say('No berth on a link buoy.', 5); break; }
           if (dockCand) { /* the lock is the candidate */ }
-          else if (G.focus && G.focus.kind === 'station') dockCand = G.focus;
+          /* The camera's focus is a candidate only when it is not the
+           * buoy, or tracking one would have had T assign it a clamp. */
+          else if (G.focus && G.focus.kind === 'station' && !G.focus.buoy) dockCand = G.focus;
           /* T is the whole docking control, and it is contextual because
            * every letter that would have made a good second one is already
            * a thruster. Assign the clamp first; press it again and the
@@ -5243,8 +5282,11 @@
       G.cam.dist = Math.max(pick.radius * 6, pick.kind === 'star' ? pick.radius * 40 : pick.radius * 8);
       if (pick.children.length) {
         var far = 0;
+        /* The FTL link buoy is passed over (2026-12-29): it stands 14
+         * radii out, beyond most ports, and counted here it pulled the
+         * camera back to 42 radii from a world framed by its ports. */
         for (var j = 0; j < pick.children.length; j++)
-          if (pick.children[j].orbit) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
+          if (pick.children[j].orbit && !pick.children[j].buoy) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
         if (far > 0) G.cam.dist = far * 3;
       }
       say(pick.name + '  —  ' + (pick.typeName || pick.kind));
@@ -6129,6 +6171,11 @@
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
     if (!st) { say('Lock a station first — [ ] cycles the nav list', 4); return; }
     if (st.rockPad) { say(padWords(st), 7); return; }
+    /* An FTL link buoy has no berth (2026-12-29). The T key refuses one
+     * before it gets here, and nothing else calls this, so the line guards
+     * a caller added later: without it the approach below is flown at a
+     * body with no dock, and the ship is at NaN on the first frame. */
+    if (st.buoy) { say('No berth on a link buoy.', 5); return; }
     /* A PORT THAT WILL NOT OPEN IS NOT AN APPROACH PROBLEM, and flying the
      * approach anyway is how a barred station reads as a broken autopilot:
      * it cruises the leg, creeps into the envelope, and then simply sits
@@ -7792,7 +7839,9 @@
       } else {
         say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
             fmtSpeed(dvRel) + ' relative' +
-            (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
+            /* Not beside an FTL link buoy (2026-12-29): its rails are a
+             * station's, and the hint would have offered a berth T refuses. */
+            ((rails.kind === 'station' || rails.kind === 'ground') && !(rails.obj && rails.obj.buoy) ? '.  T docks from here' : '') +
             '.  Holding until you take over', 7);
       }
     }
@@ -9558,6 +9607,10 @@
   function hailSelected(contact) {
     if (!contact) { say('Nobody selected', 2); return; }
     if (contact.kind === 'authority') { hailAuthority(contact.obj); return; }
+    /* THE FTL LINK BUOY (2026-12-29). Nobody is aboard to answer, and "No
+     * channel open" below would be untrue of the one thing in the system
+     * that is all channel: a hail reads back what it is and how it stands. */
+    if (contact.kind === 'buoy') { say(contact.name + '  \u2014  ' + contact.who, 5); return; }
     if (contact.kind !== 'station') {
       say('No channel open to ' + contact.name, 3);
       return;
@@ -10510,11 +10563,16 @@
    * the engines would fire to make it true. A station when there is one close
    * by and she is not merely tearing past it (the locked one first), and
    * otherwise the body the speed box is already read against, by its ground
-   * or its centre as the box has it at that moment. */
+   * or its centre as the box has it at that moment.
+   *
+   * The FTL link buoy is held against like a station (2026-12-29). This
+   * walk is over sys.ports, which the buoy must never join (it is no
+   * port), so it is added to this one walk by hand; without it a speed set
+   * beside a buoy would have been held against the world under it. */
   function pickSpeedRef() {
     var best = null, bestD = SPEED_NEAR, nav = navTargetState();
     var locked = G.dockTarget || (nav && nav.kind === 'body' ? nav.obj : null);
-    (G.sys.ports || []).forEach(function (p) {
+    (G.sys.ports || []).concat(G.sys.buoy ? [G.sys.buoy] : []).forEach(function (p) {
       if (p.kind !== 'station' || p.surface || p.seaPlatform) return;
       var st = Sim.bodyState(p, G.sys, G.t), d = V.dist(st.pos, G.ship.pos);
       if (d > SPEED_NEAR || V.dist(st.vel, G.ship.vel) > SPEED_NEAR_KMS) return;
@@ -17686,6 +17744,116 @@
     }
   }
 
+  /* ---- THE FTL LINK BUOY IN SPACE (2026-12-29) --------------------------
+   * What it is: a 60 m mast with a dish on the end that looks away from
+   * its world, four radiator panels in a cross near the foot, and one lamp
+   * at the foot. Mesh units: 1 is 30 m, the body's radius, and the mast
+   * lies along z from -1 (the lamp) to +1 (the dish).
+   *
+   * Why it is built from the relay's primitives (Render.box, Render.tube,
+   * Render.mergeMesh) and from nothing else: it has to draw with no GPU.
+   * The owner decided on 2026-12-29 that the game is built mostly for
+   * Electron and that 3D must still work without a GPU, so a thing every
+   * claimed system has cannot be a model only the GL layer can show. Like
+   * the relays it is queued to GLWorld when that is live and painted by
+   * Render.paintMesh when it is not.
+   *
+   * The lamp is the whole of its state: steady green when the buoy is lit,
+   * out when it is dark, and those two meshes differ in that one part's
+   * face colour and in nothing else. Destroyed, it is the mast and two of
+   * the panels, no dish and no lamp, turning slowly. Nothing in play
+   * destroys one in this stage; the wreck is here because the state has
+   * three values and a state with no drawing is a hole.
+   *
+   * Far off it is a mark and its name (icons.js 'buoy', 'buoy-down',
+   * 'buoy-gone'), inside the range the relays' marks use. */
+  var BUOY_HALF_KM = 0.03, BUOY_MARK_KM = 25000;
+  var BUOY_NAME_PX = 36, BUOY_MARK_PX = 12;
+  var BUOY_LAMP_LIT = '#7dffb0', BUOY_LAMP_OUT = '#2a2f36';
+  var BUOY_MESH = {};
+  function buoyMesh(state) {
+    var k = state === 'gone' ? 'gone' : state === 'down' ? 'down' : 'up';
+    if (BUOY_MESH[k]) return BUOY_MESH[k];
+    var m = { v: [], f: [] };
+    Render.mergeMesh(m, Render.tube(6, 0.05, 0.05, 0.86, true), 0, 0, -0.04, 1, '#8a8f96');     // the mast
+    Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), 0.36, 0, -0.55, 1, '#39424d');             // radiators
+    Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, 0.36, -0.55, 1, '#39424d');
+    if (k !== 'gone') {
+      Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), -0.36, 0, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, -0.36, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.tube(10, 0.08, 0.42, 0.09, true), 0, 0, 0.91, 1, '#dfe3e6');   // the dish
+      Render.mergeMesh(m, Render.box(0.07, 0.07, 0.05), 0, 0, -0.95, 1,
+                       k === 'up' ? BUOY_LAMP_LIT : BUOY_LAMP_OUT);                              // the lamp
+    }
+    BUOY_MESH[k] = m;
+    return m;
+  }
+  /* Called from drawBody BEFORE the station branch: a buoy is a
+   * kind:'station' body, and left to that branch it was a teal diamond
+   * labelled 'Link buoy' from across the system, one more station name
+   * among a world's ports. */
+  function drawBuoy(ctx, cam, item) {
+    var b = item.body, sp = item.sp, Cs = global.Comsats, Ic = global.Icons;
+    var state = (Cs && G.here && Cs.buoyState(G, G.here, G.t)) || 'up';
+    var host = b.parentBody;
+    var wanted = (G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id) || G.focus === b;
+    /* WHETHER IT IS SHOWN AT ALL. In flight inside the relays' mark range;
+     * on the map once it stands clear of its world on the screen, as the
+     * relays' marks do; at any range and any zoom when it is the lock or
+     * what the camera tracks, because then it was asked for. Otherwise
+     * nothing is drawn and nothing queued. */
+    if (!wanted) {
+      if (mapMode()) {
+        var wsp = host ? cam.project(Sim.bodyPosition(host, G.sys, G.t)) : null;
+        if (wsp && Math.hypot(wsp.x - sp.x, wsp.y - sp.y) < 12) return;
+      } else if (V.dist(item.pos, cam.eye || G.ship.pos) > BUOY_MARK_KM) return;
+    }
+    /* THE THING ITSELF, once it would resolve. Until 2026-12-31 the mark
+     * and the name stopped the moment it did (3 px), on the reasoning
+     * that at that size it needs neither. The look in Electron said
+     * otherwise: measured in a 1440-wide window the mast spans about
+     * 40 px at 1 km, 13 px at 3 km and 4 px at 10 km, dark grey on
+     * black, so from about 13 km in to about 1.5 km a pilot closing on
+     * it had lost both the name and any thing to see. Now the name stays
+     * until the thing spans BUOY_NAME_PX (about 1.1 km off there), and
+     * the mark stays over it while it is under BUOY_MARK_PX, where the
+     * mesh is smaller than the mark. */
+    var spanPx = BUOY_HALF_KM * 2 * sp.scale;
+    if (spanPx > 3) {
+      var fwd, right;
+      if (state === 'gone') {
+        /* A wreck holds no attitude: once round a fixed axis every 90
+         * game seconds, from the clock alone, so it is the same turn on
+         * every machine and after every load. */
+        var a = (G.t % 90) / 90 * K.TAU, ca = Math.cos(a), sa = Math.sin(a);
+        right = { x: 0.6, y: 0, z: 0.8 };
+        fwd = { x: -0.8 * sa, y: ca, z: 0.6 * sa };
+      } else {
+        /* Dish away from the world. */
+        fwd = host ? V.norm(V.sub(item.pos, Sim.bodyPosition(host, G.sys, G.t))) : { x: 0, y: 0, z: 1 };
+        right = V.norm(V.cross(fwd, Math.abs(fwd.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+      }
+      var fr = { pos: item.pos, fwd: fwd, right: right, up: V.cross(right, fwd) };
+      var sun = sunDirAt(item.pos), GLW = global.GLWorld, mesh = buoyMesh(state);
+      if (!(GLW && GLW.queueMesh && glLive() && GLW.queueMesh(cam, fr, mesh, BUOY_HALF_KM, sun))) {
+        Render.paintMesh(ctx, cam, fr, mesh, BUOY_HALF_KM, sun, null);
+      }
+      if (spanPx >= BUOY_NAME_PX) return;
+    }
+    if (sp.behindEye) return;
+    if (Ic && spanPx < BUOY_MARK_PX) {
+      Ic.draw(ctx, state === 'gone' ? 'buoy-gone' : state === 'down' ? 'buoy-down' : 'buoy', sp.x, sp.y, 4.5,
+              state === 'up' ? '#9fd8ff' : '#7f8c96');
+    }
+    /* Named for its star, as a thing in the world (Comsats.buoyName), at a
+     * belt's priority: a world's own label wins any clash, so the buoy
+     * never takes the name off its world. And not at all when the glass
+     * already boxes it with its name (holoNames): one name a thing. */
+    var boxed = holoNames();
+    if (boxed && boxed[b.name]) return;
+    queueLabel(sp, Cs && G.here ? Cs.buoyName(G.here) : b.name, '#9fd8ff', 8, 3);
+  }
+
   /* ---- ARMED DEFENCE PLATFORMS (milsats.js, 2026-11-20) ------------------
    * A heavier cousin of the relay: a dark armoured drum about forty metres
    * across, a radiator either side, and a turret with its barrel along the
@@ -24519,6 +24687,12 @@
         ctx.moveTo(px - 3, ty); ctx.lineTo(px + 3, ty);
         ctx.moveTo(px, ty - 3); ctx.lineTo(px, ty + 3);
         ctx.stroke();
+      } else if (shape === 'mast') {
+        /* The FTL link buoy (2026-12-29): a 5 px upright with a dot on
+         * top, so it is not read as a port's square. */
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(px, ty + 2.5); ctx.lineTo(px, ty - 2.5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, ty - 2.5, 1.5, 0, K.TAU); ctx.fill();
       } else {
         ctx.beginPath(); ctx.arc(px, ty, 2.4, 0, K.TAU); ctx.fill();
       }
@@ -24538,7 +24712,7 @@
        * interrogation, and a scope plot is interrogation. */
       if (!listed(b)) continue;
       blip(Sim.bodyPosition(b, G.sys, G.t), bodyDotColor(b.kind),
-           b.kind === 'station' ? 'square' : 'dot',
+           b.buoy ? 'mast' : b.kind === 'station' ? 'square' : 'dot',
            lock && lock.kind === 'body' && lock.id === b.id);
     }
     var ships = Sim.shipsAll(G.sys, G.t);
@@ -25790,7 +25964,9 @@
       ctx.fillText(Cs.relaysFor(G.sys, star).length ? 'NO RELAY IN SIGHT - behind a world, or they are dark'
                                                      : 'NO NETWORK in this system', 28, y1);
     }
-    /* THIS SYSTEM: its worlds' relays and its uplink. */
+    /* THIS SYSTEM: its worlds' relays and its uplink. The uplink is the
+     * FTL link buoy since 2026-12-29 and the line names it so: it read
+     * "UPLINK DARK" and "uplink lit". */
     var worlds = {}, dark = [];
     Cs.relaysFor(G.sys, star).forEach(function (r) { worlds[r.body] = r.bodyName; });
     Object.keys(worlds).forEach(function (b) { if (Cs.worldDark(G, star, b, t)) dark.push(worlds[b]); });
@@ -25799,7 +25975,7 @@
     ctx.fillStyle = dark.length || upDark ? '#ffd36b' : MFD_DIM;
     ctx.fillText(clipText(nW ? (nW - dark.length) + ' of ' + nW + ' worlds lit' +
                  (dark.length ? '  ·  dark over ' + dark.join(', ') : '') +
-                 (upDark ? '  ·  UPLINK DARK' : G.here.factionId ? '  ·  uplink lit' : '')
+                 (upDark ? '  ·  LINK BUOY DARK' : G.here.factionId ? '  ·  link buoy lit' : '')
                : 'no relays here', 70), 12, y1 + 16);
     /* THE CHAIN. */
     var mine = Cs.sats(G).filter(function (s) { return s.star !== star; });
@@ -26531,8 +26707,16 @@
 
     if (nav.kind === 'body' && nav.obj.kind === 'station') {
       var mkt = nav.obj.market;
-      mfdRow(ctx, y + 90, 'port', mkt ? mkt.roleName : 'Station');
-      var fac = G.sys.factionById && G.sys.factionById[nav.obj.faction];
+      /* An FTL link buoy has no market and no faction field of its own
+       * (2026-12-29): as any other station it read "Station" under no
+       * flag. It says what it is, and flies the flag of the star it
+       * serves, by Comsats.buoyFlag; that faction may not be one this
+       * system's own table holds, so the galaxy's is asked second. */
+      var isBuoy = !!nav.obj.buoy;
+      mfdRow(ctx, y + 90, 'port', isBuoy ? 'FTL link buoy' : mkt ? mkt.roleName : 'Station');
+      var facId = isBuoy && global.Comsats ? global.Comsats.buoyFlag(G.here) : nav.obj.faction;
+      var fac = (G.sys.factionById && G.sys.factionById[facId]) ||
+                (isBuoy && G.galaxy && G.galaxy.factionById && G.galaxy.factionById[facId]) || null;
       mfdRow(ctx, y + 106, 'flag', fac ? clipText(fac.name, 18) : '—',
              fac ? fac.color : MFD_DIM);
     } else if (nav.kind === 'ship') {
@@ -27956,6 +28140,10 @@
      * (restingArrivalPort, 2026-12-22). */
     if (b.kind === 'station' && (G.ship.docked === b.id || (G.ship.arrival && G.ship.arrival.port === b.id)) &&
         (hangarChase() || hangarSeat() || hangarAboard())) return;
+
+    /* The link buoy is a station body that is not a port: its own mesh, its
+     * own mark and its star's name (drawBuoy, 2026-12-29). */
+    if (b.buoy) { drawBuoy(ctx, cam, item); return; }
 
     if (b.kind === 'station') {
       /* Same scale rule as everything else: real geometry once it would
@@ -33861,6 +34049,10 @@
    * blind to layout; this is the handle for the eyes. Read-only - the
    * assignment still goes through F5 -> PANELS. */
   G.dashPage = function (id) { return DASH_PAGE_BY_ID[id] || null; };
+  /* The link buoy's mesh for a state ('up', 'down', 'gone'), for the same
+   * reason as the pages above: read-only, the handle for a test and for the
+   * eyes. Nothing in play calls it; the frame asks buoyMesh itself. */
+  G.linkBuoyMesh = function (state) { return buoyMesh(state); };
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's

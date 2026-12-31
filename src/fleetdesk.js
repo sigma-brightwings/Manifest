@@ -115,6 +115,69 @@
     });
     return out;
   }
+  /* THE TRADE ORDER'S ROWS for a ship that is free (2026-12-29,
+   * fleettrade.js). One row for each stake FleetTrade.stakeSteps offers,
+   * and on each the run she would start with on that stake and what it
+   * returns a day, which is FleetTrade.preview's own sentence: the booking
+   * asks the same question when the order is given, so the row and the
+   * run agree.
+   *
+   * First the question is asked once on the least stake. A refusal that no
+   * stake would change (no array, nobody to helm her, off a berth; the
+   * ones canTrade does not mark `stake`) is one row, NOT YET, with the
+   * reason, instead of the same sentence under five sums.
+   *
+   * THE ROW IS UP TO A SECOND OLD WHEN IT IS PRESSED (`current`), and the
+   * purse and the market move. So `go` asks both questions again: canTrade,
+   * whose refusal for a purse gone short names both figures, and the
+   * preview, since FleetTrade.give alone would take the stake and leave
+   * her waiting at her clamp on the strength of a line that is no longer
+   * true. Her answer is the run without its percentage, which the row
+   * has already shown.
+   *
+   * SO HER ANSWER CAN BE A CREDIT OFF THE ROW, AND THAT IS LEFT
+   * (2026-12-29). A look at the running game saw "4,690 cr" answered
+   * under a row that said "4,689 cr". It is not two roundings of one
+   * sum: both are carryText's. The far shelf's forecast had moved one
+   * credit of proceeds between the row's instant and the press
+   * (measured on a Talon at 20,000 cr: 858 of 20,000 pairs of previews
+   * one second apart differ). The answer is the run as the booking asks
+   * it at t1, the one she then flies, and making it repeat the row
+   * would have her state a sum her own booking does not hold. Pressed
+   * at the row's instant the two agree to the credit
+   * (test/fleettradewords.test.js holds both). */
+  /* WHERE THE TWO GO. The stake rows stand after SEND HER TO and before
+   * the work she can be put to (portOrders). NOT YET stands last of all,
+   * under the wing order and the formations (orders): it is a reason and
+   * not an order, most ships carry no array, and three lines of it above
+   * FOLLOW ME pushed that order off the foot of the desk for every such
+   * ship (test/wingtab.test.js, "and is drawn there", the day these rows
+   * were built). */
+  function cr(n) { return Math.round(n).toLocaleString('en-US'); }
+  function tradeRefusal(G, rec) {
+    var FT = global.FleetTrade;
+    if (!FT || !FT.stakeSteps) return null;
+    var first = FT.canTrade(G, rec, FT.TUNE.leastStake);
+    return !first.ok && !first.stake ? { id: 'notrade', head: 'TRADE', label: 'NOT YET', detail: first.why, ok: false } : null;
+  }
+  function tradeOrders(G, rec, t) {
+    var FT = global.FleetTrade;
+    if (!FT || !FT.stakeSteps || tradeRefusal(G, rec)) return [];
+    return FT.stakeSteps(G, rec, t).map(function (stake, i) {
+      var can = FT.canTrade(G, rec, stake), pv = can.ok ? FT.preview(G, rec, stake, t) : can;
+      return { id: 'trade:' + stake, head: i ? null : 'TRADE', label: 'TRADE ON ' + cr(stake) + ' cr', ok: !!pv.ok,
+               detail: pv.ok ? pv.text : pv.why,
+               go: function (t1) {
+                 var c1 = FT.canTrade(G, rec, stake);
+                 if (!c1.ok) return c1;
+                 var p1 = FT.preview(G, rec, stake, t1);
+                 if (!p1.ok) return { ok: false, why: p1.why };
+                 var r = FT.give(G, rec, stake, t1);
+                 if (!r.ok) return r;
+                 return { ok: true, text: said(rec, 'Trading on ' + cr(stake) + ' cr. First run: ' + p1.text.split('  \u00b7  ')[0] + '.') };
+               } };
+    });
+  }
   function orders(G, rec, t) {
     var port = portOrders(G, rec, t);
     /* A ship that is away or busy has one line, which says why, and it
@@ -125,19 +188,48 @@
      * 2026-12-25: Hold was given free across the stars under a line that
      * said no order could be). */
     if (reach(G, rec)) return port;
-    var busy = !!rec.trade || !!rec.work || (rec.order && !F().onStation(rec));
+    /* A ship trading on your account (2026-12-29, fleettrade.js) is busy as
+     * one working a giant is: her one line is STAND HER DOWN. */
+    var busy = !!rec.trade || !!rec.merchant || !!rec.work || (rec.order && !F().onStation(rec));
     if (busy && !rec.follow) return port;
     var wing = wingOrders(G, rec, t);
     /* The formation is offered where there is a wing to form: she can join
      * it, or some ship of yours already follows. It is the wing's, not
      * hers, so it does not go because she cannot follow. */
     var formed = wing.some(function (o) { return o.ok; }) || (G.fleet || []).some(function (x) { return x && x.follow; });
-    return port.concat(wing, formed ? formationOrders(G) : []);
+    var noTrade = tradeRefusal(G, rec);
+    return port.concat(wing, formed ? formationOrders(G) : [], noTrade ? [noTrade] : []);
   }
   function portOrders(G, rec, t) {
     var Fl = F(), out = [], no = reach(G, rec);
     function why(text) { return [{ id: 'none', label: 'NO ORDERS', detail: text, ok: false }]; }
     if (no) return why(no);
+    /* TRADING ON YOUR ACCOUNT (2026-12-29, fleettrade.js): the one order
+     * she takes is to stand down, through Fleet.recall as a working ship's
+     * is, so the desk, the yard and the radio end it by one door. At a
+     * clamp it ends there and then; on a leg she finishes it, and after
+     * that the row is a line that says when, as a recalled miner's is.
+     * Asked before the house's test below: `merchant` is yours, `trade`
+     * is theirs, and a record never honestly has both. */
+    /* HER TIMES ARE SAID AS HER ROW SAYS THEM (2026-12-29): FleetTrade.span
+     * and not this desk's `span`, which is the fleet's fmtEta and never
+     * leaves hours. A look at the running game found her row reading
+     * "alongside in 4.5 d" beside this line and her answer below both
+     * reading "108 h", one arrival two ways on one screen. */
+    var FT = global.FleetTrade;
+    if (rec.merchant && FT) {
+      var m = rec.merchant, leg = m.phase === 'leg' && m.leg ? m.leg : null;
+      if (m.stop && leg) return why('She is standing down after this run, alongside in ' + FT.span(leg.arrive - t) + '.');
+      return [{ id: 'standdown', head: 'TRADE', label: 'STAND HER DOWN', ok: true,
+                detail: leg ? 'she finishes the run she is on, sells, and berths at ' + leg.toName
+                            : 'she ends the order where she lies and the stake comes back',
+                go: function (t1) {
+                  var r = Fl.recall(G, rec, t1);
+                  if (!r.ok) return r;
+                  return { ok: true, text: said(rec, r.at === t1 ? 'Standing down. The stake is back with you.'
+                                                                 : 'Standing down after this run. Alongside in ' + FT.span(r.at - t1) + '.') };
+                } }];
+    }
     if (rec.trade) {
       var TF = global.TradingFirm, c = TF && TF.contractFor ? TF.contractFor(G, rec) : null;
       return why('She trades for ' + (c ? c.firmShort : 'a trading house') + ' and takes their orders. Stand her down at their office first.');
@@ -175,6 +267,12 @@
                      } });
         });
     } else out.push({ id: 'nosend', head: 'SEND HER TO', label: 'NOWHERE', detail: first.why, ok: false });
+    /* TRADE ON YOUR ACCOUNT (2026-12-29, fleettrade.js): after where she
+     * can be sent and before the work she can be put to. A ship that
+     * cannot take the order on any stake has its reason at the foot of
+     * her list instead (orders, tradeRefusal), holding station or not, so
+     * that she gets the reason and not silence. */
+    tradeOrders(G, rec, t).forEach(function (o) { out.push(o); });
     /* PUT HER TO WORK: the giants and rings of this system, best paid
      * first, as the yard lists them. One reason for all of them is said
      * once. */
@@ -214,10 +312,15 @@
    * wingfight.js): the HOLD row quotes what she is doing, and a ship that
    * has just stood clear must not read "following" for the rest of that
    * second. */
+  /* And, since 2026-12-29 (fleettrade.js), whether she trades on your
+   * account, where in her run she is and whether she has been stood down,
+   * so STAND HER DOWN is not offered for a second after it is pressed; and
+   * your purse and how many fittings she has, which decide which stakes
+   * her TRADE rows offer and whether she may trade at all. */
   function current(G, t) {
     var u = ui(G), rec = u.ship ? F().byId(G, u.ship) : null;
     if (!rec) return [];
-    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.follow, rec.follow && rec.follow.live, rec.follow && rec.follow.fight ? rec.follow.fight.state + rec.follow.fight.why : '', (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
+    var key = [rec.id, rec.port, !!rec.order, !!(rec.order && rec.order.on), !!rec.work, rec.work && rec.work.stopAfter, !!rec.trade, !!rec.merchant, rec.merchant && rec.merchant.phase, rec.merchant && rec.merchant.stop, G.ship.credits, Object.keys(rec.fit || {}).length, !!rec.follow, rec.follow && rec.follow.live, rec.follow && rec.follow.fight ? rec.follow.fight.state + rec.follow.fight.why : '', (G.fleet || []).filter(function (x) { return x && x.follow; }).length, (rec.crew || []).length, rec.orbit && rec.orbit.body, global.Wing && global.Wing.formation ? global.Wing.formation(G).id + global.Wing.formation(G).keepKm : '', G.ship.docked, G.here && G.here.id, !!G.hyper].join('|');
     if (!u.cache || u.cache.key !== key || now() - u.cache.at > REFRESH_MS || now() < u.cache.at) u.cache = { key: key, at: now(), list: orders(G, rec, t) };
     u.sel = Math.max(0, Math.min(u.sel, u.cache.list.length - 1));
     return u.cache.list;

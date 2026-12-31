@@ -1163,12 +1163,15 @@
     var CsC = global.Comsats;
     if (CsC && ((G.ship.comsats || 0) > 0 || CsC.sats(G).length)) {
       var rch = CsC.reachHere(G, G.galaxy, G.here);
-      /* This system's uplink dark: the chain is broken here. */
+      /* This system's uplink dark: the chain is broken here. Since
+       * 2026-12-29 the uplink is a body, the FTL link buoy, and the words
+       * name it and say which chain (the price chain): they were "uplink
+       * here DARK - chain broken". */
       var upD = G.here && G.here.factionId && CsC.uplinkDark(G, G.here.id, G.t);
       out.push({ kind: 'mysat', obj: null, name: 'Your com-sats', range: 0,
                  who: (G.ship.comsats || 0) + ' aboard, ' + CsC.sats(G).length + ' in orbit' +
                       (rch ? (rch.on ? '  ·  LIVE, ' + rch.n + ' stars' : rch.dark ? '  ·  DARK - out of fuel' : '  ·  off your network here') : '') +
-                      (upD ? '  ·  uplink here DARK - chain broken' : ''),
+                      (upD ? '  ·  link buoy here DARK - price chain broken' : ''),
                  color: '#7dffb0' });
     }
 
@@ -1210,6 +1213,24 @@
     for (i = 0; i < G.sys.bodies.length; i++) {
       var b = G.sys.bodies[i];
       if (b.kind !== 'station') continue;
+      /* THE FTL LINK BUOY (2026-12-29, comsats.js buoyRow). A station-kind
+       * body that is not a port: it gets a row of its own kind, named for
+       * the star, that says lit, dark or destroyed, and never a station's
+       * row, whose options would ask it for a berth and a market. So it is
+       * taken here, ahead of everything a port is asked, and the loop
+       * moves on whether or not a row came of it. */
+      if (b.buoy) {
+        var CsB = global.Comsats;
+        var rowB = (G.here && G.sys.buoy && CsB) ? CsB.buoyRow(G, G.here, G.t) : null;
+        if (rowB) {
+          var facB = (G.sys.factionById && G.sys.factionById[rowB.flag]) ||
+                     (G.galaxy && G.galaxy.factionById && G.galaxy.factionById[rowB.flag]);
+          out.push({ kind: 'buoy', obj: G.sys.buoy, name: rowB.name,
+                     range: V.dist(Sim.bodyPosition(G.sys.buoy, G.sys, G.t), G.ship.pos),
+                     who: rowB.who, state: rowB.state, color: (facB && facB.color) || '#9fd8ff' });
+        }
+        continue;
+      }
       if (!shown(b)) continue;
       var range = V.dist(Sim.bodyPosition(b, G.sys, G.t), G.ship.pos);
       var fac = G.sys.factionById && G.sys.factionById[b.faction];
@@ -2510,6 +2531,14 @@
           say(hr.ok ? wingRec.name + ' holds, ' + hr.at : 'No: ' + hr.why, 6);
         }
       });
+      return opts;
+    }
+    /* THE FTL LINK BUOY (2026-12-29). An unhandled kind falls through to
+     * the rows for a stranger's hull, which would have you demand cargo of
+     * a mast. It has no desk and nobody aboard, so it has one row, which
+     * says so and repeats what the contacts list says of it. */
+    if (c.kind === 'buoy') {
+      opts.push({ label: 'No desk on a link buoy', enabled: false, note: c.who, fn: function () {} });
       return opts;
     }
     /* THE POD OF A SHIP OF YOURS (shippod.js, 2026-12-28). For the same
@@ -4377,7 +4406,14 @@
       /* Her answer to the last thing you told her, over the orders: it is
        * the line you look for after pressing Enter. */
       if (u.note) {
-        wrapText(u.note.text, Math.floor((rw - 28) / CH)).slice(0, 2).forEach(function (l) { text(l, rx + 14, oy, u.note.ok ? '#7dffb0' : '#ffb86b', rw - 28, true); oy += lh; });
+        /* UP TO FOUR LINES. It was two until 2026-12-29, and a longer
+         * answer lost its end without a mark. The answer to TRADE names
+         * the stake and the first run ("Trading on 50,000 cr. First run:
+         * 64 t of medical supplies to Aubade Array: 6,433 cr in 15 h."),
+         * which with her pilot's name in front is three lines of this
+         * column at the narrowest desk, and four after an empty hop. The
+         * orders under it start lower by as many lines as it takes. */
+        wrapText(u.note.text, Math.floor((rw - 28) / CH)).slice(0, 4).forEach(function (l) { text(l, rx + 14, oy, u.note.ok ? '#7dffb0' : '#ffb86b', rw - 28, true); oy += lh; });
         oy += 4;
       }
       var y1 = y0 + h - 12, sel = u.sel, rows = [], tall = 0;
@@ -4387,7 +4423,12 @@
          * only a refusal was wrapped. HOLD quotes what she is doing, which
          * since 2026-12-28 can be a fight and its reason, so that row is
          * wrapped too; the rest are as they were. */
-        var lines = o.ok && o.id !== 'wing:hold' ? [o.detail] : wrapText(o.detail, Math.max(12, Math.floor((rw - 46) / CH)));
+        /* The Trade order's rows are wrapped as well (2026-12-29,
+         * fleettrade.js): the run and its return are about 70 characters
+         * and this column has about 45 at the narrowest desk, and it is
+         * the line the stake is chosen by. */
+        var whole = !o.ok || o.id === 'wing:hold' || o.id === 'standdown' || /^trade:/.test(o.id);
+        var lines = whole ? wrapText(o.detail, Math.max(12, Math.floor((rw - 46) / CH))) : [o.detail];
         rows.push({ o: o, k: k, lines: lines, h: lh * (1 + lines.length) + 7 });
       });
       rows.forEach(function (q) { q.y = tall; tall += q.h; });
@@ -5805,6 +5846,50 @@
    * cannot get rid of is a hull the yard tricked you into.
    */
   function fmtCr(n) { return Math.round(n || 0).toLocaleString('en-US') + ' cr'; }
+  /* A Trade order's first run on one yard row (2026-12-29): "7 t medical
+   * supplies → Aubade Array  ·  44 % a day", or after an empty hop "empty
+   * to Carrow Ring, then 7 t ...". The percentage is the plan's profit a
+   * day against the stake, to the same rounding as the desk's sentence
+   * (fleettrade.js carryText), so the two pages never state two figures
+   * for one run. */
+  function tradeShort(plan, stake) {
+    var TFn = global.TradingFirm, run = plan.kind === 'carry' ? plan.run : plan.then;
+    var perDay = plan.kind === 'carry' ? run.perDay : plan.perDay, pct = stake > 0 ? perDay / stake * 100 : 0;
+    return (plan.kind === 'carry' ? '' : 'empty to ' + plan.toName + ', then ') +
+           run.qty + ' t ' + TFn.goodName(run.cid) + ' → ' + run.toName + '  ·  ' +
+           (pct < 1 ? pct.toFixed(1) : String(Math.round(pct))) + ' % a day';
+  }
+  /* What the yard offers a free ship by way of the Trade order: { why }
+   * when no stake would do, or { steps: [{ stake, ok, sub }] }.
+   *
+   * WORKED OUT ONCE A SECOND, NOT EVERY FRAME (2026-12-29). The yard
+   * builds all its rows on every frame, and each preview is the whole of
+   * her choosing, about 3 ms on the machine that measured it
+   * (fleettrade.js TUNE): five rows for one ship would be most of a frame,
+   * and for four ships several. The fleet desk keeps its list a second
+   * for the same reason (fleetdesk.js current). The key is what decides
+   * the rows and can change under a docked ship in less than that: your
+   * purse, her clamp, her fittings and hold, her crew, the least stake.
+   * Kept here and never saved; one entry a ship, replaced when it is
+   * stale. */
+  var yardTrade = {};
+  function yardTradeOffer(rec) {
+    var FT = global.FleetTrade, nowMs = global.performance ? performance.now() : Date.now();
+    var key = [rec.port, rec.star, G.here && G.here.id, G.ship.credits, FT.TUNE.leastStake, Object.keys(rec.fit || {}).length,
+               JSON.stringify(rec.cargo || {}), (rec.crew || []).length, rec.arrears || 0, !!rec.follow, !!rec.orbit].join('|');
+    var c = yardTrade[rec.id];
+    if (c && c.key === key && nowMs - c.at <= 1000 && nowMs >= c.at) return c.offer;
+    var can0 = FT.canTrade(G, rec, FT.TUNE.leastStake), offer;
+    if (!can0.ok && !can0.stake) offer = { why: can0.why };
+    else {
+      offer = { steps: FT.stakeSteps(G, rec, G.t).map(function (stake) {
+        var can = FT.canTrade(G, rec, stake), pv = can.ok ? FT.preview(G, rec, stake, G.t) : can;
+        return { stake: stake, ok: !!pv.ok, sub: pv.ok ? tradeShort(pv.plan, stake) : pv.why };
+      }) };
+    }
+    yardTrade[rec.id] = { key: key, at: nowMs, offer: offer };
+    return offer;
+  }
   function drawYardFleet(ctx, x, w, row, s, port) {
     var mine = Fleet ? Fleet.list(G) : [];
     var hull = Combat.HULLS[s.hullId || 'talon'];
@@ -5934,6 +6019,50 @@
               hailHer);
           row('   HER RUNS', (rec.trade.runs || 0) + ' run' + (rec.trade.runs === 1 ? '' : 's') + ', ' +
               (made >= 0 ? '+' : '') + fmtCr(made) + ' to the account', hailHer);
+          return;
+        }
+        /* TRADING ON YOUR ACCOUNT (2026-12-29, fleettrade.js): beside the
+         * house hull's rows above and shaped like them, but she is yours
+         * to stop, so there is a third row that does it. Where she is in
+         * her run; what she has made, and on a click her last three runs;
+         * and STAND HER DOWN, through Fleet.recall as the desk and the
+         * radio do it. Nothing else is built for her: she cannot be sold,
+         * boarded, loaded or sent while she trades (each of those doors
+         * refuses her in the fleet's one sentence), and a row that could
+         * only refuse is not offered.
+         *
+         * A yard row is one line, clipped where the row ends (see `row`),
+         * and at 1100 wide it holds about 85 characters. Her first row is
+         * the design's own wording and runs past that with a long good
+         * or a long name, so its click says it whole. The third says
+         * what STAND HER DOWN will do in fewer words than the desk's row
+         * does (the desk wraps; this cannot), since that is the line to
+         * read before pressing. */
+        var FTy = global.FleetTrade;
+        if (rec.merchant && FTy) {
+          var mm = rec.merchant, mleg = mm.phase === 'leg' && mm.leg ? mm.leg : null, stopping = !!(mm.stop && mleg);
+          row(rec.name.toUpperCase() + '  ·  TRADING', FTy.phaseOf(rec, G.t).replace(/^trading /, ''),
+              function () {
+                say(rec.name + ' is ' + FTy.phaseOf(rec, G.t) + ' — you can hail her on the channel', 6);
+              });
+          row('   HER RUNS', FTy.madeWords(rec, G.t),
+              function () {
+                var runs = FTy.lastRuns(rec).slice(0, 3);
+                say(runs.length ? rec.name + '\'s last runs: ' + runs.join('; ') : rec.name + ' has sold no load yet', 8);
+              });
+          row('   ■ STAND HER DOWN',
+              stopping ? 'standing down after this run'
+                       : mleg ? 'she finishes this run and berths at ' + mleg.toName
+                              : 'the order ends here and the stake comes back',
+              function () {
+                var r = Fleet.recall(G, rec, G.t);
+                if (!r.ok) { say('She stays: ' + r.why, 5); return; }
+                /* When, as her row above says it (FleetTrade.span, 2026-12-29).
+                 * Through the log's age it read "in 1d" under a row that
+                 * said "alongside in 41 h": whole days, rounded down. */
+                say(r.at > G.t ? rec.name + ' will stand down at ' + mleg.toName + ' in ' + FTy.span(r.at - G.t)
+                               : rec.name + ' stands down at ' + (rec.portName || 'her port') + ' and the stake is back with you', 6);
+              }, stopping);
           return;
         }
         if (rec.work) {
@@ -6152,6 +6281,40 @@
                     say(rec.name + ' is away - home with the load in ' +
                         fmtLogAge(Fleet.workArrival(r.work, 0) - G.t), 7);
                   }, false);
+            });
+          }
+        }
+
+        /* TRADE ON YOUR ACCOUNT (2026-12-29, fleettrade.js): after the work
+         * she can be put to and before where she can be sent, a row for
+         * each stake FleetTrade.stakeSteps offers, as the fleet desk has
+         * them (fleetdesk.js tradeOrders), with the run she would start
+         * on. A refusal no stake would change is one row with the reason.
+         *
+         * THE SHORT FORM. A yard row is one line, clipped where the row
+         * ends, and the desk's sentence ("7 t of medical supplies to
+         * Aubade Array: 1,270 cr in 14 h  ·  44 % of the stake a day")
+         * with the label in front is about a hundred characters; the
+         * yard's row at 1100 wide has room for fewer. So the yard says
+         * the lot, where it goes and the measure she is chosen by, and
+         * leaves the credits and hours to the desk, which wraps. The
+         * click asks both questions again, as the desk's does, since the
+         * row is as old as the frame and the purse moves. */
+        var FTf = global.FleetTrade;
+        if (FTf && FTf.stakeSteps) {
+          var offer = yardTradeOffer(rec);
+          if (offer.why) {
+            row('   cannot trade on your account', offer.why, function () {}, true);
+          } else {
+            offer.steps.forEach(function (o) {
+              var stake = o.stake, sum = Math.round(stake).toLocaleString('en-US');
+              row('   ⇄ TRADE ON ' + sum + ' cr', o.sub,
+                  function () {
+                    var c1 = FTf.canTrade(G, rec, stake), p1 = c1.ok ? FTf.preview(G, rec, stake, G.t) : c1;
+                    var r = p1.ok ? FTf.give(G, rec, stake, G.t) : p1;
+                    if (!r.ok) { say('She stays: ' + r.why, 5); return; }
+                    say(rec.name + ' trades on ' + sum + ' cr', 7);
+                  }, !o.ok);
             });
           }
         }
@@ -8171,7 +8334,7 @@
     if (boardView.port !== boardKey) { boardView.port = boardKey; boardView.top = 0; }
     boardView.top = Math.max(0, Math.min(offers.length - 1, boardView.top));
     var oy = top + pad + 40, boardY0 = oy - 14, boardBottom = top + pad + colH - 6, shownB = 0;
-    var sawCampaignBoardHdr = false, sawContractBoardHdr = false;
+    var sawCampaignBoardHdr = false, sawContractBoardHdr = false, paneSpills = false;
     for (var o = boardView.top; o < offers.length; o++) {
       var off = offers[o];
       if (oy + 58 > boardBottom) break;
@@ -8298,8 +8461,19 @@
         }
         ctx.restore();
         oy += lines.length * 13 + 18;
+        /* AN OPEN DETAIL STAYS ON THE BOARD (2026-12-31). The row test at
+         * the head of this loop knows nothing of the pane, so DETAILS
+         * opened on a low row printed its long form down past the board's
+         * foot and through the "N more" line: seen at 760 wide with the
+         * link buoy's fuel contract, whose long form is where its state
+         * is said whole, and true of any contract on any board. The board
+         * now moves up a row a frame until the pane is clear of the foot
+         * (and of the "N more" line when there is one), or until its row
+         * is the first one showing, where it has all the room there is. */
+        if (oy - 18 > boardBottom - 14 && o > boardView.top) paneSpills = true;
       }
     }
+    if (paneSpills) { boardView.top = Math.min(offers.length - 1, boardView.top + 1); }
     var hiddenAbove = boardView.top, hiddenBelow = offers.length - boardView.top - shownB;
     boardView.below = hiddenBelow;     // the wheel stops once the last row is showing
     if (hiddenAbove > 0 || hiddenBelow > 0) {
