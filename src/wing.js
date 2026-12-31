@@ -493,11 +493,13 @@
   }
 
   /* The body whose surface is nearest a point: worlds, moons, stars and
-   * ports alike. */
+   * ports alike. Not an FTL link buoy (2026-12-29): it is a 30 m mast with
+   * no berth, and a wing ship beside one would have been stowed "at" it
+   * instead of off the world it orbits. */
   function nearestBody(sys, pos, t) {
     var S = global.Sim, V = global.V, best = null, bd = Infinity;
     ((sys && sys.bodies) || []).forEach(function (b) {
-      if (!b || b.fieldRef || b.rockRef) return;
+      if (!b || b.fieldRef || b.rockRef || b.buoy) return;
       var d = V.dist(S.bodyState(b, sys, t).pos, pos) - (b.radius || 0);
       if (d < bd) { bd = d; best = b; }
     });

@@ -237,5 +237,34 @@ var drawn = ['buoy', 'buoy-down', 'buoy-gone'].map(function (k) {
   Ic.draw(c, k, 10, 10, 5, '#9fd8ff'); return n; });
 check('all three draw, in strokes and not in text', drawn.every(function (n) { return n > 0; }), drawn.join(' '));
 
+var Cb = require('../src/combat.js');
+require('../src/wing.js'); var Wg = global.Wing;   /* wing.js exports nothing: it puts Wing on the global */
+console.log('\n--- a buoy is not a port (Review Focus 2) ---');
+var lonely = kaw.stars.filter(function (st) { var s = kawSys[st.id]; return s.buoy && !s.buoy.parentBody.children.some(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; }); });
+check('worlds where the buoy is the only thing in orbit exist to test on (7 measured)', lonely.length >= 5, String(lonely.length));
+var seenBy = [], stowed = [], homes = [];
+lonely.forEach(function (st) {
+  var B = kawSys[st.id], A = build(kaw, st, { noBuoy: true }), t = 2 * DAY, b = B.buoy;
+  var at = Sim.bodyPosition(b, B, t), out = V.norm(V.sub(at, Sim.bodyPosition(b.parentBody, B, t)));
+  var scene = V.addScaled(at, out, 20000);
+  var wB = Cb.witnessNear(B, t, scene, {}, {}), wA = Cb.witnessNear(A, t, scene, {}, {});
+  if ((wB && wB.id) !== (wA && wA.id)) seenBy.push(st.name);
+  var near = Wg.nearestBody(B, V.addScaled(at, out, 0.5), t); if (!near || near.buoy) stowed.push(st.name);
+  var home = b.parentBody.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; })[0]; if (home) homes.push(st.name);
+});
+check('a crime 20,000 km off the buoy is seen by whoever saw it before, never by the buoy', seenBy.length === 0, seenBy.join(', '));
+check('a wing ship half a kilometre off it stows off a world, not off the buoy', stowed.length === 0, stowed.join(', '));
+check('and such a world has no home station to offer', homes.length === 0);
+var mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+/* Three lines no key press reaches with a buoy in hand. The start host and the home station:
+ * this plan found no start that gets to them with a buoy to choose (it did not measure every
+ * seed). The line in startAutodock: its only callers are the two T branches, which the T
+ * key's own guard stops first; without it a caller added later would fly an approach on a
+ * body with no dock and put the ship at NaN. No career can be made to test them, so the
+ * source is read. */
+check('the start host walk passes over a buoy', /body\.kind === 'station' && !body\.surface && !body\.buoy && !stationHost/.test(mainSrc));
+check('the home station is never the buoy', /c\.kind === 'station' && !c\.surface && c\.orbit && !c\.buoy/.test(mainSrc));
+check('startAutodock refuses a buoy in the same words as the T key', (mainSrc.match(/say\('No berth on a link buoy\.', 5\)/g) || []).length === 2 && /if \(st\.buoy\) \{ say\('No berth on a link buoy\.', 5\); return; \}/.test(mainSrc));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

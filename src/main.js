@@ -750,7 +750,10 @@
     var stationHost = null, habitable = null;
     for (var j = 0; j < sys.bodies.length; j++) {
       var body = sys.bodies[j];
-      if (body.kind === 'station' && !body.surface && !stationHost) stationHost = body.parentBody;
+      /* Not the FTL link buoy (2026-12-29): it is a station-kind body in
+       * sys.bodies with no port, and were it the first one met a career
+       * would start beside a mast instead of low over the port. */
+      if (body.kind === 'station' && !body.surface && !body.buoy && !stationHost) stationHost = body.parentBody;
       if (body.kind === 'planet' && body.habitable && !habitable) habitable = body;
     }
     return stationHost || habitable ||
@@ -919,8 +922,11 @@
      * made the pad `station`, and a pad has no orbit to park under - every
      * reader below (and of G.homeStation) wants the station in the sky.
      * (The NPC line, 2026-10-19, fell back to any station, pad included;
-     * that is the case that crashed spawnShip, so the fallback is gone.) */
-    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit; })[0];
+     * that is the case that crashed spawnShip, so the fallback is gone.)
+     * Nor the FTL link buoy (2026-12-29): it has an orbit and no berth,
+     * and over a world with no orbital station it is the only child that
+     * passed the test as it stood, so home would have been a mast. */
+    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; })[0];
     G.homeStation = station || null;
     G.spawnHost = host;
 
@@ -4410,8 +4416,16 @@
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
           /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
           if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
+          /* Nor is an FTL link buoy (2026-12-29). It is refused here, ahead
+           * of all three roads to an approach below (the intercept's
+           * hand-over, the second press, the clamp): an approach flown at
+           * a body with no dock has no capture radius to fly to, and put
+           * the ship at NaN on its first frame. */
+          if (dockCand && dockCand.buoy) { say('No berth on a link buoy.', 5); break; }
           if (dockCand) { /* the lock is the candidate */ }
-          else if (G.focus && G.focus.kind === 'station') dockCand = G.focus;
+          /* The camera's focus is a candidate only when it is not the
+           * buoy, or tracking one would have had T assign it a clamp. */
+          else if (G.focus && G.focus.kind === 'station' && !G.focus.buoy) dockCand = G.focus;
           /* T is the whole docking control, and it is contextual because
            * every letter that would have made a good second one is already
            * a thruster. Assign the clamp first; press it again and the
@@ -5156,8 +5170,11 @@
       G.cam.dist = Math.max(pick.radius * 6, pick.kind === 'star' ? pick.radius * 40 : pick.radius * 8);
       if (pick.children.length) {
         var far = 0;
+        /* The FTL link buoy is passed over (2026-12-29): it stands 14
+         * radii out, beyond most ports, and counted here it pulled the
+         * camera back to 42 radii from a world framed by its ports. */
         for (var j = 0; j < pick.children.length; j++)
-          if (pick.children[j].orbit) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
+          if (pick.children[j].orbit && !pick.children[j].buoy) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
         if (far > 0) G.cam.dist = far * 3;
       }
       say(pick.name + '  —  ' + (pick.typeName || pick.kind));
@@ -6042,6 +6059,11 @@
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
     if (!st) { say('Lock a station first — [ ] cycles the nav list', 4); return; }
     if (st.rockPad) { say(padWords(st), 7); return; }
+    /* An FTL link buoy has no berth (2026-12-29). The T key refuses one
+     * before it gets here, and nothing else calls this, so the line guards
+     * a caller added later: without it the approach below is flown at a
+     * body with no dock, and the ship is at NaN on the first frame. */
+    if (st.buoy) { say('No berth on a link buoy.', 5); return; }
     /* A PORT THAT WILL NOT OPEN IS NOT AN APPROACH PROBLEM, and flying the
      * approach anyway is how a barred station reads as a broken autopilot:
      * it cruises the leg, creeps into the envelope, and then simply sits
@@ -7705,7 +7727,9 @@
       } else {
         say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
             fmtSpeed(dvRel) + ' relative' +
-            (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
+            /* Not beside an FTL link buoy (2026-12-29): its rails are a
+             * station's, and the hint would have offered a berth T refuses. */
+            ((rails.kind === 'station' || rails.kind === 'ground') && !(rails.obj && rails.obj.buoy) ? '.  T docks from here' : '') +
             '.  Holding until you take over', 7);
       }
     }
@@ -10427,11 +10451,16 @@
    * the engines would fire to make it true. A station when there is one close
    * by and she is not merely tearing past it (the locked one first), and
    * otherwise the body the speed box is already read against, by its ground
-   * or its centre as the box has it at that moment. */
+   * or its centre as the box has it at that moment.
+   *
+   * The FTL link buoy is held against like a station (2026-12-29). This
+   * walk is over sys.ports, which the buoy must never join (it is no
+   * port), so it is added to this one walk by hand; without it a speed set
+   * beside a buoy would have been held against the world under it. */
   function pickSpeedRef() {
     var best = null, bestD = SPEED_NEAR, nav = navTargetState();
     var locked = G.dockTarget || (nav && nav.kind === 'body' ? nav.obj : null);
-    (G.sys.ports || []).forEach(function (p) {
+    (G.sys.ports || []).concat(G.sys.buoy ? [G.sys.buoy] : []).forEach(function (p) {
       if (p.kind !== 'station' || p.surface || p.seaPlatform) return;
       var st = Sim.bodyState(p, G.sys, G.t), d = V.dist(st.pos, G.ship.pos);
       if (d > SPEED_NEAR || V.dist(st.vel, G.ship.vel) > SPEED_NEAR_KMS) return;
@@ -24414,6 +24443,12 @@
         ctx.moveTo(px - 3, ty); ctx.lineTo(px + 3, ty);
         ctx.moveTo(px, ty - 3); ctx.lineTo(px, ty + 3);
         ctx.stroke();
+      } else if (shape === 'mast') {
+        /* The FTL link buoy (2026-12-29): a 5 px upright with a dot on
+         * top, so it is not read as a port's square. */
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(px, ty + 2.5); ctx.lineTo(px, ty - 2.5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, ty - 2.5, 1.5, 0, K.TAU); ctx.fill();
       } else {
         ctx.beginPath(); ctx.arc(px, ty, 2.4, 0, K.TAU); ctx.fill();
       }
@@ -24433,7 +24468,7 @@
        * interrogation, and a scope plot is interrogation. */
       if (!listed(b)) continue;
       blip(Sim.bodyPosition(b, G.sys, G.t), bodyDotColor(b.kind),
-           b.kind === 'station' ? 'square' : 'dot',
+           b.buoy ? 'mast' : b.kind === 'station' ? 'square' : 'dot',
            lock && lock.kind === 'body' && lock.id === b.id);
     }
     var ships = Sim.shipsAll(G.sys, G.t);
@@ -26422,8 +26457,16 @@
 
     if (nav.kind === 'body' && nav.obj.kind === 'station') {
       var mkt = nav.obj.market;
-      mfdRow(ctx, y + 90, 'port', mkt ? mkt.roleName : 'Station');
-      var fac = G.sys.factionById && G.sys.factionById[nav.obj.faction];
+      /* An FTL link buoy has no market and no faction field of its own
+       * (2026-12-29): as any other station it read "Station" under no
+       * flag. It says what it is, and flies the flag of the star it
+       * serves, by Comsats.buoyFlag; that faction may not be one this
+       * system's own table holds, so the galaxy's is asked second. */
+      var isBuoy = !!nav.obj.buoy;
+      mfdRow(ctx, y + 90, 'port', isBuoy ? 'FTL link buoy' : mkt ? mkt.roleName : 'Station');
+      var facId = isBuoy && global.Comsats ? global.Comsats.buoyFlag(G.here) : nav.obj.faction;
+      var fac = (G.sys.factionById && G.sys.factionById[facId]) ||
+                (isBuoy && G.galaxy && G.galaxy.factionById && G.galaxy.factionById[facId]) || null;
       mfdRow(ctx, y + 106, 'flag', fac ? clipText(fac.name, 18) : '—',
              fac ? fac.color : MFD_DIM);
     } else if (nav.kind === 'ship') {

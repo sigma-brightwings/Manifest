@@ -75,5 +75,60 @@ check('H finds no panel to force', said(/Nothing there answers to a ground chann
 check('no clearance was asked or given', !(G.ship.cleared && G.ship.cleared[b.id]));
 G.panel = 0; H.frame(16);
 
+console.log('\n--- not a place to start ---');
+check('she did not start at it', G.homeStation && !G.homeStation.buoy && G.spawnHost && !G.spawnHost.buoy);
+console.log('\n--- asked for a berth (Review Focus 3) ---');
+standOff(0.4); G.navTarget = { kind: 'body', id: b.id }; G.message = ''; H.frame(16);
+check('locked from 400 m, the frame draws', true);
+H.key('t');
+check('T on a locked buoy says there is no berth', said(/^No berth on a link buoy\.$/), G.message);
+check('and assigns no clamp and starts no approach', G.dockTarget === null && !G.autodock);
+H.key('t');
+check('a second T is the same answer', said(/^No berth on a link buoy\.$/) && !G.autodock, G.message);
+/* The camera's focus is a dock candidate too. */
+G.focus = b; G.message = ''; H.key('t');
+check('tracked by the camera and unlocked, T does not take it for a station', !said(/Docking clamp assigned/) && G.dockTarget === null && !G.autodock, G.message);
+G.focus = null;
+/* Intercepted, then T: the third road (the hand-over at src/main.js:4221). */
+standOff(30); G.navTarget = { kind: 'body', id: b.id }; G.message = ''; H.key('i'); run(3);
+check('I takes the buoy as an intercept', !!G.autodock && G.autodock.mode === 'intercept', G.message);
+G.message = ''; H.key('t'); run(3);
+check('T on the intercept is the same refusal, and the assist is still the intercept', said(/^No berth on a link buoy\.$/) && !!G.autodock && G.autodock.mode === 'intercept' && G.dockTarget === null, G.message);
+check('and she is still somewhere', isFinite(G.ship.pos.x) && isFinite(G.ship.pos.y) && isFinite(G.ship.pos.z) && isFinite(G.ship.vel.x));
+var seenAlong = [], k0 = 0;
+standOff(4.8); G.navTarget = { kind: 'body', id: b.id }; G.autodock = null; G.message = ''; H.key('i');
+for (k0 = 0; k0 < 1500 && !seenAlong.length; k0++) { H.frame(16); if (/^Alongside /.test(G.message || '')) seenAlong.push(G.message); }
+check('alongside it, the hint does not offer to dock', seenAlong.length === 1 && /^Alongside Link buoy/.test(seenAlong[0]) && !/T docks from here/.test(seenAlong[0]) && /Holding until you take over/.test(seenAlong[0]), seenAlong[0] || G.message);
+H.key('i', true); G.autodock = null;
+
+console.log('\n--- a speed held against it ---');
+standOff(0.4); H.frame(16); G.message = '';
+key('<', { shift: true });
+check('Shift with , holds her speed against the buoy, as against a station', !!G.speedHold && G.speedHold.ref.kind === 'station' && G.speedHold.ref.id === b.id && said(/SET SPEED .* against Link buoy/), G.message);
+run(30);
+check('and she stays beside it', !!G.speedHold && V.dist(G.ship.pos, Sim.bodyPosition(b, G.sys, G.t)) < 0.6 && isFinite(G.ship.pos.x), String(V.dist(G.ship.pos, Sim.bodyPosition(b, G.sys, G.t))));
+key('x'); G.speedHold = null;
+
+console.log('\n--- the NAV page ---');
+standOff(0.4); G.navTarget = { kind: 'body', id: b.id }; H.frame(16);
+var tp = draw('target');
+check('the NAV page\'s port row says FTL link buoy, not Station', /\| port \| FTL link buoy \|/.test(tp + ' |') && !/\| Station( \||$)/.test(tp), tp);
+var flagFac = G.sys.factionById[G.here.factionId] || G.galaxy.factionById[G.here.factionId];
+check('and its flag row is the star\'s', !!flagFac && tp.indexOf('| flag | ' + flagFac.name.slice(0, 18)) >= 0, tp);
+
+console.log('\n--- tracked by the camera ---');
+var guard = 0; G.followShip = true; G.focus = null;
+do { G.message = ''; H.key('Tab'); guard++; } while (G.focus !== b && guard < 200);
+check('Tab reaches it, by its bare name: inside one system it needs no star', G.focus === b && said(/^Link buoy  \u2014  FTL link buoy$/), G.message);
+H.frame(16);
+check('and the frame draws with the camera on it', true);
+guard = 0; do { H.key('Tab'); guard++; } while (G.focus !== host && guard < 200);
+H.frame(16);
+var far = 0; host.children.forEach(function (c) { if (c.orbit && !c.buoy) far = Math.max(far, c.orbit.a); });
+check('its world is framed by its ports, not by the buoy', G.focus === host && Math.abs(G.cam.dist - (far > 0 ? far * 3 : Math.max(host.radius * 6, host.radius * 8))) < 1e-6, G.cam.dist + ' against buoy ' + b.orbit.a * 3);
+G.focus = null; G.followShip = true;
+G.navTarget = { kind: 'body', id: 'nowhere-lb' }; H.frame(16);
+check('a lock on a body this system does not have draws a frame and holds nothing', G.navTarget === null);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

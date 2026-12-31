@@ -6634,7 +6634,13 @@
     }
     for (var j = 0; j < sys.bodies.length; j++) {
       var b = sys.bodies[j];
-      if (b.kind !== 'station') continue;
+      /* An FTL link buoy is a station-kind body with nobody aboard
+       * (2026-12-29, stage 1 of the link buoy). Left in this walk it was a
+       * new witness wherever it was the nearest station-kind thing to a
+       * crime: over the worlds where it is the only thing in orbit, a crime
+       * nobody saw the day before would have been reported by a mast. It
+       * witnesses nothing in stage 1. */
+      if (b.kind !== 'station' || b.buoy) continue;
       if (V.dist(Sim.bodyPosition(b, sys, t), scene) < WITNESS_RANGE) return b;
     }
     return null;
