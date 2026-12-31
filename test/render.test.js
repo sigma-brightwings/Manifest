@@ -151,6 +151,7 @@ require('../src/mounts.js');
 require('../src/glassview.js');
 require('../src/throttle.js');
 require('../src/plasma.js');
+require('../src/wreck.js');
 /* The lead pip and the intercept assist's law (2026-11-03). */
 require('../src/intercept.js');
 /* The ships you own and are not flying. */

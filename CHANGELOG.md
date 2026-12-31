@@ -40,6 +40,51 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-31, ships blow up)
+
+- **A ship that dies comes apart.** Her own hull, in her own plating and
+  paint, is cut into about a dozen pieces along ragged seams and thrown
+  outward, tumbling, with the torn edges glowing and cooling. Traffic,
+  pirates, wingmen and pods all go this way. The plates and salvage that
+  could be scooped before are still there among them.
+- **And goes up in fire.** A flash, a boiling ball of burning gas cooling
+  from white to soot, a thin shell running ahead of it, embers, and a few
+  late pops. Bigger ships burn bigger and longer. It sits in the scene: hulls
+  and worlds hide it. Without WebGL the canvas draws a plainer version.
+- **You see your own.** When your ship is lost the camera stays with the wreck
+  for six seconds before going to the new one; Space, Enter or Escape ends it
+  after the first. The respawn itself is unchanged and as immediate as it was.
+- **Hitting the ground too hard leaves wreckage,** not a whole ship tinted
+  red. B still gets you another.
+- Debris plates are no longer bigger than the ship they came off, and are
+  burnt instead of pale grey.
+- **Saves:** unaffected. Wrecks are not saved.
+
+### Changed (2026-12-31, surveying is a living)
+
+- **Survey data and charts sell at any desk,** whatever system they are of.
+  They used to sell only in their own, and half of all systems have no port:
+  the wild ones, where the charts are worth most.
+- **Both offices pay 1.8 times what they did.** The best three worlds of a
+  system, mapped and sold to both, now come to about 42,000 cr at the median,
+  level with a good 64 t cargo run. Survey contracts went up to match.
+  Standing is earned at the same rate as before.
+- **The Cartographers buy magnetic maps and weather records** with the chart.
+  Weather is paid by the season, so a world is worth coming back to.
+- **A folio bonus:** publishing the last planet of a system pays a quarter
+  again of what its planets' charts are worth, once a system.
+- The SURVEY page shows what everything on file would fetch.
+- **Saves:** kept. Anything mapped and unsold sells at the new rates, magnetic
+  and weather data already recorded included.
+
+### Added (2026-12-31, drones and crewed pods from orbit on one key)
+
+- **`N` in orbit over your claim drops a mining drone, `Shift+N` sends the
+  crewed pod** to found an outpost, each to the best ground your survey has
+  read. Both could already go down from orbit, but only by pinning a cell on
+  the survey map; that is still how to choose the ground or set a drop pip.
+- **Saves:** unaffected.
+
 ### Added (2026-12-30, damage has a place aboard)
 
 - **A hurt system is hurt somewhere.** Every loss of health to a system is

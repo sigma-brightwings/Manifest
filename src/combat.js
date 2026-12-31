@@ -6036,10 +6036,15 @@
     var vel = spec.live ? spec.live.vel : V.zero();
 
     if (at) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(at), at: (typeof performance !== 'undefined' ? performance.now() : 0),
         size: (spec.size || 0.06) * 30, vel: V.clone(vel), t: t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      /* Her own hull, in pieces, and the fire (wreck.js, 2026-12-31). A
+       * picture only: the plates and the salvage are still spawnDebris's,
+       * below. Without the module the blast is the plain one it was. */
+      if (global.Wreck) global.Wreck.from(G, sys, spec, blast, t);
 
       /* The hold spills. Same canisters the airlock makes, so the scoop,
        * the scanner and the expiry clock all already work on them. */

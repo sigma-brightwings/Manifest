@@ -946,10 +946,12 @@
       if (P && P.cast && at) P.cast(G, sys, rec, at, by || null, t, hooks);
     }
     if (at && L) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(at.pos), at: (typeof performance !== 'undefined' ? performance.now() : 0),
         size: (spec.size || 0.06) * 30, vel: V.clone(at.vel), t: t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      if (global.Wreck) global.Wreck.from(G, sys, spec, blast, t);     // her hull in pieces, as any kill's
       if (global.Sim && global.Sim.spawnDebris) global.Sim.spawnDebris(sys, spec.id || spec.name || 'wreck', at.pos, at.vel, spec.size, t, []);
     }
     var ps = (sys && sys.patrols) || [], i = ps.indexOf(spec);

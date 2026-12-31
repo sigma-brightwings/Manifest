@@ -13216,7 +13216,10 @@
         name: 'Wreckage',
         shard: (h >>> 28) & 7,                          // which mesh
         /* Metres, roughly: a plate off a hull, not a whole deck. */
-        lengthKm: 0.006 + ((h >>> 5) & 31) / 31 * 0.020,
+        /* And never more than a quarter of the ship it came off (2026-12-31):
+         * a 26 m plate beside the pieces of a 25 m Talon (wreck.js) was
+         * wreckage bigger than the wreck. */
+        lengthKm: Math.min(0.006 + ((h >>> 5) & 31) / 31 * 0.020, 0.002 + scale * 0.25 * (0.5 + ((h >>> 5) & 31) / 62)),
         tint: null,
         pos: V.addScaled(at, dir, 0.004),
         vel: V.addScaled(vel || ZERO, dir, kick),

@@ -5559,6 +5559,9 @@
       for (var a = 0; a < 3; a++) {
         m.v[pick][a] += (m.v[toward][a] - m.v[pick][a]) * rng.range(0.55, 0.85);
       }
+      /* Burnt (2026-12-31). They were the box's own pale grey, and beside a
+       * ship's real plating coming apart in fire they read as paper. */
+      m.c = m.f.map(function (f, fi) { return ['#4d4f54', '#3d3a38', '#5c5f66', '#332c28'][(fi + s) % 4]; });
       out.push(m);
     }
     SHARD_MESHES = out;
@@ -6149,6 +6152,43 @@
     var mesh = pool[((index | 0) % pool.length + pool.length) % pool.length];
     if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, lengthKm, sunDir)) return;
     paintMesh(ctx, cam, frame, mesh, lengthKm, sunDir, tint);
+  }
+
+  /* A SHIP IN PIECES (wreck.js, 2026-12-31). The model she was drawn with,
+   * cut once and kept, each piece where the wreck says it is. Her paint
+   * and her plating go on it, so the pieces are hers. */
+  function wreckMesh(w) {
+    return w.own ? hullPreviewMesh((w.ship && w.ship.hullId) || 'talon', w.ship)
+                 : meshForShip({ sizeLetter: w.sizeLetter }, w.kind);
+  }
+  function drawWreck(ctx, cam, w, t, sunDir) {
+    var W = global.Wreck, cut = W && W.cut(wreckMesh(w)), drew = 0;
+    if (!cut) return 0;
+    var age = t - w.t, hot = W.heatAt(age), left = w.ground ? 1 : (w.expires - t) / (W.LIFE * 0.12);
+    var fade = left < 1 ? Math.max(0, left) : undefined;
+    if (fade === 0) return 0;
+    var pr = w.own ? paintRGB(w.ship && w.ship.paint) : null, prevS = pushShipSurface(w.ship, w.len, false);
+    for (var i = 0; i < cut.pieces.length; i++) {
+      var P = cut.pieces[i], fr = W.pieceAt(w, cut, i, t), sp = cam.project(fr.pos), rKm = P.r * w.len;
+      /* Off the screen or a speck; one whose middle is behind the eye can
+       * still be across half the window. */
+      if (V.dist(fr.pos, cam.eye) > rKm * 1.5) {
+        if (!sp) continue;
+        var rp = rKm * sp.scale;
+        if (rp < 0.7 || sp.x < -rp - 40 || sp.x > cam.w + rp + 40 || sp.y < -rp - 40 || sp.y > cam.h + rp + 40) continue;
+      }
+      drew++;
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, fr, P.mesh, w.len, sunDir, 0, null, fade, pr)) {
+        if (P.rim && hot > 0.03) global.GLWorld.queueMesh(cam, fr, P.rim, w.len, sunDir, 0, null, Math.min(0.99, hot * 1.2));
+        continue;
+      }
+      PAINT_NOW = pr;
+      try { paintMesh(ctx, cam, fr, P.mesh, w.len, sunDir, w.ship && w.ship.color); }
+      finally { PAINT_NOW = null; }
+      if (P.rim && hot > 0.3) paintMesh(ctx, cam, fr, P.rim, w.len, sunDir, null);
+    }
+    popSurface(prevS);
+    return drew;
   }
 
   /* ---- one model per kind of station ------------------------------------
@@ -25456,7 +25496,7 @@
      * transform the cockpit and every hull model already run on; there was
      * no reason for combat effects to grow a second copy of it. */
     localToWorld: localToWorld,
-    shardMeshes: shardMeshes, drawShardModel: drawShardModel,
+    shardMeshes: shardMeshes, drawShardModel: drawShardModel, wreckMesh: wreckMesh, drawWreck: drawWreck,
     SHARD_COUNT: SHARD_COUNT,
     /* The shield. `shellMesh` and `shieldTint` and `shellFlare` are exported
      * for the same reason boltRibbon is: they are the parts a test can hold
