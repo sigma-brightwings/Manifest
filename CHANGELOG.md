@@ -40,6 +40,84 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, the FTL link buoy: the uplink has a body)
+
+Every claimed system has had one long-range uplink since the relays went
+in: the thing that joins its star to the chain, that runs out of RTG fuel
+on a cycle and goes dark until a tender or a contract refuels it. Until
+now it was a rule with no place. You could read that it was dark and you
+could carry its fuel, and there was nothing in the sky to point at. It is
+a body now, the **FTL link buoy**. This is stage 1 of a longer piece of
+work, and this stage is only the buoy.
+
+- **Where it is.** One in every claimed system, and none where nobody
+  holds the star. It stands in a high orbit over the world of the
+  system's main port (the highport where there is one), 14 of that
+  world's radii up, lower only where so wide an orbit would not hold.
+  Where the main port is on a moon the buoy is over the planet above it.
+- **What you can do with it.** It is in the nav list and on the bodies
+  page as `Link buoy`. It can be locked, flown to, intercepted (you are
+  brought alongside, as with a station) and held against at a set speed.
+  The NAV page calls it an FTL link buoy under the flag of the faction
+  that holds the star.
+- **On COMMS** it has a row of its own, named for its star, `<Star> link
+  buoy`, which says `LIT`, or `DARK - on reserve, no desk` with the day
+  its tender is due. It has no desk: its one option says so, and hailing
+  it reads back its name and how it stands. The line on your own com-sats
+  and the RELAY page now say "link buoy" where they said "uplink".
+- **Nothing docks with it.** It has no berth, no market and nobody
+  aboard. Ask for a clamp and you are told `No berth on a link buoy.`
+  It is no home port, no witness to a crime, and nothing a wing ship is
+  stowed at.
+- **What it looks like.** A 60 m mast with a dish on the end that faces
+  away from its world, four radiator panels in a cross near the foot, and
+  one lamp at the foot. **The lamp is its state:** steady green while the
+  buoy is lit, out while it is dark. From further off it is a small mark
+  of its own (the relay's shape on a mast) and its name, inside 25,000 km
+  or on the map once it stands clear of its world; beyond that the view
+  shows nothing of it unless it is your lock or what the camera tracks.
+  On the scope it is an upright with a dot, not a port's square. It is
+  drawn with or without a graphics card.
+- **It is the same uplink.** The buoy's state is the uplink's existing
+  fuel cycle, star by star, so no date a career has already lived with
+  moves: a system that was due to go dark on a given day still does, and
+  comes back on the same day.
+- **What has not changed.** The radio is untouched in this build: what
+  you can hear, from where and how late is exactly as it was. Routing a
+  signal along the chain of buoys, and a buoy that can be lost, come in
+  later builds. No port, lane, worker, patrol, price or war moves for the
+  buoy being there.
+
+Nobody has yet looked at the buoy in the running game: the suites that
+hold it are blind to how a thing looks. Its shape, its marks and the range
+it is labelled from are the first to change if they read badly.
+
+### Fixed (2026-12-29, the uplink fuel contract could name a berth nobody files)
+
+The contract to bring RTG fuel for a system's uplink goes to the system's
+main port. The rule that chose that port never asked whether the port was
+a classified one, so a black site with a market that happened to come
+first could be named as the place to deliver a civil fuel load. It
+happened in one system of the three seeds measured: at Belolm on seed
+`ontario` the contract named a classified naval berth, and a pilot who
+took the job was sent to a port the chart does not admit to. It now names
+the civil port there, and a classified port is never chosen anywhere.
+
+The contract's words changed with it. It names the buoy by its star (`4t
+RTG fuel for the <Star> link buoy, to <port>`), because a board can list
+work for more than one system, and when the buoy is already dark it says
+which chain is broken: the price chain. The buoy stands over the world of
+the very port the load is delivered to, by one shared rule, so the two
+cannot name different places.
+
+### Saves (2026-12-29)
+
+Older careers load unchanged. The save version is still 6 and no field is
+added. The buoy is a new body in each claimed system, made from random
+draws of its own, and it moves nothing a career stands on: every port,
+orbit, lane, market and timetable is where it was. A save made in this
+build opens in an older one with no buoy in the sky and nothing missing.
+
 ### Added (2026-12-29, the Trade order: a ship of yours trades her own system on your stake)
 
 A fleet could be sent to a port, set to skim or cut, put on your wing or
