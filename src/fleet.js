@@ -95,6 +95,11 @@
       /* And the state of her systems (systems.js), so a ship you park
        * damaged is damaged when you come back to her. */
       sys: ship.sys ? JSON.parse(JSON.stringify(ship.sys)) : null,
+      /* And where aboard that damage is (faults.js, 2026-12-30), so the
+       * hole is in the same corridor when you come back to her. Additive:
+       * a record without it reads as none, and she is given one fault for
+       * each damaged system the first frame you fly her. */
+      faults: global.Faults ? global.Faults.pack(ship) : null,
       port: portId || null,
       /* THE PEOPLE STAY WITH THE SHIP. They signed on to a hull, not to a
        * pilot, and a captain who buys a second ship and walks away should
