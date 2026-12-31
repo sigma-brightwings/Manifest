@@ -26,7 +26,7 @@
   var reentry;                      // main.js's re-entry targeting: target, body, set, clear, open, plan, fly
   var refuelFromHold, milFuelFromHold, startFieldSweep, toggleWings, toggleWingStow, tubeKey, tubeRig;
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
-      heldCargo, openMarket, plottedCourse, jumpCandidates, doJump, complyWithDemand,
+      heldCargo, openMarket, openYard, closeYard, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
       scopeBody, rows, panel, bodyDotColor, setMouseAim,
       fmtDist, fmtSpeed, fmtTime, fmtEpoch, fmtCredits, fmtLy, clipText,
@@ -47,6 +47,8 @@
     startFieldSweep = api.startFieldSweep;
     reentry = api.reentry;
     openMarket = api.openMarket;
+    /* The yard's window (2026-12-31): main.js owns G.yard, as it does G.market. */
+    openYard = api.openYard; closeYard = api.closeYard;
     plottedCourse = api.plottedCourse; jumpCandidates = api.jumpCandidates;
     doJump = api.doJump; complyWithDemand = api.complyWithDemand;
     hailAuthority = api.hailAuthority; payOutstanding = api.payOutstanding;
@@ -393,6 +395,10 @@
   }
 
   function wheelAt(px, py, deltaY) {
+    /* The yard window sets its regions from the overlay pass, outside
+     * draw(); when it has gone and no draw() has run since (the docked
+     * cockpit), they go here (2026-12-31, see YARD_UP). */
+    if (YARD_UP && !(G && G.yard)) { YARD_UP = false; SCROLL = null; FRAMES.length = 0; }
     /* A text frame under the pointer first: it is the smaller thing, and
      * it may sit inside the page's list. */
     for (var f = FRAMES.length - 1; f >= 0; f--) {
@@ -4644,7 +4650,7 @@
                                                     : 'Tab decks   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold')
                         : decksTab ? 'Tab status   ·   ↑↓ or a click picks a deck   ·   the dot is where you are'
                         : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
-                             : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   ↑↓ select   ·   Del jettison'
+                             : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   B yard   ·   ↑↓ select   ·   Del jettison'
                                               : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
                                                 (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
 
@@ -4806,7 +4812,7 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     /* Kept inside the panel: at 1920 wide the longer one ran out of it and
      * under the shipyard (2026-12-27). */
-    ctx.fillText(fitText(ctx, s.docked ? 'click a gun: fire group  ·  fittings sell in the yard'
+    ctx.fillText(fitText(ctx, s.docked ? 'click a gun: fire group  ·  fittings sell in the yard (B)'
                                        : 'click a gun: fire group  ·  top rows rename', leftW - 24),
                  pad + 12, eqY + eqH - 10);
     ctx.restore();
@@ -4830,7 +4836,14 @@
     var port = s.docked ? G.sys.byId[s.docked] : null;
     /* In dock the yard needs the bigger share: the hold is a list you
      * scan, the yard is a row of things you click. */
-    var holdH = port ? Math.max(150, Math.min(colH * 0.38, 250)) : colH;
+    /* THE YARD HAS LEFT THIS PAGE (2026-12-31) for a window of its own
+     * (drawYardWindow). Until then the hold kept 38% of the column in dock,
+     * between 150 and 250 px (`port ? max(150, min(colH * 0.38, 250)) :
+     * colH`), and the yard had the rest. The hold has the column now, less
+     * one button at its foot that opens the yard. */
+    var doorH = port ? 30 : 0;
+    var holdH = colH - (port ? doorH + pad : 0);
+    if (port) drawYardDoor(ctx, rx, top + pad + holdH + pad, rw, doorH, port);
 
     ctx.save();
     ctx.fillStyle = '#040a0e';
@@ -4864,8 +4877,6 @@
       ctx.fillText(s.cargoCap + ' tonnes available. Dock, then trade on F4.',
                    rx + 16, top + pad + 78);
       ctx.restore();
-      if (port) drawYard(ctx, rx, top + pad + holdH + pad, rw,
-                         colH - holdH - pad, port);
       return;
     }
 
@@ -4993,8 +5004,6 @@
       ctx.textAlign = 'left';
       ctx.restore();
     }
-
-    if (port) drawYard(ctx, rx, top + pad + holdH + pad, rw, colH - holdH - pad, port);
   }
 
   /* --- the yard ----------------------------------------------------------
@@ -5002,65 +5011,37 @@
    * nobody refits a ship in free fall. Purchases are one click because the
    * prices are the confirmation: everything shows what it costs before you
    * touch it, and a click you cannot afford says so instead of acting. */
-  function drawYard(ctx, x, y, w, h, port) {
+  /* THE YARD IS A WINDOW OF ITS OWN (2026-12-31). Until today it was
+   * drawYard(ctx, x, y, w, h, port): the lower right of the F5 SHIP page,
+   * under the cargo hold, a column of centred 11 px buttons, each one line
+   * (label, three spaces, a dot, the figures) cut to the panel by a count
+   * of characters, with nowhere to read what was cut. The owner's decision
+   * of 2026-12-31: the list's text was too small, and the yard is to be a
+   * window with a card beside it, as the market is. All of it moved, every
+   * tab.
+   *
+   * So the old function is now two. yardModel builds what there is to show
+   * (the tabs and the rows, by the same builders, unchanged: a row is
+   * still label, sub, what a click does, whether it can be pressed).
+   * drawYardWindow lays it out: G.yard is the overlay's state, owned by
+   * main.js beside G.market, and the tab is still G.yardTab and the scroll
+   * still G.yardScroll, so nothing a tab builder reads has changed.
+   *
+   * What the panel's layout had learnt is kept where it still applies, and
+   * said here where it does not:
+   *   - the budget figures each start where the last one ended (below);
+   *   - the tabs once sat on the budget bar and dropped to a row of their
+   *     own when a sixth would not fit beside SLOTS (2026-10-07), sharing
+   *     the panel's width when even that was tight (seen on a 744 px
+   *     window). In the window they always have their own row, and share
+   *     it the same way;
+   *   - the "1-11 of 13" counter moved between the bar and the list's foot
+   *     depending on which had room (it sat under FITTING on a 1280-wide
+   *     window, 2026-11-03). It has one place now: the window's foot. */
+  function yardModel(port) {
     var s = G.ship;
-    ctx.save();
-    ctx.fillStyle = '#040a0e';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = MFD_EDGE;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
-    ctx.fillStyle = '#12414f';
-    ctx.fillRect(x + 4, y + 4, w - 8, 19);
-    ctx.font = 'bold 13px ui-monospace, monospace';
-    ctx.fillStyle = '#b4f0ff';
-    /* Named for what this place actually IS. The trade console has always
-     * announced the port's role; the yard said "SHIPYARD & OUTFITTING"
-     * everywhere, including at a farming co-op with three items on the
-     * shelf. Now that stock genuinely varies by port, the sign has to tell
-     * the truth about it — same principle as the starport dressing. */
-    var roleName = (port.market && port.market.roleName) || 'Port';
-    ctx.fillText(clipText(roleName.toUpperCase() + '  ·  OUTFITTING',
-                          Math.floor((w - 130) / 7.81)), x + 10, y + 18);
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillStyle = '#7fd6c0';
-    ctx.textAlign = 'right';
-    ctx.fillText(fmtCredits(s.credits), x + w - 10, y + 18);
-    ctx.textAlign = 'left';
-    ctx.restore();
-
-    /* THE BUDGET BAR. Both numbers, always, whichever tab is up — the
-     * whole point of a slot system is that you are spending against a
-     * ceiling, and a ceiling you have to click to see is not a ceiling. */
     var sum = Combat.fitSummary(s);
-    var barY = y + 26;
-    ctx.save();
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    /* The yard judges a fit with the survey switch ON (2026-12-12): the
-     * instruments draw only while running, but a fit that cannot run them
-     * is not a working fit, so the bar shows that figure and says how much
-     * of it is the survey's. */
-    var pFree = sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree;
-    var pUsed = sum.powerUsedOn !== undefined ? sum.powerUsedOn : sum.powerUsed;
-    var pTight = pFree < 1.0, mTight = sum.massFree < 1.5;
-    /* Red when she is drawing more than she makes — possible since a cool
-     * hand's saving counts here and can be paid off (2026-10-25). */
-    /* EACH FIGURE STARTS WHERE THE LAST ONE ENDED. They used to sit at fixed
-     * places, and the survey's share was added to POWER without moving the
-     * other two, so MASS and SLOTS were drawn on top of it (2026-12-27). */
-    var barX = x + 12, barGap = 14;
-    function budget(text, ink) {
-      ctx.fillStyle = ink;
-      ctx.fillText(text, barX, barY + 11);
-      barX += Math.ceil(ctx.measureText(text).width) + barGap;
-    }
-    budget('POWER ' + pUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
-           (sum.powerSurvey > 0 ? ' (survey ' + sum.powerSurvey.toFixed(1) + ')' : '') +
-           (pFree < 0 ? '  OVER — guns slow' : ''),
-           pFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0');
-    budget('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t', mTight ? '#ffb86b' : '#7fd6c0');
-    budget('SLOTS ' + sum.slots + ' / ' + sum.slotsTotal, MFD_DIM);
-    ctx.restore();
+    var roleName = (port.market && port.market.roleName) || 'Port';
 
     /* Three tabs, because a slot grid, a catalogue and a hull list stacked
      * on one another run off the bottom of any window that also has to show
@@ -5080,24 +5061,12 @@
     var showModules = !!Cn && (Combat.isShipyard(port) || Cn.isCrawler(s) || Cn.owned(G).length > 0);
     if (showModules) tabs.push(['modules', 'MODULES']);
     else if (G.yardTab === 'modules') G.yardTab = 'hull';
-    /* A SIXTH TAB DOES NOT FIT BESIDE THE BUDGET on a laptop-width window:
-     * the bar's text ends at barX and six tabs want 396 px of what
-     * is left. So when they would collide, the tabs take a row of their own
-     * under the bar and the list starts one row lower — rather than the
-     * tabs being drawn over SLOTS, or shrunk until INDUSTRY is unreadable. */
-    var tabStep = 66, tabsW = tabs.length * tabStep;
-    var tabRow = x + w - 12 - tabsW < barX;
-    var tabY = tabRow ? barY + 18 : barY;
-    /* And on its own row the tabs share the panel's width rather than
-     * assuming 66 px each — seen on a 744 px window, six of them ran off
-     * the left edge of the panel. Font steps down a size when they are
-     * that tight, so INDUSTRY still fits inside its own button. */
-    if (tabRow) tabStep = Math.min(66, Math.floor((w - 24) / tabs.length));
-    for (var ti = 0; ti < tabs.length; ti++) {
-      btn(ctx, x + w - 12 - (tabs.length - ti) * tabStep, tabY, tabStep - 4, 15, tabs[ti][1],
-          (function (id) { return function () { G.yardTab = id; }; })(tabs[ti][0]),
-          { font: tabStep < 60 ? 9 : 10, hot: G.yardTab === tabs[ti][0] });
-    }
+    /* A DARK PORT KEEPS ONE DESK OPEN (2026-12-31). A station of yours
+     * with a dry reactor has no market (main.js openMarket), and its own
+     * refusal sends you to INDUSTRY to fuel her: so that tab must open or
+     * nothing relights her. The other counters are shut, and say so
+     * (yardTabRefusal). */
+    if (yardTabRefusal(port, G.yardTab)) G.yardTab = 'works';
 
     /* Rows are BUILT first and DRAWN second. The old version drew straight
      * into a cursor that eventually ran off the bottom of the panel, which
@@ -5106,8 +5075,10 @@
      * the catalogue stops being a layout constraint. */
     var rows = [];
     function row(label, sub, fn, disabled, opts) {
+      /* hull (2026-12-31): the hull a row is about, for the card's picture. */
       rows.push({ label: label, sub: sub, fn: fn, disabled: !!disabled,
-                  hot: !!(opts && opts.hot), icon: (opts && opts.icon) || null });
+                  hot: !!(opts && opts.hot), icon: (opts && opts.icon) || null,
+                  hull: (opts && opts.hull) || null });
     }
 
     // Repairs and the law come first on every tab: they are what you limp
@@ -5185,103 +5156,526 @@
     }
 
     var cardH = 0;
-    if (G.yardTab === 'fit') drawYardFit(ctx, x, w, row, s, port);
-    else if (G.yardTab === 'buy') drawYardBuy(ctx, x, w, row, s, port);
-    else if (G.yardTab === 'crew') drawYardCrew(ctx, x, w, row, s, port);
-    else if (G.yardTab === 'fleet') drawYardFleet(ctx, x, w, row, s, port);
-    else if (G.yardTab === 'works') drawYardIndustry(ctx, x, w, row, s, port);
-    else if (G.yardTab === 'modules') drawYardModules(ctx, x, w, row, s, port);
-    else cardH = drawYardHulls(ctx, x, w, row, s, port) || 0;
+    /* The builders keep the (ctx, x, w, ...) they were written with and
+     * have never drawn: each only calls row(). The model has no canvas to
+     * give them (2026-12-31). */
+    if (G.yardTab === 'fit') drawYardFit(null, 0, 0, row, s, port);
+    else if (G.yardTab === 'buy') drawYardBuy(null, 0, 0, row, s, port);
+    else if (G.yardTab === 'crew') drawYardCrew(null, 0, 0, row, s, port);
+    else if (G.yardTab === 'fleet') drawYardFleet(null, 0, 0, row, s, port);
+    else if (G.yardTab === 'works') drawYardIndustry(null, 0, 0, row, s, port);
+    else if (G.yardTab === 'modules') drawYardModules(null, 0, 0, row, s, port);
+    else cardH = drawYardHulls(null, 0, 0, row, s, port) || 0;
+    return { s: s, sum: sum, roleName: roleName, tabs: tabs, rows: rows, cardH: cardH };
+  }
 
-    /* ---- the window ---- */
-    var bh = 21, gap = 4;
-    var listY = barY + 22 + (tabRow ? 18 : 0);
+  /* Why a tab will not open, in words, or null. One reason today: the port
+   * is dark (see yardModel). Asked by the tab buttons, the tab keys and
+   * main.js's openYard, so the three cannot disagree. */
+  function yardTabRefusal(port, id) {
+    if (port && port.dark && id !== 'works') {
+      return port.name + ' is DARK - no power for the yard\'s counters. Only her books are open: ' +
+             'fuel her reactor or pay her account up on INDUSTRY.';
+    }
+    return null;
+  }
+
+  function yardSetTab(id) {
+    var yd = G.yard;
+    if (!yd) return false;
+    var why = yardTabRefusal(yd.port, id);
+    if (why) { say(why, 6); return false; }
+    G.yardTab = id;
+    return true;
+  }
+
+  /* What the last frame laid out, for the keys (a page is as many rows as
+   * were showing) and for the tests, which ask where the list and the card
+   * were rather than keeping a copy of this arithmetic. */
+  var YARD_LAY = null;
+  /* True from the frame the window draws until something notices it has
+   * gone: the window sets the wheel regions outside Screens.draw, which is
+   * the only place they were ever cleared, and from the docked cockpit no
+   * Screens.draw runs. Without this a closed yard's list went on eating
+   * the wheel over the rectangle where it had been. */
+  var YARD_UP = false;
+  /* The open item or crate card's own button, for Enter. */
+  var YARD_CARD_ACT = null;
+  var YARD_CARD_KEY = '';
+  var YARD_ROW_H = 22, YARD_ROW_GAP = 2;
+  var YARD_SIDE_W = 320, YARD_GAP = 12;
+
+  function yardClosed() {
+    if (YARD_UP) { SCROLL = null; FRAMES.length = 0; }
+    YARD_UP = false; YARD_LAY = null; YARD_CARD_ACT = null;
+    G.yardItem = null; G.yardModule = null;
+    /* The order sheet's NAME field is the yard's: any field open while the
+     * window is up was opened from it (openYard cancels one that was not). */
+    cancelEdit();
+  }
+
+  function yardClose() {
+    if (closeYard) closeYard();
+    else { G.yard = null; yardClosed(); }
+  }
+
+  /* The row a hotspot or the pointer is on says the whole of itself: the
+   * old button's hint was its label as cut to the panel. */
+  function yardRowHint(r) { return r.sub ? r.label + '   ·   ' + r.sub : r.label; }
+
+  /* ---- the window --------------------------------------------------------
+   * w, h: the canvas. room: its height above the icon bar; the window is
+   * centred in that, as the trade analyser is, so it never sits on the bar
+   * (the market centres on the whole canvas and at 640 high it does).
+   *
+   * FIRST, A HOTSPOT OVER THE WHOLE SCREEN THAT DOES NOTHING. The frame's
+   * hotspots are one list, searched from the end: the F5 page or the icon
+   * bar under the window registered theirs earlier this frame and would
+   * still take a click that missed the window. The market has no such
+   * catcher and its icon bar stays live under it; a window with rows to
+   * click cannot afford that. */
+  function drawYardWindow(ctx, w, h, room, top) {
+    var yd = G.yard;
+    if (!yd || !yd.port) return;
+    var port = yd.port, m = yardModel(port), s = m.s, sum = m.sum, rows = m.rows, tabs = m.tabs;
+    room = room || h;
+    SCROLL = null; FRAMES.length = 0; YARD_UP = true; YARD_CARD_ACT = null;
+    hot(0, 0, w, h, function () {}, null);
+
+    /* THE CARD STANDS BESIDE THE WINDOW WHEN THE SCREEN HAS THE ROOM, and
+     * lies inside it, under the list, when it has not. The market's
+     * portrait is simply not drawn below 1080 px; this card is where a cut
+     * row is read in full, so it has to be somewhere at every size. */
+    var side = w - 24 - YARD_SIDE_W - YARD_GAP >= 700;
+    var pw = Math.max(320, Math.min(1040, w - 24 - (side ? YARD_SIDE_W + YARD_GAP : 0)));
+    /* `top` is where the screen above the window is already taken: the
+     * instructor's strip, when lessons are on (main.js yardTop). */
+    top = top || 0;
+    var ph = Math.max(300, Math.min(room - top - 16, 720));
+    var x = Math.round((w - pw - (side ? YARD_SIDE_W + YARD_GAP : 0)) / 2);
+    var y = Math.max(top, top + Math.round((room - top - ph) / 2));
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(2,6,9,0.5)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    /* panel() claims the rectangle so nothing on the HUD is placed under
+     * it; the fill over it is the yard's own colour, and opaque, so what
+     * the page behind printed there is gone rather than showing through. */
+    if (panel) panel(ctx, x, y, pw, ph, true);
+    ctx.save();
+    ctx.fillStyle = '#040a0e';
+    ctx.fillRect(x, y, pw, ph);
+    ctx.strokeStyle = MFD_EDGE;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 2, y + 2, pw - 4, ph - 4);
+    ctx.fillStyle = '#12414f';
+    ctx.fillRect(x + 4, y + 4, pw - 8, 22);
+    /* Named for what this place actually IS. The trade console has always
+     * announced the port's role; the yard said "SHIPYARD & OUTFITTING"
+     * everywhere, including at a farming co-op with three items on the
+     * shelf. Now that stock genuinely varies by port, the sign has to tell
+     * the truth about it — same principle as the starport dressing. */
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#7fd6c0';
+    var credits = fmtCredits(s.credits), creditsW = Math.ceil(ctx.measureText(credits).width);
+    ctx.textAlign = 'right';
+    ctx.fillText(credits, x + pw - 34, y + 20);
+    ctx.textAlign = 'left';
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.fillStyle = '#b4f0ff';
+    ctx.fillText(fitText(ctx, m.roleName.toUpperCase() + '  ·  OUTFITTING  ·  ' + (port.name || ''),
+                         pw - 34 - creditsW - 30), x + 12, y + 20);
+    /* The close box: Esc and B do the same, and say so at the foot. */
+    ctx.strokeStyle = 'rgba(180,240,255,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x + pw - 25.5, y + 7.5, 15, 15);
+    ctx.beginPath();
+    ctx.moveTo(x + pw - 22, y + 11); ctx.lineTo(x + pw - 14, y + 19);
+    ctx.moveTo(x + pw - 14, y + 11); ctx.lineTo(x + pw - 22, y + 19);
+    ctx.stroke();
+    ctx.restore();
+    hot(x + pw - 28, y + 5, 20, 20, yardClose, 'close the yard');
+
+    /* THE BUDGET BAR. Both numbers, always, whichever tab is up — the
+     * whole point of a slot system is that you are spending against a
+     * ceiling, and a ceiling you have to click to see is not a ceiling. */
+    var barY = y + 30;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    /* The yard judges a fit with the survey switch ON (2026-12-12): the
+     * instruments draw only while running, but a fit that cannot run them
+     * is not a working fit, so the bar shows that figure and says how much
+     * of it is the survey's. */
+    var pFree = sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree;
+    var pUsed = sum.powerUsedOn !== undefined ? sum.powerUsedOn : sum.powerUsed;
+    var pTight = pFree < 1.0, mTight = sum.massFree < 1.5;
+    /* Red when she is drawing more than she makes — possible since a cool
+     * hand's saving counts here and can be paid off (2026-10-25). */
+    /* EACH FIGURE STARTS WHERE THE LAST ONE ENDED. They used to sit at fixed
+     * places, and the survey's share was added to POWER without moving the
+     * other two, so MASS and SLOTS were drawn on top of it (2026-12-27).
+     * And each is cut to what is left of the bar (2026-12-31), so the last
+     * one cannot run out of a narrow window. */
+    var barX = x + 12, barGap = 16, barEnd = x + pw - 12;
+    function budget(text, ink) {
+      var shown = fitText(ctx, text, barEnd - barX);
+      if (!shown) return;
+      ctx.fillStyle = ink;
+      ctx.fillText(shown, barX, barY + 14);
+      barX += Math.ceil(ctx.measureText(shown).width) + barGap;
+    }
+    budget('POWER ' + pUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
+           (sum.powerSurvey > 0 ? ' (survey ' + sum.powerSurvey.toFixed(1) + ')' : '') +
+           (pFree < 0 ? '  OVER — guns slow' : ''),
+           pFree < 0 ? '#ff6b5a' : pTight ? '#ffb86b' : '#7fd6c0');
+    budget('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t', mTight ? '#ffb86b' : '#7fd6c0');
+    budget('SLOTS ' + sum.slots + ' / ' + sum.slotsTotal, MFD_DIM);
+    ctx.restore();
+
+    /* The tabs, a row of their own, sharing the window's width. A tab the
+     * port will not open is drawn dark and still takes the click, to say
+     * why (doctrine 5). */
+    var tabY = y + 50, tabStep = Math.min(112, Math.floor((pw - 24) / tabs.length));
+    for (var ti = 0; ti < tabs.length; ti++) {
+      (function (id, label, tx) {
+        var no = yardTabRefusal(port, id);
+        btn(ctx, tx, tabY, tabStep - 6, 20, label, function () { yardSetTab(id); },
+            { font: tabStep < 84 ? 11 : 12, hot: G.yardTab === id, disabled: !!no });
+        if (no) hot(tx, tabY, tabStep - 6, 20, function () { say(no, 6); }, label);
+      })(tabs[ti][0], tabs[ti][1], x + 12 + ti * tabStep);
+    }
+
+    /* ---- the list ---- */
+    var bh = YARD_ROW_H, gap = YARD_ROW_GAP, pitch = bh + gap;
+    var listX = x + 12, listY = y + 78, footH = 22;
+    var inH = side ? 0 : 112;                    // the card, when it lies inside
+    var cardH = m.cardH;
     /* The showroom card takes the bottom of the panel, and the list gets
      * what is left — so the rows scroll rather than the ship being pushed
      * off the end of a window that was sized before anybody knew it was
      * there. */
-    var listH = (y + h - 6) - listY - cardH;
-    if (cardH && listH < 40) { cardH = Math.max(0, cardH + listH - 40); listH = 40; }
-    var perPage = Math.max(1, Math.floor((listH + gap) / (bh + gap)));
+    var listBottom = y + ph - footH - (inH ? inH + 6 : 0);
+    var listH = listBottom - listY - (cardH ? cardH + 4 : 0);
+    if (cardH && listH < pitch * 3) { cardH = Math.max(0, cardH + listH - pitch * 3); listH = pitch * 3; }
+    var perPage = Math.max(1, Math.floor((listH + gap) / pitch));
     var maxScroll = Math.max(0, rows.length - perPage);
-    /* WHERE THE "1-11 of 13" GOES. On the budget bar after SLOTS when there
-     * is room before the tab buttons; it was drawn there unconditionally,
-     * and on a 1280-wide window with six tabs on the bar it sat under
-     * FITTING (seen on FLEET, 2026-11-03). When the bar has no room, the
-     * list gives up a line at its foot and the counter goes there instead,
-     * right-aligned under the scrollbar it describes. */
-    var tabsLeft = tabRow ? x + w - 12 : x + w - 12 - tabs.length * tabStep;
-    var counterW = 92;                // "999-999 of 999" in bold 10 px, and a gap
-    var counterOnBar = barX + counterW <= tabsLeft;
-    var foot = 0;
-    if (maxScroll > 0 && !counterOnBar) {
-      foot = 14; listH -= foot;
-      perPage = Math.max(1, Math.floor((listH + gap) / (bh + gap)));
-      maxScroll = Math.max(0, rows.length - perPage);
-    }
 
     /* Changing tab starts you at the top of the new one. Carrying a scroll
      * position across from a list of ten hulls to a list of three would
-     * open the page on nothing at all. */
-    if (G.yardScrollTab !== G.yardTab) { G.yardScrollTab = G.yardTab; G.yardScroll = 0; }
-    G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll || 0));
-
+     * open the page on nothing at all. The cursor goes with it. */
+    if (G.yardScrollTab !== G.yardTab || yd.tab !== G.yardTab) {
+      G.yardScrollTab = G.yardTab; G.yardScroll = 0;
+      if (yd.tab !== G.yardTab) yd.sel = 0;
+      yd.tab = G.yardTab;
+    }
+    /* Rows are rebuilt every frame and their number changes under the
+     * cursor (a thing bought leaves the shelf, an order sheet opens), so
+     * the cursor is held to the list every frame. */
+    yd.sel = Math.max(0, Math.min(rows.length - 1, yd.sel | 0));
+    /* THE POINTER MOVES THE CURSOR WHEN IT MOVES, not while it rests: a
+     * mouse left lying over the list must not take the cursor back from
+     * the arrow keys every frame. main.js's mousemove leaves the place. */
     var sbW = maxScroll > 0 ? 9 : 0;
-    var rowW = w - 24 - (sbW ? sbW + 5 : 0);
-
-    for (var ri = 0; ri < perPage; ri++) {
-      var r = rows[G.yardScroll + ri];
-      if (!r) break;
-      var ry = listY + ri * (bh + gap);
-      /* A row for a thing you can buy carries its model's still at its
-       * head (2026-11-09: equipment, station crates), and gives up that
-       * width to it rather than printing under it. */
-      var iw = r.icon && Render.drawItemIcon && Render.itemKey(r.icon) ? bh + 2 : 0;
-      btn(ctx, x + 12 + iw, ry, rowW - iw, bh,
-          clipText(r.sub ? r.label + '   ·   ' + r.sub : r.label,
-                   Math.floor((rowW - iw) / 7.04)),
-          r.fn, { disabled: r.disabled, font: 11, hot: r.hot });
-      if (iw) {
-        ctx.save();
-        ctx.fillStyle = '#030a0f';
-        ctx.fillRect(x + 12, ry, bh, bh);
-        ctx.restore();
-        Render.drawItemIcon(ctx, x + 12, ry, bh, r.icon);
-        if (!r.disabled) hot(x + 12, ry, bh, bh, r.fn, null);
-      }
+    var rowW = pw - 24 - (sbW ? sbW + 5 : 0);
+    G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll || 0));
+    var overRow = -1;
+    if (typeof yd.px === 'number' && yd.px >= listX && yd.px <= listX + rowW && yd.py >= listY && yd.py < listY + perPage * pitch) {
+      overRow = G.yardScroll + Math.floor((yd.py - listY) / pitch);
+      if (overRow >= rows.length || G.yardItem || G.yardModule) overRow = -1;
+    }
+    if (yd.moved) { yd.moved = false; if (overRow >= 0) yd.sel = overRow; }
+    /* The list turns to the cursor when a key moved it, and only then, so
+     * the wheel can look further down without being pulled back. */
+    if (yd.follow) {
+      yd.follow = false;
+      if (yd.sel < G.yardScroll) G.yardScroll = yd.sel;
+      else if (yd.sel >= G.yardScroll + perPage) G.yardScroll = yd.sel - perPage + 1;
+      G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll));
     }
 
-    if (cardH) drawHullCard(ctx, x, listY + listH + foot + 4, w, cardH - 4);
+    /* TWO COLUMNS, EACH FROM ITS OWN LEFT EDGE, IN 13 PX (2026-12-31). The
+     * thing and its price; then its figures. A row was one centred button
+     * in 11 px, its label and sub joined and cut by a count of characters
+     * (rowW / 7.04). Each column is cut by its measured width now, and what
+     * is cut is whole on the card. A tab with no figures on any row gives
+     * the first column the whole width, and so does a single row without
+     * any. A row for a thing you can buy carries its model's still at its
+     * head (2026-11-09: equipment, station crates); every row on such a
+     * tab starts after that column, so the labels still share an edge. */
+    var hasIcon = false, hasSub = false;
+    for (var qi = 0; qi < rows.length; qi++) {
+      if (rows[qi].sub) hasSub = true;
+      if (rows[qi].icon && Render.drawItemIcon && Render.itemKey && Render.itemKey(rows[qi].icon)) hasIcon = true;
+    }
+    var iconW = hasIcon ? bh + 4 : 0;
+    var labelX = listX + 8 + iconW, inner = rowW - 16 - iconW;
+    /* The first column is as wide as the widest label on the tab that has
+     * figures beside it, between three tenths and a little over half of
+     * the row: a tab of short names leaves the room to the figures, and
+     * one long name cannot take it all. Over every row, not the ones
+     * showing, so the columns do not move as the list turns. */
+    var maxLabel = 0;
+    ctx.save();
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    for (var mi = 0; mi < rows.length; mi++) {
+      if (rows[mi].sub) maxLabel = Math.max(maxLabel, ctx.measureText(rows[mi].label).width);
+    }
+    ctx.restore();
+    var labelW = hasSub ? Math.min(Math.floor(inner * 0.52), Math.max(Math.floor(inner * 0.3), Math.ceil(maxLabel))) : inner;
+    var subX = labelX + labelW + 14, subW = inner - labelW - 14;
+
+    for (var ri = 0; ri < perPage; ri++) {
+      var idx = G.yardScroll + ri, r = rows[idx];
+      if (!r) break;
+      var ry = listY + ri * pitch, on = idx === yd.sel, over = idx === overRow;
+      ctx.save();
+      ctx.fillStyle = on ? (r.disabled ? 'rgba(20,34,44,0.95)' : '#16505f')
+                    : r.disabled ? 'rgba(14,20,28,0.7)'
+                    : over ? 'rgba(18,56,68,0.95)'
+                    : (r.hot ? 'rgba(70,40,14,0.9)' : 'rgba(12,32,42,0.9)');
+      ctx.fillRect(listX, ry, rowW, bh);
+      ctx.strokeStyle = on ? '#ffd36b' : r.disabled ? 'rgba(74,151,176,0.25)'
+                      : (r.hot ? '#ffb86b' : 'rgba(74,151,176,0.6)');
+      ctx.lineWidth = on ? 1.5 : 1;
+      ctx.strokeRect(listX + 0.5, ry + 0.5, rowW - 1, bh - 1);
+      if (on) { ctx.fillStyle = '#ffd36b'; ctx.fillRect(listX, ry, 4, bh); }
+      if (iconW && r.icon && Render.itemKey(r.icon)) {
+        ctx.fillStyle = '#030a0f';
+        ctx.fillRect(listX + 6, ry + 1, bh - 2, bh - 2);
+        Render.drawItemIcon(ctx, listX + 6, ry + 1, bh - 2, r.icon);
+      }
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillStyle = r.disabled ? '#6f8f9c' : (r.hot ? '#ffd36b' : (on || over ? '#ffffff' : '#b4f0ff'));
+      ctx.fillText(fitText(ctx, r.label, r.sub ? labelW : inner), labelX, ry + 16);
+      if (r.sub && subW > 24) {
+        ctx.font = '13px ui-monospace, monospace';
+        ctx.fillStyle = r.disabled ? '#55737f' : '#9fc7d2';
+        ctx.fillText(fitText(ctx, r.sub, subW), subX, ry + 16);
+      }
+      ctx.restore();
+      /* A row that cannot be pressed still takes the click, to put the
+       * cursor on it: its reason is then on the card. It has no hint, so
+       * nothing that looks for a button by name finds one there. */
+      (function (n, row) {
+        hot(listX, ry, rowW, bh, row.disabled ? function () { if (G.yard) G.yard.sel = n; }
+                                              : function () { if (G.yard) G.yard.sel = n; row.fn(); },
+            row.disabled ? null : yardRowHint(row));
+      })(idx, r);
+    }
+
+    if (cardH) drawHullCard(ctx, x, listY + listH + 4, pw, cardH);
 
     if (maxScroll > 0) {
-      drawScrollbar(ctx, x + 12 + rowW + 5, listY, sbW, listH,
+      drawScrollbar(ctx, listX + rowW + 5, listY, sbW, listH,
                     rows.length, perPage, G.yardScroll, function (n) {
                       G.yardScroll = Math.max(0, Math.min(maxScroll, n));
                     });
       /* The wheel works anywhere over the list, not just on the bar. */
-      setScrollRegion(x + 12, listY, rowW + sbW + 5, listH, function (dir) {
+      setScrollRegion(listX, listY, rowW + sbW + 5, listH, function (dir) {
         G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll + dir * 2));
       });
+    }
 
-      /* Left-aligned after SLOTS, not right-aligned: the right-hand end of
-       * this row belongs to the tab buttons — and when they leave no room
-       * for it, at the foot of the list (see counterOnBar above). */
-      var ctr = (G.yardScroll + 1) + '-' + Math.min(rows.length, G.yardScroll + perPage) + ' of ' + rows.length;
+    /* The foot: the keys, and how much of the list is showing. */
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    var ctr = maxScroll > 0 ? (G.yardScroll + 1) + '-' + Math.min(rows.length, G.yardScroll + perPage) + ' of ' + rows.length : '';
+    var ctrW = ctr ? Math.ceil(ctx.measureText(ctr).width) + 16 : 0;
+    if (ctr) {
+      ctx.fillStyle = 'rgba(160,185,220,0.7)';
+      ctx.textAlign = 'right';
+      ctx.fillText(ctr, x + pw - 12, y + ph - 8);
+      ctx.textAlign = 'left';
+    }
+    ctx.fillStyle = 'rgba(160,185,220,0.6)';
+    ctx.fillText(fitText(ctx, '↑↓ row  ·  PgUp PgDn page  ·  Enter choose  ·  ←→ or Tab: tab  ·  Esc or B close', pw - 24 - ctrW),
+                 x + 12, y + ph - 8);
+    ctx.restore();
+
+    /* ---- the card ---- */
+    var card = side ? { x: x + pw + YARD_GAP, y: y, w: YARD_SIDE_W, h: ph }
+                    : { x: x + 12, y: y + ph - footH - inH, w: pw - 24, h: inH };
+    var picture = drawYardCard(ctx, rows[yd.sel] || null, card, side);
+
+    YARD_LAY = { win: { x: x, y: y, w: pw, h: ph },
+                 list: { x: listX, y: listY, w: rowW, h: perPage * pitch },
+                 card: card, cardSide: side, cardPicture: picture,
+                 cardScrolls: !!frameState('yard-card').over,
+                 first: G.yardScroll, perPage: perPage, pitch: pitch, rows: rows.length };
+
+    /* The order sheet's NAME field, over the list's foot. On F5 the one
+     * field was drawn by the ship page, over the equipment panel; from the
+     * cockpit there is no ship page, and the field would have taken the
+     * keyboard while drawing nothing. */
+    if (editing()) {
+      var ew = Math.min(pw - 24, 460), ey = listY + Math.max(0, listH - 46);
       ctx.save();
-      ctx.font = 'bold 10px ui-monospace, monospace';
-      ctx.fillStyle = 'rgba(160,185,220,0.55)';
-      if (counterOnBar) ctx.fillText(ctr, barX, barY + 11);
-      else { ctx.textAlign = 'right'; ctx.fillText(ctr, x + w - 12, listY + listH + 11); }
+      ctx.fillStyle = '#040a0e';
+      ctx.fillRect(listX, ey, ew, 42);
       ctx.restore();
+      hot(listX, ey, ew, 42, function () {}, null);
+      drawEditField(ctx, listX, ey, ew, 42);
     }
 
     /* The item card goes on LAST so its hotspots sit above the rows' -
      * hitHot walks the list from the end - and so it is drawn over them.
-     * Leaving the BUY tab puts the card away. */
+     * Leaving the BUY tab puts the card away. It is given the whole screen
+     * (2026-12-31): it took the yard panel's rectangle before, dimmed down
+     * to that panel's foot and no further, and in a window shorter than
+     * the screen the strip under it stayed live. */
     if (G.yardTab !== 'buy') G.yardItem = null;
-    else if (G.yardItem) drawItemCard(ctx, x, y, w, h, port);
+    else if (G.yardItem) drawItemCard(ctx, 0, 0, w, h, port);
     if (G.yardTab !== 'modules') G.yardModule = null;
-    else if (G.yardModule) drawModuleCard(ctx, x, y, w, h);
+    else if (G.yardModule) drawModuleCard(ctx, 0, 0, w, h);
+  }
+
+  /* ---- THE CARD (2026-12-31) ---------------------------------------------
+   * For the row under the cursor: its model turning, where it has one (an
+   * item's or a crate's own, or the hull's), then the whole of its label
+   * and the whole of its sub, word-wrapped, in type no smaller than 12 px.
+   * The list may cut a row to its column; nothing is lost, because this is
+   * where the rest is read.
+   *
+   * Beside the window the figures stand one to a line (the sub is split at
+   * its dots); inside the window, where the card is a strip, they run on
+   * as a paragraph, or four figures would be four of its five lines. The
+   * words go through textFrame, so a row with more to say than the card
+   * holds scrolls in a frame rather than printing past its foot.
+   * Returns whether a picture was drawn. */
+  function drawYardCard(ctx, r, c, side) {
+    ctx.save();
+    ctx.fillStyle = '#06121a';
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeStyle = side ? MFD_EDGE : 'rgba(74,151,176,0.45)';
+    ctx.lineWidth = side ? 2 : 1;
+    ctx.strokeRect(c.x + (side ? 2 : 0.5), c.y + (side ? 2 : 0.5), c.w - (side ? 4 : 1), c.h - (side ? 4 : 1));
+    ctx.restore();
+    if (side && Render.claimOverlay) Render.claimOverlay(c.x, c.y, c.w, c.h);
+    var key = G.yardTab + '|' + (r ? r.label : '');
+    if (key !== YARD_CARD_KEY) { YARD_CARD_KEY = key; frameState('yard-card').pos = 0; }
+    if (!r) return false;
+
+    var pad = side ? 14 : 8;
+    var tx = c.x + pad, ty = c.y + pad, tw = c.w - pad * 2, th = c.h - pad * 2;
+    /* THE PICTURE. Wall clock, as the showroom's: it is a display. */
+    var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    var ikey = r.icon && Render.itemKey ? Render.itemKey(r.icon) : null;
+    var hull = r.hull && Combat.HULLS[r.hull] ? r.hull : null;
+    var drew = false;
+    if (ikey || hull) {
+      var pic = side ? Math.min(tw, 240) : th;
+      var pwid = hull && side ? tw : pic, phig = hull && side ? Math.round(tw * 0.62) : pic;
+      if (hull && !side) pwid = Math.round(pic * 1.5);
+      var px = side ? c.x + Math.round((c.w - pwid) / 2) : tx, py = ty;
+      ctx.save();
+      ctx.fillStyle = '#030a0f';
+      ctx.fillRect(px, py, pwid, phig);
+      ctx.strokeStyle = 'rgba(74,151,176,0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px + 0.5, py + 0.5, pwid - 1, phig - 1);
+      ctx.restore();
+      if (hull) {
+        drew = !!(Render.drawHullPortrait &&
+                  Render.drawHullPortrait(ctx, px + 2, py + 2, pwid - 4, phig - 4, hull, (now / SHOWROOM_TURN) * Math.PI * 2, null, null));
+      } else {
+        drew = !!(Render.drawItemPortrait &&
+                  Render.drawItemPortrait(ctx, px, py, pic, ikey, (now / ITEM_TURN) * Math.PI * 2));
+      }
+      if (side) { ty += phig + 12; th -= phig + 12; }
+      else { tx += pwid + 12; tw -= pwid + 12; }
+    }
+
+    var ink = r.disabled ? '#8fa9b4' : (r.hot ? '#ffd36b' : '#b4f0ff');
+    var items = [{ s: String(r.label).trim(), font: 'bold ' + (side ? 15 : 13) + 'px ui-monospace, monospace', color: ink, lh: side ? 20 : 17 }];
+    if (r.sub) {
+      var parts = side ? String(r.sub).split(/\s+·\s+/) : [String(r.sub)];
+      for (var i = 0; i < parts.length; i++) {
+        if (!parts[i].trim()) continue;
+        items.push({ s: parts[i].trim(), font: (side ? 13 : 12) + 'px ui-monospace, monospace',
+                     color: r.disabled ? '#9fb4bd' : '#c9d8e6', lh: side ? 18 : 16, before: i ? (side ? 5 : 0) : (side ? 10 : 3) });
+      }
+    }
+    textFrame(ctx, 'yard-card', tx, ty, tw, th, items);
+    return drew;
+  }
+
+  /* ---- THE WINDOW'S KEYS (2026-12-31) -------------------------------------
+   * The old panel had none: it was mouse only. main.js sends every key
+   * here while the window is up (after a text field, which takes the whole
+   * keyboard), and nothing under the window hears one. True when the key
+   * was the window's; false for the one it leaves to main.js, Escape with
+   * no card open, which closes the window.
+   *
+   *   Up / Down, PageUp / PageDown, Home / End   the cursor
+   *   Enter                                      what a click on the row does
+   *   Left / Right, Tab / Shift+Tab              the tab
+   *   Escape                                     the open card, then the window
+   *
+   * Enter on a row that cannot be pressed says the row's own reason: it is
+   * in the row's sub, where the builders have always put it (doctrine 5).
+   * With an item or crate card open the cursor stays where it is, and
+   * Enter is the card's BUY or ORDER, or the reason beside it. A hull is
+   * still bought with the mouse, on purpose: Enter on her row chooses her,
+   * as a click does, and the choosing click must not be the spending one
+   * (see THE BUY BUTTON IS ITS OWN BUTTON, below). */
+  function yardKey(e) {
+    var yd = G.yard;
+    if (!yd || !yd.port) return false;
+    var key = String(e.key || '').toLowerCase();
+    if (key === 'escape') {
+      if (G.yardItem) { G.yardItem = null; return true; }
+      if (G.yardModule) { G.yardModule = null; return true; }
+      return false;
+    }
+    if (G.yardItem || G.yardModule) {
+      if (key === 'enter' && !e.repeat && YARD_CARD_ACT) {
+        if (YARD_CARD_ACT.why) say('No: ' + YARD_CARD_ACT.why, 5);
+        else YARD_CARD_ACT.fn();
+      }
+      return true;
+    }
+    var m = yardModel(yd.port), rows = m.rows, n = rows.length;
+    var page = (YARD_LAY && YARD_LAY.perPage) || 8;
+    var sel = Math.max(0, Math.min(n - 1, yd.sel | 0));
+    function to(k) { yd.sel = Math.max(0, Math.min(n - 1, k)); yd.follow = true; return true; }
+    if (key === 'arrowdown') return to(sel + 1);
+    if (key === 'arrowup') return to(sel - 1);
+    if (key === 'pagedown') return to(sel + page);
+    if (key === 'pageup') return to(sel - page);
+    if (key === 'home') return to(0);
+    if (key === 'end') return to(n - 1);
+    if (key === 'arrowright' || key === 'arrowleft' || key === 'tab') {
+      var ids = m.tabs.map(function (t) { return t[0]; });
+      var at = Math.max(0, ids.indexOf(G.yardTab));
+      var dir = key === 'arrowleft' || (key === 'tab' && e.shiftKey) ? -1 : 1;
+      if (yardSetTab(ids[(at + dir + ids.length) % ids.length])) { yd.sel = 0; yd.follow = true; }
+      return true;
+    }
+    if (key === 'enter') {
+      var r = rows[sel];
+      if (!r || e.repeat) return true;
+      if (r.disabled) say(String(r.sub || r.label).replace(/\s+/g, ' ').trim(), 5);
+      else r.fn();
+      return true;
+    }
+    return true;
+  }
+
+  /* For the tests and the probes: the rows as the window has them now. */
+  function yardRows() { return G.yard && G.yard.port ? yardModel(G.yard.port).rows : []; }
+  function yardLayout() { return YARD_LAY; }
+
+  /* THE WAY IN FROM THE F5 PAGE (2026-12-31): a button where the panel
+   * was, named for the port as the panel's header was, and naming the key
+   * that does the same from the cockpit. */
+  function drawYardDoor(ctx, x, y, w, h, port) {
+    var roleName = (port.market && port.market.roleName) || 'Port';
+    ctx.save();
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    var label = fitText(ctx, roleName.toUpperCase() + '  ·  OUTFITTING  —  open the yard  (B)', w - 20);
+    ctx.restore();
+    btn(ctx, x, y, w, h, label, function () { if (openYard) openYard(); }, { font: 13, bold: true, hot: true });
   }
 
   /* --- CREW: the people aboard, and what they are for --------------------
@@ -5820,12 +6214,15 @@
     ctx.restore();
 
     var why = Cn.orderRefusal(G, c.id), by = cy + ch - 32;
-    btn(ctx, cx + 14, by, 190, 22, 'ORDER  —  ' + fmtCredits(c.price), function () {
+    var orderIt = function () {
       var r = Cn.order(G, c.id);
       say(r.ok ? c.name + ' crate ordered — ready here in ' + r.days + (r.days === 1 ? ' day' : ' days')
                : 'No: ' + r.why, 6);
       if (r.ok) G.yardModule = null;
-    }, { disabled: !!why, hot: !why, font: 11 });
+    };
+    /* Enter in the yard window is this button, or its reason (2026-12-31). */
+    YARD_CARD_ACT = { fn: orderIt, why: why || null };
+    btn(ctx, cx + 14, by, 190, 22, 'ORDER  —  ' + fmtCredits(c.price), orderIt, { disabled: !!why, hot: !why, font: 11 });
     if (why) {
       ctx.save();
       ctx.font = '11px ui-monospace, monospace';
@@ -7098,11 +7495,11 @@
     ctx.fillStyle = MFD_DIM;
     var WIKI = { ports: 1, factions: 1, families: 1, types: 1, history: 1 };
     var where = WIKI[entry.group] ? ''
-      : entry.kind === 'hull' ? 'A shipyard, docked (F5)'
+      : entry.kind === 'hull' ? 'A shipyard, docked (B opens the yard)'
       : entry.group === 'goods' ? 'Any market (F4 while docked)'
       : entry.group === 'modules' ? 'Built at a shipyard, carried by a Crawler'
       : entry.unlisted ? 'Not stocked anywhere, at any price'
-      : 'An outfitter, docked (F5)';
+      : 'An outfitter, docked (B opens the yard)';
     ctx.fillText(where, cx0, y0 + ph - 26);
     ctx.restore();
   }
@@ -7304,12 +7701,15 @@
     else if (!fitCheck.ok) why = fitCheck.why;
     else if (!afford) why = 'short ' + ((dp && dp.ok ? dp.net : it.price) - s.credits) + ' cr';
     var by = cy + ch - 32;
+    var buyIt = function () {
+      var r = Combat.buyEquipment(G, it.id);
+      say(r.ok ? it.name + ' fitted' : 'No: ' + r.why, 5);
+      if (r.ok) G.yardItem = null;
+    };
+    /* Enter in the yard window is this button, or its reason (2026-12-31). */
+    YARD_CARD_ACT = { fn: buyIt, why: why || null };
     btn(ctx, cx + 14, by, 190, 22, 'BUY  —  ' + fmtCredits(dp && dp.ok ? dp.net : it.price),
-        function () {
-          var r = Combat.buyEquipment(G, it.id);
-          say(r.ok ? it.name + ' fitted' : 'No: ' + r.why, 5);
-          if (r.ok) G.yardItem = null;
-        }, { disabled: !!why, hot: !why, font: 11 });
+        buyIt, { disabled: !!why, hot: !why, font: 11 });
     if (why) {
       ctx.save();
       ctx.font = '11px ui-monospace, monospace';
@@ -7396,7 +7796,7 @@
       row(hull.name.toUpperCase() + '  [' + (hull.size || 'M') + ']  —  ' + deal.cost + ' cr',
           sub,
           (function (hid) { return function () { G.yardHull = hid; G.yardBuild = false; }; })(hull.id),
-          false, { hot: !G.yardBuild && G.yardHull === hull.id });
+          false, { hot: !G.yardBuild && G.yardHull === hull.id, hull: hull.id });
     }
 
     /* ---- BUILT TO ORDER (2026-10-19) -------------------------------------
@@ -7415,7 +7815,7 @@
               (e.why ? '  —  LOCKED' : '  —  from ' + bh.price + ' cr  ·  ' + days + ' days on the slip'),
               e.why || (bh.cargoCap + 't hold · ' + bh.hullMax + ' hull · ' + bh.blurb),
               function () { G.yardHull = e.id; G.yardBuild = true; }, !!e.why,
-              { hot: G.yardBuild && G.yardHull === e.id });
+              { hot: G.yardBuild && G.yardHull === e.id, hull: e.id });
         })(built[b]);
       }
     }
@@ -7605,7 +8005,7 @@
     }
     if (r.parked) {
       say('The ' + r.parked.name + ' stays on the clamp — she is still yours. ' +
-          'F5, FLEET.', 8);
+          'The yard\'s FLEET tab.', 8);
     }
     /* Name the standard gear the hull came with, when it is gear the pilot
      * did not already have. A scoop that silently appears is
@@ -7642,7 +8042,7 @@
     if (!r.ok) { say('No deal: ' + r.why, 5); return; }
     G.yardOrder = null;
     say('Signed. The ' + (r.order.name || hull.name) + ' goes on the slip — ready here in ' +
-        r.days + ' days. The yard will call when she is out; take command of her on FLEET.', 9);
+        r.days + ' days. The yard will call when she is out; take command of her on the yard\'s FLEET tab.', 9);
   }
 
   /* The ship itself, turning, with what the spec sheet cannot say beside
@@ -13530,6 +13930,7 @@
      * nobody is looking at. */
     SCROLL = null;
     FRAMES.length = 0;
+    YARD_UP = false;                // the yard window's regions went with them; it sets its own after this
     /* The same for the chart's plot: only the frame that drew the chart
      * leaves one behind, so F8 — which keeps G.starMap but draws no plot —
      * cannot have its clicks taken by a chart that is not on the screen. */
@@ -13642,6 +14043,9 @@
     exportNotes: exportNotes, scrollNotesLog: scrollNotesLog,
     /* main.js routes the wheel here before the camera zoom sees it. */
     wheelAt: wheelAt,
+    /* The yard's window (2026-12-31). */
+    drawYardWindow: drawYardWindow, yardKey: yardKey, yardRows: yardRows, yardLayout: yardLayout,
+    yardClosed: yardClosed, yardTabRefusal: yardTabRefusal,
     /* The text tools, for the pages main.js draws and for the tests. */
     fitText: fitText, wrapPx: wrapPx, textFrame: textFrame, scrollView: scrollView,
     /* The F6 chart's zoom and pan (2026-11-03): the wheel, the pointer and
