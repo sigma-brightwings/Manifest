@@ -8270,6 +8270,8 @@
     }
     mesh = mesh || shipMeshes()[kind] || shipMeshes().courier;
     var prevS = pushShipSurface(ship || frame, lengthKm, false);
+    /* And hers, as yours (hullKit, 2026-12-31): every ship, not the player's alone. */
+    var lampsLit = lampsOn(cam, frame, mesh, lengthKm, sunDir);
     /* Her hull burns where it meets the air, as yours does: main.js
      * stepPlasma puts both on a ship going fast enough through it. */
     if (!(gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, lengthKm, sunDir, frame.reentryGlow || 0, frame.windDir))) {
@@ -8277,6 +8279,7 @@
     }
     drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint,
                  gearTravelOf(ship || frame));
+    lampsOff(lampsLit);
     popSurface(prevS);
   }
 
@@ -8307,6 +8310,7 @@
      * which silhouette it is. */
     /* The ship passed along so a Crawler draws what is in her cubes. */
     var mesh = hullPreviewMesh((ship && ship.hullId) || 'talon', ship);
+    var kitBase = mesh;
     /* Her shipyard paint, if she has any — see PAINT_NOW. A crash tint
      * (the caller's red) wins over paint: that is a warning, not a look. */
     var pr = tint ? null : paintRGB(ship && ship.paint);
@@ -8335,6 +8339,8 @@
     /* Her surface, on everything of her outside (see pushShipSurface);
      * her rooms through her windows take theirs in queueRoomsInPlace. */
     var prevS = pushShipSurface(ship, L, false);
+    /* Her flood lamps, on everything of her outside (hullKit). */
+    var lampsLit = lampsOn(cam, ship, kitBase, L, sunDir);
     if (ramp) {
       mesh = ramp.hull;
       /* With her rooms drawn in place (windows), the airlock box the bay
@@ -8377,6 +8383,7 @@
      * the way down and the first thing a pad touches — and giving them the
      * hull's re-entry glow would light them up before the nose. */
     drawHullGear(ctx, cam, ship, mesh, L, sunDir, tint, gearTravelOf(ship), rig ? wt : 0);
+    lampsOff(lampsLit);
     popSurface(prevS);
     /* Her hull-side windows, lit, on her skin (hullwindows.js): for a hull
      * whose rooms are already planned - this view's (`win`) or one built
@@ -8673,6 +8680,228 @@
     return shipMeshes()[kind] || shipMeshes().courier;
   }
 
+  /* ---- HER THRUSTERS AND HER LAMPS, ON HER OWN SKIN (2026-12-31) ----------
+   * The owner, of the Peregrine: she needs lighting on the surface of her
+   * hull, and her thrusters should fire from the ship herself.
+   *
+   * WHAT WAS LOOKED AT FIRST. The jets were placed on the box round the
+   * whole model (halfExtents), fore and aft of her middle and out to the
+   * box's width. A box is the hull only on a hull that is a box: a
+   * Peregrine's is as wide as her wingtips along its whole length, so her
+   * sideways jets stood in open space beside her nose and her braking pair
+   * half a wingspan either side of it. And away from the star she was black
+   * on black: her lamps are faces that glow, and a glowing face lights
+   * nothing round it.
+   *
+   * SO THE MODEL IS ASKED WHERE ITS SKIN IS, once a mesh (cached on it, as
+   * nozzlesOf is): rays cast in from outside at two stations along her
+   * length, one to each of her four sides. Nothing is authored per hull and
+   * glb2hulls records no anchors for it, so a new model gets its thrusters
+   * and lamps by being a shape. Some hundred rays over a few thousand
+   * triangles: a few milliseconds, the first time a hull is drawn, never
+   * again. */
+  var KIT_FORE = 0.76, KIT_AFT = 0.24;      // her two thruster stations, as fractions of her length from the stern
+  /* LOOKED AT, NOT CHOSEN (doctrine 6): at 0.05 off her skin, a reach of
+   * 0.34 and 0.62 of her colour, a Peregrine's dark side showed one faint
+   * disc round each lamp head and was otherwise as black as before. */
+  var KIT_STAND = 0.08;                     // how far off her skin a flood lamp's light is taken to stand, in her lengths
+  var KIT_REACH = 0.5;                      // how far a flood lamp's light carries, in her lengths
+  var KIT_BLOCK = 0.006, KIT_HEAD = 0.0045; // half-sizes of a thruster block and a lamp head
+
+  /* Where a ray first meets her, as a distance along it, or null. Both
+   * faces of a triangle count: the models' winding is not held to. */
+  function hullHit(mesh, o, d) {
+    var v = mesh.v, f = mesh.f, best = null;
+    for (var i = 0; i < f.length; i++) {
+      var q = f[i];
+      for (var k = 1; k + 1 < q.length; k++) {
+        var a = v[q[0]], b = v[q[k]], c = v[q[k + 1]];
+        var e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+        var e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+        var px = d[1] * e2z - d[2] * e2y, py = d[2] * e2x - d[0] * e2z, pz = d[0] * e2y - d[1] * e2x;
+        var det = e1x * px + e1y * py + e1z * pz;
+        if (det > -1e-12 && det < 1e-12) continue;
+        var inv = 1 / det, tx = o[0] - a[0], ty = o[1] - a[1], tz = o[2] - a[2];
+        var u = (tx * px + ty * py + tz * pz) * inv;
+        if (u < 0 || u > 1) continue;
+        var qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+        var w = (d[0] * qx + d[1] * qy + d[2] * qz) * inv;
+        if (w < 0 || u + w > 1) continue;
+        var t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        if (t > 1e-7 && (best === null || t < best)) best = t;
+      }
+    }
+    return best;
+  }
+
+  /* Her skin on one side (axis 0 her beam, 1 her height; sign which side)
+   * at one station along her. A fan of rays, not one: sideways, the fan
+   * runs up her height, and most of it meets her body where one ray at the
+   * height of her wing would meet a wingtip - so the MEDIAN of what they
+   * meet is taken for her body, and of the rays that met it, the one
+   * nearest her middle. Up and down, the fan stays close to her centreline,
+   * which is where her back and her belly are. */
+  function skinPoint(mesh, b, axis, sign, z) {
+    var other = 1 - axis, mid = (b.lo[other] + b.hi[other]) / 2;
+    var cen = (b.lo[axis] + b.hi[axis]) / 2;
+    var half = (b.hi[other] - b.lo[other]) / 2 * (axis === 0 ? 0.9 : 0.12);
+    var start = sign > 0 ? b.hi[axis] + 0.5 : b.lo[axis] - 0.5, hits = [];
+    for (var j = -4; j <= 4; j++) {
+      var o = [0, 0, z], d = [0, 0, 0];
+      o[axis] = start; o[other] = mid + j / 4 * half; d[axis] = -sign;
+      var t = hullHit(mesh, o, d);
+      /* Sideways, only what is met on its own side of her: a carrier's
+       * hangar is open to port, and a ray in through it lands on the far
+       * wall. Not up and down: her beam is centred on her keel, but her
+       * height is not centred on anything - a carrier's mast puts the
+       * middle of her box above her flight deck, and with this test her
+       * whole back counted as "the wrong side" and nothing was met. */
+      if (t !== null && (axis === 1 || (start - sign * t - cen) * sign > 0)) hits.push({ j: j, off: o[other], s: start - sign * t });
+    }
+    if (!hits.length) return null;
+    /* Sorted by how far out, and the LOWER median of an even count: of two
+     * rays on her body and two on a wing it is her body, on both sides -
+     * the plain middle index took the wing to starboard and the body to
+     * port (the Peregrine's bow, the first time this ran). */
+    var sorted = hits.slice().sort(function (p, q) { return (p.s - q.s) * sign; });
+    var med = sorted[Math.floor((sorted.length - 1) / 2)].s, pick = null;
+    hits.forEach(function (h) {
+      if (Math.abs(h.s - med) > 0.02) return;
+      /* Nearest her middle, and of two equally near, the lower index: the
+       * same choice on her port side as on her starboard. */
+      if (!pick || Math.abs(h.j) < Math.abs(pick.j)) pick = h;
+    });
+    var p = [0, 0, z], n = [0, 0, 0];
+    p[axis] = pick.s; p[other] = pick.off; n[axis] = sign;
+    return { p: p, n: n };
+  }
+
+  /* The same, stepping toward her middle until something is met: a station
+   * can fall on a spike or a gap between two pods where no side ray lands. */
+  function skinNear(mesh, b, axis, sign, frac) {
+    var len = b.hi[2] - b.lo[2];
+    for (var i = 0; i <= 6; i++) {
+      var f = frac + (0.5 - frac) * i / 6;
+      var s = skinPoint(mesh, b, axis, sign, b.lo[2] + f * len);
+      if (s) return s;
+    }
+    /* Nothing of her on that side at all: the box, as it was before. */
+    var p = [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, b.lo[2] + frac * len], n = [0, 0, 0];
+    p[axis] = sign > 0 ? b.hi[axis] : b.lo[axis]; n[axis] = sign;
+    return { p: p, n: n };
+  }
+
+  /* Her kit: eight thruster ports (fore and aft; R her starboard, L her
+   * port, U her back, D her belly), her flood lamps, and the small mesh of
+   * the blocks and lamp heads that stand at them. Model units, as her mesh.
+   *
+   * THE LAMPS are five: two on her back, one under her belly, one on each
+   * flank. `p` is where the light is taken to come from, a little off her
+   * skin on a mast too thin to draw, so that it washes a pool across the
+   * plating round it instead of one bright texel under the head; the head
+   * itself is drawn on her skin. */
+  function hullKit(mesh) {
+    if (!mesh || !mesh.v || !mesh.v.length || !mesh.f || !mesh.f.length) return null;
+    if (mesh._kit !== undefined) return mesh._kit;
+    var b = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] }, i, k;
+    for (i = 0; i < mesh.v.length; i++) for (k = 0; k < 3; k++) {
+      if (mesh.v[i][k] < b.lo[k]) b.lo[k] = mesh.v[i][k];
+      if (mesh.v[i][k] > b.hi[k]) b.hi[k] = mesh.v[i][k];
+    }
+    var SIDES = { R: [0, 1], L: [0, -1], U: [1, 1], D: [1, -1] }, ports = {};
+    [['fore', KIT_FORE], ['aft', KIT_AFT]].forEach(function (st) {
+      Object.keys(SIDES).forEach(function (s) { ports[st[0] + s] = skinNear(mesh, b, SIDES[s][0], SIDES[s][1], st[1]); });
+    });
+    var lamps = [[1, 1, 0.64], [1, 1, 0.36], [1, -1, 0.5], [0, 1, 0.5], [0, -1, 0.5]].map(function (q) {
+      var s = skinNear(mesh, b, q[0], q[1], q[2]);
+      return { skin: s.p, n: s.n,
+               p: [s.p[0] + s.n[0] * KIT_STAND, s.p[1] + s.n[1] * KIT_STAND, s.p[2] + s.n[2] * KIT_STAND] };
+    });
+    var m = emptyMesh(); m.c = [];
+    Object.keys(ports).forEach(function (name) {
+      var q = ports[name].p;
+      addBox(m, q, [KIT_BLOCK, 0, 0], [0, KIT_BLOCK, 0], [0, 0, KIT_BLOCK * 1.6], '#3b4048');
+    });
+    lamps.forEach(function (l) {
+      addBox(m, [l.skin[0] + l.n[0] * KIT_HEAD, l.skin[1] + l.n[1] * KIT_HEAD, l.skin[2] + l.n[2] * KIT_HEAD],
+             [KIT_HEAD, 0, 0], [0, KIT_HEAD, 0], [0, 0, KIT_HEAD], '!#fff0cc');
+    });
+    var u = new Float32Array(24);
+    lamps.forEach(function (l, j) { u[j * 4] = l.p[0]; u[j * 4 + 1] = l.p[1]; u[j * 4 + 2] = l.p[2]; u[j * 4 + 3] = KIT_REACH; });
+    mesh._kit = { ports: ports, lamps: lamps, mesh: m, uniform: u };
+    return mesh._kit;
+  }
+  /* Round the meshes of one hull: her lamps on, and her thruster blocks and
+   * lamp heads queued with her. `base` is the model as the library has it,
+   * before any cut for a window or a ramp: the kit is cached on the mesh it
+   * is asked of, and a cut mesh may be a new object. Returns what to hand
+   * lampsOff. Only on the GPU path: the 2D painter has no lamps, and stays
+   * a complete renderer without them. */
+  function lampsOn(cam, frame, base, L, sunDir) {
+    if (!gpuWorld() || !global.GLWorld.setLamps) return false;
+    var kit = hullKit(base);
+    if (!kit) return false;
+    global.GLWorld.queueMesh(cam, frame, kit.mesh, L, sunDir, 0, null);
+    global.GLWorld.setLamps(kit.uniform);
+    return true;
+  }
+  function lampsOff(on) { if (on) global.GLWorld.setLamps(null); }
+
+  /* Her lamps as gl.js takes them (GL.setLamps): six slots of x, y, z and
+   * reach in her model's units; a slot with no reach is no lamp. */
+  function hullLampUniform(mesh) { var k = hullKit(mesh); return k ? k.uniform : null; }
+
+  /* WHICH PORTS FIRE, for what she is asked to do, in her own axes: x a
+   * push to starboard, y up, z ahead; yaw her nose to port, pitch her nose
+   * up, roll her starboard side down (the signs main.js attitudeCommand and
+   * Sim.planHeading's `jet` already use). A jet blows AWAY from the way it
+   * pushes her, from the port on that side: a push to starboard is the two
+   * on her port side; a turn is one at the bow and the opposite one at the
+   * stern. Each is { o: world km, dir: unit, amt: 0..1 }. Under RCS_MIN
+   * nothing fires: the mouse's aim decays through small numbers, and a
+   * thruster that flickers at one percent reads as a fault. */
+  var RCS_MIN = 0.08;
+  function rcsJets(frame, L, mesh, cmd) {
+    var kit = hullKit(mesh), out = [];
+    if (!kit || !cmd) return out;
+    var R = frame.right, U = frame.up, F = frame.fwd;
+    function fire(name, dir, amt) {
+      var q = kit.ports[name].p;
+      out.push({ o: localToWorld(frame, q[0] * L, q[1] * L, q[2] * L), dir: dir, amt: Math.min(1, Math.abs(amt)), port: name });
+    }
+    function on(a) { return Math.abs(a || 0) > RCS_MIN; }
+    var s, d;
+    if (on(cmd.x)) { s = cmd.x > 0 ? 'L' : 'R'; d = V.scale(R, cmd.x > 0 ? -1 : 1); fire('fore' + s, d, cmd.x); fire('aft' + s, d, cmd.x); }
+    if (on(cmd.y)) { s = cmd.y > 0 ? 'D' : 'U'; d = V.scale(U, cmd.y > 0 ? -1 : 1); fire('fore' + s, d, cmd.y); fire('aft' + s, d, cmd.y); }
+    if (on(cmd.z)) {
+      /* Along her length there is no port facing that way, so the pair at
+       * that end blow along her and a little outboard, as a canted quad's
+       * fore-and-aft nozzles do. */
+      var end = cmd.z > 0 ? 'aft' : 'fore', sg = cmd.z > 0 ? -1 : 1;
+      fire(end + 'R', V.norm(V.addScaled(V.scale(F, sg * 0.92), R, 0.38)), cmd.z);
+      fire(end + 'L', V.norm(V.addScaled(V.scale(F, sg * 0.92), R, -0.38)), cmd.z);
+    }
+    if (on(cmd.yaw)) {
+      if (cmd.yaw > 0) { fire('foreR', R, cmd.yaw); fire('aftL', V.scale(R, -1), cmd.yaw); }
+      else { fire('foreL', V.scale(R, -1), cmd.yaw); fire('aftR', R, cmd.yaw); }
+    }
+    if (on(cmd.pitch)) {
+      if (cmd.pitch > 0) { fire('foreD', V.scale(U, -1), cmd.pitch); fire('aftU', U, cmd.pitch); }
+      else { fire('foreU', U, cmd.pitch); fire('aftD', V.scale(U, -1), cmd.pitch); }
+    }
+    if (on(cmd.roll)) {
+      var up = cmd.roll > 0 ? 1 : -1;
+      fire('aftR', V.scale(U, up), cmd.roll); fire('aftL', V.scale(U, -up), cmd.roll);
+    }
+    return out;
+  }
+  /* Draw them; how many fired. */
+  function drawManeuverJets(ctx, cam, frame, lengthKm, mesh, cmd, phase) {
+    var js = rcsJets(frame, lengthKm, mesh, cmd);
+    for (var i = 0; i < js.length; i++) drawRcs(ctx, cam, js[i].o, js[i].dir, lengthKm, js[i].amt, (phase || 0) + i * 0.37);
+    return js.length;
+  }
+
   /* Fire a ship's drive. `frame` is the hull's own basis; `thrustDir` is
    * the direction it is pushing (null = straight ahead, an NPC on a rail).
    *
@@ -8714,27 +8943,15 @@
                   lengthKm, lengthKm * spec.width, main, spec.color, phase);
     }
 
-    if (latAmt > 0.05 || retro > 0.05) {
-      var ext = halfExtents(mesh || meshForShip(frame, kind));
-      if (latAmt > 0.05) {
-        /* Out of the hull on the far side from the push, fore and aft of
-         * the middle, like a pair of thruster quads. The component along
-         * right and up picks the hull's width or height at that side. */
-        var out = V.scale(lat, -1);
-        var lr = V.dot(out, frame.right), lu = V.dot(out, frame.up);
-        var reach = Math.hypot(lr * ext[0], lu * ext[1]) || ext[0];
-        [0.28, -0.28].forEach(function (zf, k) {
-          var o = V.addScaled(V.addScaled(frame.pos, frame.fwd, zf * lengthKm), out, reach * lengthKm);
-          drawRcs(ctx, cam, o, out, lengthKm, latAmt, phase + k * 0.5);
-        });
-      }
-      if (retro > 0.05) {
-        var nose = V.addScaled(frame.pos, frame.fwd, ext[2] * lengthKm * 0.92);
-        [1, -1].forEach(function (sgn, k) {
-          var o = V.addScaled(nose, frame.right, sgn * ext[0] * 0.5 * lengthKm);
-          drawRcs(ctx, cam, o, frame.fwd, lengthKm, retro, phase + 0.3 + k * 0.5);
-        });
-      }
+    /* What is left over leaves from her thruster ports, on her skin
+     * (hullKit, 2026-12-31). It used to leave from the box round her model:
+     * fore and aft of the middle at the box's width, which on a winged hull
+     * is open space beside her, and the braking pair half the box's width
+     * either side of her nose. */
+    if (thrustDir && (latAmt > 0.05 || retro > 0.05)) {
+      var tn = V.norm(thrustDir);
+      drawManeuverJets(ctx, cam, frame, lengthKm, mesh || meshForShip(frame, kind),
+                       { x: throttle * V.dot(tn, frame.right), y: throttle * V.dot(tn, frame.up), z: -retro }, phase);
     }
     /* How many main-drive plumes went out (2026-12-12): what the suite
      * holds against nozzlesOf of the hull on screen, since the player's
@@ -8758,32 +8975,12 @@
    * the stern blowing astern, or a pair at the bow blowing ahead. */
   var EXTENTS_OF = typeof WeakMap === 'function' ? new WeakMap() : null;
   function drawTurnJets(ctx, cam, frame, lengthKm, jet, kind, phase, mesh, pitch, push) {
-    var amt = Math.abs(jet || 0), tip = Math.abs(pitch || 0), go = Math.min(1, Math.abs(push || 0)), lit = 0;
-    if (!(amt > 0.08 || tip > 0.08 || go > 0.08)) return 0;
-    var m = mesh || meshForShip(frame, kind);
-    var ext = EXTENTS_OF && EXTENTS_OF.get(m);
-    if (!ext) { ext = halfExtents(m); if (EXTENTS_OF) EXTENTS_OF.set(m, ext); }
-    /* The hull is narrower at the bow, so its jet stands further in. */
-    function pair(axis, side, half, a, off) {
-      [1, -1].forEach(function (end, k) {
-        var out = V.scale(axis, side * end);
-        var o = V.addScaled(V.addScaled(frame.pos, frame.fwd, end * ext[2] * 0.72 * lengthKm),
-                            out, half * (end > 0 ? 0.35 : 0.7) * lengthKm);
-        drawRcs(ctx, cam, o, out, lengthKm, a, phase + off + k * 0.5);
-        lit++;
-      });
-    }
-    if (amt > 0.08) pair(frame.right, jet > 0 ? 1 : -1, ext[0], amt, 0);
-    if (tip > 0.08) pair(frame.up, pitch > 0 ? -1 : 1, ext[1], tip, 0.25);
-    if (go > 0.08) {
-      var end = push > 0 ? -1 : 1, dirn = V.scale(frame.fwd, end);
-      [1, -1].forEach(function (sgn, k) {
-        var o = V.addScaled(V.addScaled(frame.pos, frame.fwd, end * ext[2] * 0.92 * lengthKm), frame.right, sgn * ext[0] * 0.5 * lengthKm);
-        drawRcs(ctx, cam, o, dirn, lengthKm, go, phase + 0.3 + k * 0.5);
-        lit++;
-      });
-    }
-    return lit;
+    /* From her own ports (hullKit, 2026-12-31): these stood on the box
+     * round her model too, 72% of the way to each end and a fraction of the
+     * box's width out, "because the hull is narrower at the bow" - a guess
+     * at her shape where the shape itself can be asked. */
+    return drawManeuverJets(ctx, cam, frame, lengthKm, mesh || meshForShip(frame, kind),
+                            { yaw: jet || 0, pitch: pitch || 0, z: push || 0 }, phase);
   }
 
   /* A reaction-control puff: short, narrow, cold white-blue — a jet of
@@ -25338,7 +25535,7 @@
     portSignBoards: portSignBoards, signLines: signLines, signRight: signRight,
     lampSetFor: lampSetFor,
     drawExhaust: drawExhaust,
-    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, drawLandingMark: drawLandingMark, landingMarkKit: landingMarkKit, nozzlesOf: nozzlesOf,
+    drawShipExhaust: drawShipExhaust, drawTurnJets: drawTurnJets, drawManeuverJets: drawManeuverJets, rcsJets: rcsJets, hullKit: hullKit, hullHit: hullHit, hullLampUniform: hullLampUniform, drawLandingMark: drawLandingMark, landingMarkKit: landingMarkKit, nozzlesOf: nozzlesOf,
     drawWake: drawWake,
     lensImages: lensImages,
     lensSource: lensSource,
