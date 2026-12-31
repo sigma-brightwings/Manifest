@@ -63,6 +63,7 @@ function ang(a, b) { return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1
 function elev(w, lat, lon) { return W.elevationAt(w, W.padDir(w, lat, lon)); }
 
 console.log('--- nothing that was there moves ---');
+var mainMoved = [], buoyMoved = [];
 var terms = [], sameRest = true, firstDiff = null, sameTwice = true, withAny = 0, order = true;
 gal.stars.slice(0, 200).forEach(function (st) {
   var o = Galaxy.systemOpts(gal, st);
@@ -70,6 +71,10 @@ gal.stars.slice(0, 200).forEach(function (st) {
   var off = Gen.generateSystem(st.seed, Object.assign({}, o, { noSeaTerminals: true }));
   if (strip(sy, true) !== strip(off, false)) { sameRest = false; firstDiff = firstDiff || (st.id + ' ' + st.seed); }
   if (off.ports.some(function (p) { return p.seaTerminal || p.seaTerminalId || p.seaCityPort; })) sameRest = false;
+  /* the link buoy and the port its fuel is contracted to (2026-12-31) */
+  var mA = Gen.mainPort && Gen.mainPort(sy), mB = Gen.mainPort && Gen.mainPort(off);
+  if ((mA && mA.id) !== (mB && mB.id)) mainMoved.push(st.id);
+  if (JSON.stringify(sy.buoy ? [sy.buoy.id, sy.buoy.orbit] : 0) !== JSON.stringify(off.buoy ? [off.buoy.id, off.buoy.orbit] : 0)) buoyMoved.push(st.id);
   var here = sy.ports.filter(function (p) { return p.seaTerminal; });
   if (!here.length) return;
   withAny++;
@@ -166,6 +171,14 @@ check('and a way in to pad 0', pathBad === 0);
 /* a city has one terminal at most, and a terminal is nobody's city */
 var chained = terms.filter(function (t) { return t.sys.byId[t.p.id + 'sea']; }).length;
 check('no terminal has a terminal of its own', chained === 0);
+
+/* The link buoy (2026-12-31) hangs over the main port's world, and is hung
+ * before the terminals are added. A terminal is always a highport, so in a
+ * system with no highport of its own it became the main port afterwards,
+ * and the buoy's fuel was contracted to a rig on another world (6 of 221
+ * claimed systems on kawartha, when the two met on master). */
+check('no system\'s main port is a terminal, or moved for one', mainMoved.length === 0, mainMoved.join(','));
+check('and no link buoy moved', buoyMoved.length === 0, buoyMoved.join(','));
 
 console.log('\n' + pass + ' ok, ' + fail + ' FAIL');
 process.exit(fail ? 1 : 0);

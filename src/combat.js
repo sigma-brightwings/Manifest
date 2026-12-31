@@ -6634,7 +6634,13 @@
     }
     for (var j = 0; j < sys.bodies.length; j++) {
       var b = sys.bodies[j];
-      if (b.kind !== 'station') continue;
+      /* An FTL link buoy is a station-kind body with nobody aboard
+       * (2026-12-29, stage 1 of the link buoy). Left in this walk it was a
+       * new witness wherever it was the nearest station-kind thing to a
+       * crime: over the worlds where it is the only thing in orbit, a crime
+       * nobody saw the day before would have been reported by a mast. It
+       * witnesses nothing in stage 1. */
+      if (b.kind !== 'station' || b.buoy) continue;
       if (V.dist(Sim.bodyPosition(b, sys, t), scene) < WITNESS_RANGE) return b;
     }
     return null;
@@ -11934,6 +11940,11 @@
     /* On a trading firm's book (tradingfirm.js): her hold is the firm's
      * money, and stepping into her would walk off with it. */
     if (rec.trade) return 'the ' + rec.name + ' is trading for a firm — stand her down at their office first';
+    /* Trading on your own account (fleettrade.js, 2026-12-28): refused the
+     * same way, and before the berth tests, so an idle trading ship on
+     * this very clamp says this and not "walk to her hatch". Her hold was
+     * bought with the stake and her books would be left open. */
+    if (rec.merchant) return 'the ' + rec.name + ' is trading on your account — stand her down first';
     /* OFF A BERTH (2026-12-23, wing.js): flying with you, or in orbit. Her
      * record still names her last port, and it may be this one, but there
      * is no hatch on this clamp to step through. Each says how she gets
@@ -12094,6 +12105,9 @@
     for (mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
     var cargo = {};
     for (var c in (rec.cargo || {})) cargo[c] = rec.cargo[c];
+    /* A ship trading on your own account (fleettrade.js, 2026-12-28) needs
+     * no line here: Fleet.remove ends her order first and pays back what
+     * she holds, so the stake is in your purse before she is yours to fly. */
     if (F) F.remove(G, rec.id);
     assumeHull(s, rec, cargo, (ashore || []).concat(rec.crew || []), rec.passengers || 0);
     /* Her people are paid from HER clock, not from the moment of the

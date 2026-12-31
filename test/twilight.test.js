@@ -43,12 +43,15 @@ for (var s = 0; s < gal.stars.length; s++) {
    * many pads a world has, which is what twilight changes; resorts.test.js
    * holds them, so both builds leave them out. The microchip fab
    * (2026-12-25) goes to the most developed world, which twilight can
-   * change too; microchips.test.js holds it. */
+   * change too; microchips.test.js holds it. The link buoy (2026-12-29)
+   * stands over the main port's world, which a twilight port can change
+   * (40 of 221 on kawartha), so its id differs between the two builds;
+   * linkbuoy.test.js holds it. */
   /* And without the sea terminals (2026-12-29), for the resorts' and the
    * fab's reason: they are ports built last, off cities the twilight pass
    * moves, so which cities have one differs between these two builds. */
-  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true, noSeaTerminals: true }));
-  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true, noSeaTerminals: true }));
+  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true, noBuoy: true, noSeaTerminals: true }));
+  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true, noBuoy: true, noSeaTerminals: true }));
 
   /* Everything the old generator made is still there, same id, same name,
    * same orbit — the twilight ports only ever ADD ids, after the last. */
