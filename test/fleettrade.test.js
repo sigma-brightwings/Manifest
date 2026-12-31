@@ -491,9 +491,13 @@ check('a good record loads with her order standing and says nothing', !!ok5.G.fl
 var odd = loaded(function (r) { r.cargo.constructor = 2; }), orec = odd.G.fleet[0], oleg = orec.merchant.leg;
 TF.book(odd.G, oleg.arrive);
 check('cargo that is not a good is not sold as one (Decision 7)', orec.port === oleg.to && orec.cargo.constructor === 2);
-var big = loaded(function (r) { r.merchant.leg.qty = 99999; }), br = big.G.fleet[0], had = br.cargo[br.merchant.leg.cid];
+var big = loaded(function (r) { r.merchant.leg.qty = 99999; }), br = big.G.fleet[0], bigCid = br.merchant.leg.cid, had = br.cargo[bigCid];
 TF.book(big.G, br.merchant.next);
-check('a sale is never more than her hold has', big.G.firms.foot && Object.keys(big.G.firms.foot).every(function (k) { return big.G.firms.foot[k].every(function (e) { return Math.abs(e[1]) <= had; }); }));
+/* Of the good she carried (2026-12-31). This read every row of the footprint, and passed only
+ * while her next purchase happened to be no bigger than this sale: with a sea terminal at
+ * Harrow she sells her 7 t there and loads 11 t of another good for the next leg, which is
+ * no sale at all and failed the check. */
+check('a sale is never more than her hold has', big.G.firms.foot && Object.keys(big.G.firms.foot).filter(function (k) { return k.split('|')[2] === bigCid; }).every(function (k) { return big.G.firms.foot[k].every(function (e) { return Math.abs(e[1]) <= had; }); }));
 var ft = loaded(function (r, s) { s.firms.foot.junk = 'x'; s.firms.foot.half = [[1, 2], ['a', 3], [4], [5, Infinity], null]; });
 check('footprint entries are pairs of finite numbers, or they are dropped', ft.G.firms.foot.junk === undefined && JSON.stringify(ft.G.firms.foot.half) === '[[1,2]]');
 
