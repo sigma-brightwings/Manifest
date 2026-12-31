@@ -5204,11 +5204,18 @@
   var BOLT_MUZZLE_LEN = 0.06;
   var BOLT_DISPERSION = 0.42;
 
-  function boltSpan(age, cross) {
+  /* `look` (2026-12-31, shotlook.js): { len, disp } - a gun's own packet.
+   * The two numbers above are the average charged bunch; a PHOTON bolt has
+   * no velocity spread to stretch it (disp 0: a dash of constant length, the
+   * one bolt that does not elongate), a proton's stretches harder than the
+   * average, a muon's hardly at all. Absent, the average, as before. */
+  function boltSpan(age, cross, look) {
     var c = cross > 0 ? cross : 0.2;
     var p = (age > 0 ? age : 0) / c;          // 1 = the moment of arrival
     var head = p < 1 ? p : 1;
-    var len = BOLT_MUZZLE_LEN + BOLT_DISPERSION * head;
+    var l0 = (look && look.len >= 0) ? look.len : BOLT_MUZZLE_LEN;
+    var dv = (look && look.disp >= 0) ? look.disp : BOLT_DISPERSION;
+    var len = l0 + dv * head;
     var tail = p - len;
     if (tail < 0) tail = 0;
     if (tail > head) tail = head;             // arrived and gone
@@ -5278,17 +5285,26 @@
    * asked for "a thicker, glowing beam", and the 3.6 px cap is what kept
    * every variety the same hairline at the ranges you actually see them. A
    * bolt keeps the old cap; the caller raises it for a beam only. */
-  function boltRibbon(cam, origin, seg, f0, f1, wScale, maxW) {
+  /* `spread` (2026-12-31, shotlook.js): how many times wider the shot is at
+   * the END OF ITS RUN than at the muzzle - a proton bunch pushing itself
+   * apart (combat.js PARTICLE). It scales with the fraction of the whole
+   * run, not of the piece being drawn, so a bolt fattens as it flies rather
+   * than being a wedge it carries along; and it multiplies the physical
+   * radius and the cap alike, or up close, where everything is capped, a
+   * spreading bolt would be the same bar as any other. */
+  function boltRibbon(cam, origin, seg, f0, f1, wScale, maxW, spread) {
     var n = BOLT_SEGS, out = [], i;
     var s = wScale > 0 ? wScale : 1;
-    var cap = maxW > 0 ? maxW : BOLT_MAX_W;
+    var cap0 = maxW > 0 ? maxW : BOLT_MAX_W;
+    var sp = spread > 1 ? spread - 1 : 0;
     for (i = 0; i <= n; i++) {
       var f = f0 + (f1 - f0) * (i / n);
       var p = cam.project({ x: origin.x + seg.x * f,
                             y: origin.y + seg.y * f,
                             z: origin.z + seg.z * f });
       if (!p) return null;
-      var w = BOLT_R * p.scale * s;
+      var grow = 1 + sp * (f < 0 ? 0 : f > 1 ? 1 : f);
+      var w = BOLT_R * p.scale * s * grow, cap = cap0 * grow;
       if (w < BOLT_MIN_W) w = BOLT_MIN_W;
       else if (w > cap) w = cap;
       out.push({ x: p.x, y: p.y, w: w, depth: p.depth });
