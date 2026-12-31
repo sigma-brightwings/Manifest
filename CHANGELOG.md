@@ -1130,7 +1130,7 @@ prices climb, and starving an enemy of supplies matters.
   already did and shooting her did not.
 - **Ships that trade for you meet the war's prices too,** a trading house's
   hulls and your own on the Trade order: they buy and sell at what the board
-  says, and book the same runs whether or not you saved and loaded.
+  says. A run booked just after a load meets the war it would have met.
 
 ### Fixed (2026-12-26)
 
