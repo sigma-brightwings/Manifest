@@ -10956,6 +10956,10 @@
      * ship's own "up", verified against the attitude ladder in testing. */
     /* Not on the ground either: she stands on her gear there, and the
      * arrows would spin her on it. */
+    /* What she was asked to turn by this frame, for the jets that turn her
+     * (drawn in the frame, Render.drawManeuverJets): nothing unless the
+     * block below turns her. */
+    G.rcsRot = null;
     if (!G.ship.docked && !(G.ship.landed && !G.ship.crashed)) {
       // Verified empirically (test/physics.test.js, "attitude control sign
       // conventions"): with this mapping, ArrowUp pitches the nose toward
@@ -10963,7 +10967,7 @@
       // and E rolls the top of the ship toward the right (rolls right).
       var rot = attitudeCommand();
       /* The ship does not turn in a stopped world either (2026-12-12). */
-      if (!G.paused) Sim.integrateAttitude(G.ship, dtReal, rot);
+      if (!G.paused) { Sim.integrateAttitude(G.ship, dtReal, rot); G.rcsRot = rot; }
     }
   }
 
@@ -28989,6 +28993,16 @@
       Render.drawShipExhaust(ctx, cam, G.ship, shipLen(),
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
+    }
+    /* TURNED BY HAND, HER THRUSTERS FIRE (2026-12-31). They fired for a
+     * push and for the autopilot's turns in a station, and for nothing the
+     * arrows, Q and E or the mouse did: she swung her nose round with every
+     * jet cold. The command is the one that turned her this frame
+     * (G.rcsRot, set beside Sim.integrateAttitude), so there is nothing
+     * here while paused, docked or standing on her gear. Not on a
+     * station's rail or its autopilot either: the jets below are those. */
+    if (G.rcsRot && !(G.arrivalPose && G.ship.arrival) && Render.drawManeuverJets) {
+      Render.drawManeuverJets(ctx, cam, G.ship, shipLen(), playerPlumeMesh(G.ship), G.rcsRot, performance.now() / 1000);
     }
     /* Through a station her thrusters fly her (Sim.arrivalPose `turning` and
      * `push`): what turns her, what gathers way on her and what takes it off,

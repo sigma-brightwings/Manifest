@@ -40,6 +40,17 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-31, station bays open as wide as their doors)
+
+- **The launch hatch on a ring station is the size of its doors again.** One
+  long piece of its frame was taken for part of a door, so the hole was cut
+  2.2 times as long as the doors, and slabs of roof slid off with them. The
+  skimmer stations, the large yard and the large Syndicate refinery had the
+  same fault. The approach, the lift and the berths have not moved.
+- Tanks and masts that stood clear of the false hole stand nearer the bay on
+  those stations.
+- **Saves:** unaffected.
+
 ### Added (2026-12-31, engineers see to the faults)
 
 - **An engineer aboard finds damage and mends it without being told.** Each
@@ -99,6 +110,33 @@ before they update.
   read. Both could already go down from orbit, but only by pinning a cell on
   the survey map; that is still how to choose the ground or set a drop pip.
 - **Saves:** unaffected.
+
+### Changed (2026-12-31, thrusters on her hull, and lamps that light it)
+
+- **Her thrusters fire from her.** The jets of a sideways push, of
+  braking and of the autopilot's turns in a station were placed on the box
+  round the whole model, so on any hull that is not a box they stood in
+  open space: a Peregrine's braking pair half a wingspan either side of
+  her nose. Each ship model is now asked where its skin is, and has eight
+  thruster ports on it, fore and aft on each of her four sides, with a
+  small block at each. Jets leave from those.
+- **Turning her by hand fires them.** The arrows, `Q` and `E` and the
+  mouse turned her with every jet cold. A turn now fires the bow jet on
+  one side and the stern jet on the other; a roll fires the two on her
+  flanks.
+- **Flood lamps.** Every hull carries five: two on her back, one under
+  her belly, one on each flank. They wash a pool of warm light over the
+  plating round them, so her shape and paint read on the side turned from
+  the star. Her navigation lamps are as they were. No shadows are cast,
+  and the lamps cannot be switched off yet.
+- **Every ship, not yours alone**, and nothing is authored per model: a
+  new hull gets its ports and lamps from its shape. The 2D fallback
+  renderer has the thrusters and not the lamps.
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game on a Peregrine, a Mule and a Talon; the
+other hulls are held by `test/hullkit.test.js` (every port on the skin,
+every lamp standing off it) and were not each looked at.
 
 ### Added (2026-12-29, the FTL link buoy: the uplink has a body)
 

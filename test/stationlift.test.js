@@ -262,6 +262,44 @@ function rayTri(o, d, a, b, c) {
         (elsewhere.length ? '   (doors not in their opening, not judged: ' + elsewhere.join(', ') + ')' : ''));
 })();
 
+/* AND THE HOLE IS THE SIZE OF ITS DOORS (2026-12-31). Every ring's launch
+ * hatch was cut 2.2 times as long as the doors that close it, because one
+ * long face of its frame was taken for part of a door (render.js
+ * framesToHull); skimmers were at 1.9 and the large yard at 3.5. The seals
+ * then closed the false hole, so the check above was content. Measured
+ * against the art's own boxes for the leaves. An opening is a little bigger
+ * than they are by design (a lapped leaf travels past its frame, and a
+ * field's doors are cut to the panel): up to 1.32. */
+(function () {
+  let openings = 0, worst = 0;
+  const big = [];
+  PLAIN.forEach(function (id) {
+    const d = R.portDoors(id);
+    if (!d || !d.apertures) return;
+    d.apertures.forEach(function (ap, ai) {
+      const own = d.leaves.filter(function (l) {
+        return l.box && !l.field && !l.inner && l.berthMid && l.berthMid.every(function (x, k) { return x === ap.mid[k]; });
+      });
+      if (!own.length) return;
+      openings++;
+      const reach = [0, 0];
+      own.forEach(function (l) {
+        for (let c = 0; c < 8; c++) {
+          const p = [0, 1, 2].map(function (k) { return ((c >> k) & 1 ? l.box.max[k] : l.box.min[k]) - ap.mid[k]; });
+          for (let x = 0; x < 2; x++) reach[x] = Math.max(reach[x], Math.abs(dot(p, ap.basis[x])));
+        }
+      });
+      for (let x = 0; x < 2; x++) {
+        const k = ap.hb[x] / reach[x];
+        worst = Math.max(worst, k);
+        if (k > 1.5) big.push(id + ' #' + ai + ' x' + k.toFixed(1));
+      }
+    });
+  });
+  check(openings > 0 && !big.length, 'no opening is cut far past the doors that close it',
+        openings + ' openings, worst x' + worst.toFixed(2) + (big.length ? ': ' + big.join(', ') : ''));
+})();
+
 /* ---- 3. THE TANKS ARE PLATE -------------------------------------------- */
 console.log('--- the tank farm\'s cylinders are dressed ---');
 (function () {
