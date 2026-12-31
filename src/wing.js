@@ -217,7 +217,9 @@
     if (!rec) return { ok: false, why: 'no such ship' };
     if (rec.partner) return { ok: false, why: rec.partner.name + '\'s ship: she is not yours to command' };
     if (rec.follow) return { ok: false, why: 'she is following you already' };
-    if (rec.trade) return { ok: false, why: F.tradeWhy(G, rec) };
+    /* A ship trading on your own account (fleettrade.js, 2026-12-28) is
+     * refused the same way as a house's hull; tradeWhy has her sentence. */
+    if (rec.trade || rec.merchant) return { ok: false, why: F.tradeWhy(G, rec) };
     if (rec.work) return { ok: false, why: 'she is working ' + rec.work.siteName + ' - recall her first' };
     /* Stage 4 lets Follow me replace a port order; until she can fly a leg
      * that ends at you, the honest answer is to wait for the one she is on. */
@@ -284,9 +286,11 @@
   /* What the Fleet tab and her own report say of her, or null when this
    * module has nothing to say (an ordinary parked ship, or one on a port
    * order, a work order or a firm's book: those words are fleet.js's).
-   * `where: null` means "where the book already says she is". */
+   * `where: null` means "where the book already says she is". A ship
+   * trading on your own account is fleet.js's to describe as well
+   * (2026-12-28). */
   function words(G, rec, sys, t) {
-    if (!rec || rec.order || rec.work || rec.trade) return null;
+    if (!rec || rec.order || rec.work || rec.trade || rec.merchant) return null;
     if (!rec.follow && !rec.orbit) return null;
     var F = global.Fleet;
     if (rec.follow && rec.follow.live) {
@@ -489,11 +493,13 @@
   }
 
   /* The body whose surface is nearest a point: worlds, moons, stars and
-   * ports alike. */
+   * ports alike. Not an FTL link buoy (2026-12-29): it is a 30 m mast with
+   * no berth, and a wing ship beside one would have been stowed "at" it
+   * instead of off the world it orbits. */
   function nearestBody(sys, pos, t) {
     var S = global.Sim, V = global.V, best = null, bd = Infinity;
     ((sys && sys.bodies) || []).forEach(function (b) {
-      if (!b || b.fieldRef || b.rockRef) return;
+      if (!b || b.fieldRef || b.rockRef || b.buoy) return;
       var d = V.dist(S.bodyState(b, sys, t).pos, pos) - (b.radius || 0);
       if (d < bd) { bd = d; best = b; }
     });
@@ -628,7 +634,9 @@
     for (var i = 0; i < fs.length; i++) {
       var rec = fs[i];
       if (rec.star && G.here && rec.star !== G.here.id) continue;
-      if (rec.order || rec.work || rec.trade) continue;
+      /* ...nor a ship trading on your own account (2026-12-28): she cannot
+       * take Follow me, and a record that carried both is not flown. */
+      if (rec.order || rec.work || rec.trade || rec.merchant) continue;
       var place = idx++;
       var spec = specOf(sys, rec);
       /* A SHIP MARKED DEAD IS NEVER FLOWN, AND NEVER LIFTED AGAIN

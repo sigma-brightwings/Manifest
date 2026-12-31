@@ -29,7 +29,19 @@
  * the numbers have to reach you - at HOP_H hours a hop. Anywhere else the
  * news still comes by freighter, as it always has (tradeanalyser.js).
  *
- * All numbers are Claude's but the 8 ly and the hour, which are Astra's. */
+ * All numbers are Claude's but the 8 ly and the hour, which are Astra's.
+ *
+ * THE UPLINK IS A BODY NOW (2026-12-29, FTL link buoy stage 1). "Relays are
+ * not bodies" above still holds for the six round each world, which stay
+ * on their formula. It no longer holds for the system's one long-range
+ * uplink: the generator now makes that a body, the FTL link buoy
+ * (generate.js attachLinkBuoy, sys.buoy), over the world the fuel
+ * contract's port is on, so the rule has something to fly to and a name.
+ * The rule itself is not touched: the buoy's state is the uplink's RTG
+ * cycle below, keyed by star as it was, so the chain is still asked
+ * without generating a system, and nodeStar, nodeState and RELAY_LY read
+ * as they did. This file gains only the buoy's state and its words
+ * (buoyState to buoyRow, after uplinkDark). */
 (function (global) {
   'use strict';
 
@@ -400,6 +412,53 @@
    * without generating a single system. */
   var UPLINK = 'uplink';
   function uplinkDark(G, starId, t) { return !!darkSpan(G, starId, UPLINK, t); }
+  /* ---- the FTL link buoy: its state and its words (2026-12-29) ----------
+   * The uplink has a body since stage 1 of the link buoy (see the header).
+   * The buoy IS the uplink, so its state is the uplink's: lit, or dark for
+   * the length of a lapse. `star` is the galaxy's star, as for nodeStar.
+   *
+   * Not nodeStar's answer, on purpose: a live com-sat of the pilot's keeps
+   * the star a node while the buoy itself is still out of fuel, and the
+   * row is about the buoy. 'gone' is the same legacy test nodeState makes
+   * (G.relaysGone, which nothing in play writes yet), so the COMMS row and
+   * the RELAY strip cannot disagree; a buoy that can really be destroyed
+   * is a later stage's.
+   *
+   * No buoy to speak of where nobody runs a network: an unclaimed star has
+   * none generated (generate.js), whatever the pilot has in orbit there. */
+  function buoyState(G, star, t) {
+    if (!star || !star.factionId) return null;
+    if (G && G.relaysGone && G.relaysGone[star.id]) return 'gone';
+    return uplinkDark(G, star.id, t) ? 'down' : 'up';
+  }
+  /* The body's own name is 'Link buoy', which is enough on a page that
+   * lists one system. Where a reader could be thinking of another star, or
+   * the game speaks of it as a thing in the world, the star's name leads. */
+  function buoyName(star) { return star.name + ' link buoy'; }
+  /* What its row says. The day is a whole day number; with none known the
+   * destroyed line says only that, and never invents a date. */
+  function buoyWho(state, day) {
+    var d = typeof day === 'number' && isFinite(day) ? Math.round(day).toLocaleString('en-US') : null;
+    if (state === 'gone') return 'FTL link buoy  \u00b7  DESTROYED' + (d ? ' - a replacement is due day ' + d : '');
+    if (state === 'down') return 'FTL link buoy  \u00b7  DARK - on reserve, no desk' + (d ? '; tender due day ' + d : '');
+    return 'FTL link buoy  \u00b7  LIT';
+  }
+  /* Whose it is: the star's claimant, never the generated `faction` on the
+   * body, which is the host port's and can be a tenant's. One line here so
+   * the later stage that lets a buoy change hands has one reader to take
+   * over. */
+  function buoyFlag(star) { return (star && star.factionId) || null; }
+  /* The whole row, or null where there is no buoy. Dark: the tender's day
+   * is the end of the lapse, rounded up as the island rows round theirs.
+   * Destroyed: no day in this stage, because nothing yet schedules a
+   * replacement. */
+  function buoyRow(G, star, t) {
+    var state = buoyState(G, star, t);
+    if (!state) return null;
+    var day;
+    if (state === 'down') { var L = darkSpan(G, star.id, UPLINK, t); day = L ? Math.ceil(L.to / DAY) : undefined; }
+    return { name: buoyName(star), who: buoyWho(state, day), state: state, flag: buoyFlag(star) };
+  }
   function nodeStar(G, st) {
     var t = (G && G.t) || 0;
     if (!st) return false;
@@ -667,6 +726,7 @@
     liveRelays: liveRelays, satFuelTo: satFuelTo, satLive: satLive, liveSats: liveSats,
     refuelRefusal: refuelRefusal, refuel: refuel, attachRefineries: attachRefineries,
     UPLINK: UPLINK, uplinkDark: uplinkDark,
+    buoyState: buoyState, buoyName: buoyName, buoyWho: buoyWho, buoyFlag: buoyFlag, buoyRow: buoyRow,
     connectedTo: connectedTo, chainPath: chainPath, nodeState: nodeState
   };
   global.Comsats = Comsats;

@@ -1375,6 +1375,9 @@
       var where = (rec.portName || 'her berth') + (rec.starName ? ', ' + rec.starName : '');
       if (rec.order) where = (F && F.onStation && F.onStation(rec) ? 'on station ' + rec.order.meet.name : 'under way for ' + rec.order.toName) + (rec.starName ? ', ' + rec.starName : '');
       else if (rec.work) where = 'working ' + rec.work.siteName + (rec.starName ? ', ' + rec.starName : '');
+      /* Trading on your own account (fleettrade.js, 2026-12-28): the same
+       * words the yard's line gives her (fleet.js describe). */
+      else if (rec.merchant) where = 'trading' + (rec.merchant.leg ? ' → ' + rec.merchant.leg.toName : ' at ' + (rec.portName || 'her port')) + (rec.starName ? ', ' + rec.starName : '');
       else {
         /* On your wing or in orbit, she is not at her berth (wing.js). */
         var Wg = global.Wing, ww = Wg && Wg.words ? Wg.words(G, rec, null, G.t) : null;
@@ -2055,8 +2058,25 @@
         bump(G);
         break;
       }
+      /* A SHIP TRADING ON YOUR ACCOUNT answers in her own two sentences
+       * (2026-12-28, fleettrade.js). Every success used to get the miner's
+       * line, which for a trading ship idle at a clamp read "after this
+       * run. Home in 1 min" when the order had ended on the spot, and for
+       * one on a leg called the port she sells at "home". Whether she was
+       * trading is noted before the recall, which takes the order off an
+       * idle ship. A working ship's answer is unchanged.
+       *
+       * Her "alongside in" is FleetTrade.span (2026-12-29), the formatter
+       * her row uses, so the answer and the row state one arrival one
+       * way; through the fleet's fmtEta it read "108 h" where her row
+       * read "4.5 d" (found by a look at the running game). */
+      var wasM = !!rec.merchant;
       var rr = F.recall(G, rec, t);
       if (!rr.ok) lines.push(who + ': "Cannot do it: ' + rr.why + '."');
+      else if (wasM) {
+        lines.push(who + (rr.at <= t ? ': "Standing down. The stake is back with you."'
+                                     : ': "Standing down after this run. Alongside in ' + global.FleetTrade.span(rr.at - t) + '."'));
+      }
       else lines.push(who + ': "Standing down after this run. Home in ' + F.fmtEta(Math.max(0, rr.at - t)) + '."');
       break;
     case 'order.hold':
@@ -2098,7 +2118,12 @@
       /* ...and so does Follow me or Hold: on your wing or in orbit her last
        * port's board is not in front of her (review, 2026-12-25). */
       var offB = !rec.order && F.offBerth && F.offBerth(rec);
+      /* A ship trading on your own account (fleettrade.js, 2026-12-28) is
+       * away once she has cast off on her leg; turning round at the clamp
+       * before it she still has that port's board in front of her. */
+      var Mx = rec.merchant;
       var away = offB ? null : F.onStation && F.onStation(rec) ? 'a port' : rec.order ? rec.order.toName : rec.trade && rec.trade.leg ? rec.trade.leg.toName
+               : Mx && Mx.leg && t >= Mx.leg.t0 ? Mx.leg.toName
                : rec.work && !/^turning round/.test(wp) ? rec.work.siteName : null;
       var bp = !away && !offB && rec.port && call.sys && call.sys.byId ? call.sys.byId[rec.port] : null;
       if (!bp) { lines.push(who + ': "' + (away ? 'Under way for ' + away + '. No board till we are alongside.' : 'No board where we lie. Call the relay.') + '"'); break; }
@@ -2601,6 +2626,30 @@
       subject = 'Sold against her berthing';
       body = ['The ' + rec.name + ' has been sold against ' + cr(info.owed || 0) + ' cr of unpaid berthing.', 'There was nothing left over to return to you.'];
       from = 'The harbour master, ' + port;
+    /* THE TRADE ORDER'S FOUR (2026-12-28, fleettrade.js). A ship trading on
+     * your own account writes without being asked only for trouble or an
+     * ending, and writes wherever she is, as trouble always was: nothing
+     * pays (once an order until she next sells, not daily), a run that
+     * lost money, the order ended, and the order ended because nobody is
+     * left to fly her. That last is the deck's letter, like 'noHelm', but
+     * its own kind: a working ship "comes home after this run", and a
+     * trading ship ends where she lies with her stake paid back. */
+    } else if (what === 'tradeIdle') {
+      subject = 'Nothing pays here';
+      body = ['Nothing in this system clears our costs from ' + port + ' today.',
+              'We are waiting and will look again each day. The berth is ' + cr(info.berth || 0) + ' cr a day.'];
+    } else if (what === 'tradeLoss') {
+      subject = 'A run lost money';
+      body = [String(info.run || ''), 'We will leave that run alone for a week.'];
+    } else if (what === 'tradeEnded') {
+      subject = 'Stood down at ' + port;
+      body = ['The trade order is ended' + (info.why ? ': ' + info.why : '') + '.', String(info.made || ''),
+              (info.returned || '0') + ' cr of the stake is back in your account.'];
+    } else if (what === 'tradeNoHelm') {
+      subject = 'Nobody at the helm';
+      body = ['There is nobody aboard who can fly her, so the trade order is ended where she lies.',
+              (info.returned || '0') + ' cr of the stake is back in your account.', String(info.aboard || '')];
+      from = 'The deck, "' + rec.name + '"';
     } else return null;
     var r = post(G, { id: 'fleet|' + what + '|' + rec.id + '|' + Math.round(t), t: t, from: from, place: place,
                       subject: subject, body: body, kind: 'fleet', replyTo: what === 'sold' ? null : { kind: 'ship', id: rec.id } });
