@@ -172,6 +172,12 @@ try {
   check('marked gone, it is the wreck', painted.indexOf(mg) >= 0 && painted.indexOf(mu) < 0);
   painted = []; G.relaysGone = null; standOff(2000); H.frame(16);
   check('2,000 km off it is a mark, not a mesh', painted.indexOf(mu) < 0);
+  /* 2026-12-31, the look in Electron: from about 13 km in to about 1.5 km the mesh was a few
+   * dark pixels and its name had already gone, so a pilot closing on it lost it. */
+  painted = []; standOff(5); H.frame(16);
+  check('5 km off it is the small mesh and still carries its name', painted.indexOf(mu) >= 0 && labels().filter(function (t) { return t === 'Mirven link buoy'; }).length === 1, painted.length + ' meshes; ' + labels().join(' / '));
+  painted = []; standOff(0.4); H.frame(16);
+  check('400 m off the thing fills enough of the glass and the name is gone', painted.indexOf(mu) >= 0 && !labels().some(function (t) { return /link buoy/i.test(t); }), labels().join(' / '));
 } finally { R.paintMesh = paint0; G.relaysGone = null; }
 
 console.log('\n--- a world whose farthest child is the buoy ---');

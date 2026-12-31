@@ -40,13 +40,19 @@ function off(km) {
   G.followShip = true; G.focus = null; G.navTarget = null; G.dockTarget = null; G.autodock = null; G.speedHold = null; G.panel = 0;
   G.viewMode = 'cockpit'; G.trajectory = null;
 }
-async function look(name) { await wait(1200); await shot(name); out.push(name + ': state ' + Cs.buoyState(G, G.here, G.t)); }
+/* The wait after the shot is for the capture itself (2026-12-31): under
+ * software rendering it takes longer than the harness's 600 ms, and each
+ * picture then showed the state of the step after it. */
+async function look(name) { await wait(1500); await shot(name); await wait(3500); out.push(name + ': state ' + Cs.buoyState(G, G.here, G.t)); }
 try {
   off(0.3); await look('01-lit-300m');
   G.t = ml.from + DAY; off(0.3); await look('02-dark-300m');
   G.t = t0; G.relaysGone = {}; G.relaysGone[G.here.id] = true; off(0.3); await look('03-wreck-300m');
   G.relaysGone = gone0;
   off(3); await look('04-lit-3km');
+  /* Off the nose, so the reticle and the prograde mark do not sit on it:
+   * the name must still be beside it at these ranges. */
+  for (const km of [3, 10]) { off(km); const s = G.ship; s.fwd = V.norm(V.addScaled(s.fwd, s.up, 0.12)); s.up = V.norm(V.cross(s.right, s.fwd)); await look('04b-off-the-nose-' + km + 'km'); }
   off(2000); await look('05-mark-and-name-2000km');
   off(60000); await look('06-nothing-60000km-unlocked');
   G.navTarget = { kind: 'body', id: b.id }; await look('07-locked-60000km-and-NAV-page');

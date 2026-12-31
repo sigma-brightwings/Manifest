@@ -76,6 +76,9 @@ work, and this stage is only the buoy.
   of its own (the relay's shape on a mast) and its name, inside 25,000 km
   or on the map once it stands clear of its world; beyond that the view
   shows nothing of it unless it is your lock or what the camera tracks.
+  The name stays beside it on the way in until the mast is big enough
+  to see for itself, about a kilometre off (2026-12-31, from the look in
+  Electron: it used to go at about 13 km, leaving a few dark pixels).
   On the scope it is an upright with a dot, not a port's square. It is
   drawn with or without a graphics card.
 - **It is the same uplink.** The buoy's state is the uplink's existing

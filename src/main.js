@@ -17649,6 +17649,7 @@
    * Far off it is a mark and its name (icons.js 'buoy', 'buoy-down',
    * 'buoy-gone'), inside the range the relays' marks use. */
   var BUOY_HALF_KM = 0.03, BUOY_MARK_KM = 25000;
+  var BUOY_NAME_PX = 36, BUOY_MARK_PX = 12;
   var BUOY_LAMP_LIT = '#7dffb0', BUOY_LAMP_OUT = '#2a2f36';
   var BUOY_MESH = {};
   function buoyMesh(state) {
@@ -17688,9 +17689,18 @@
         if (wsp && Math.hypot(wsp.x - sp.x, wsp.y - sp.y) < 12) return;
       } else if (V.dist(item.pos, cam.eye || G.ship.pos) > BUOY_MARK_KM) return;
     }
-    /* THE THING ITSELF, once it would resolve. No mark and no label with
-     * it: at that size it needs neither. */
-    if (BUOY_HALF_KM * 2 * sp.scale > 3) {
+    /* THE THING ITSELF, once it would resolve. Until 2026-12-31 the mark
+     * and the name stopped the moment it did (3 px), on the reasoning
+     * that at that size it needs neither. The look in Electron said
+     * otherwise: measured in a 1440-wide window the mast spans about
+     * 40 px at 1 km, 13 px at 3 km and 4 px at 10 km, dark grey on
+     * black, so from about 13 km in to about 1.5 km a pilot closing on
+     * it had lost both the name and any thing to see. Now the name stays
+     * until the thing spans BUOY_NAME_PX (about 1.1 km off there), and
+     * the mark stays over it while it is under BUOY_MARK_PX, where the
+     * mesh is smaller than the mark. */
+    var spanPx = BUOY_HALF_KM * 2 * sp.scale;
+    if (spanPx > 3) {
       var fwd, right;
       if (state === 'gone') {
         /* A wreck holds no attitude: once round a fixed axis every 90
@@ -17709,10 +17719,10 @@
       if (!(GLW && GLW.queueMesh && glLive() && GLW.queueMesh(cam, fr, mesh, BUOY_HALF_KM, sun))) {
         Render.paintMesh(ctx, cam, fr, mesh, BUOY_HALF_KM, sun, null);
       }
-      return;
+      if (spanPx >= BUOY_NAME_PX) return;
     }
     if (sp.behindEye) return;
-    if (Ic) {
+    if (Ic && spanPx < BUOY_MARK_PX) {
       Ic.draw(ctx, state === 'gone' ? 'buoy-gone' : state === 'down' ? 'buoy-down' : 'buoy', sp.x, sp.y, 4.5,
               state === 'up' ? '#9fd8ff' : '#7f8c96');
     }

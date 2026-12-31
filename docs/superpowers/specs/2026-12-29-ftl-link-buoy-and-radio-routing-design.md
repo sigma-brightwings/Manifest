@@ -2369,6 +2369,12 @@ stage 1 ("Decisions this plan made"). Each as it was actually built:
    `src/main.js`), at any range when it is the lock or what the camera
    tracks, and on the map once it stands 12 px clear of its world's dot.
    Otherwise the 3D view draws nothing of it.
+   Corrected 2026-12-31 after the look in Electron: the name used to stop
+   when the mesh reached 3 px (about 13 km off in a 1440-wide window),
+   which left a few dark pixels and no name until about 1.5 km. The name
+   now stays until the mast spans 36 px (`BUOY_NAME_PX`, about 1.1 km),
+   and the mark stays over the mesh while it is under 12 px
+   (`BUOY_MARK_PX`).
 9. **A speed can be held against it:** the buoy is added by hand to the one
    walk in `pickSpeedRef`, which is over `sys.ports`.
 10. **It witnesses nothing:** `witnessNear` in `src/combat.js` skips it.
