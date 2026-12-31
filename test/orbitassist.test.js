@@ -27,7 +27,8 @@ function check(n, c, d) {
   else { fail++; console.log('  FAIL  ' + n + (d !== undefined ? '   ' + d : '')); }
 }
 /* ---- a canvas that draws nothing, and records the text ----------------- */
-var drawn = { texts: [] };
+var drawnTexts = [];
+var drawn = { get texts() { payDraw(); return drawnTexts; } };   // a read pays the owed draw first: see frame()
 function makeCtx() {
   var noop = function () {};
   return {
@@ -38,8 +39,8 @@ function makeCtx() {
     setLineDash: noop, translate: noop, scale: noop, rotate: noop, setTransform: noop, transform: noop,
     drawImage: noop,
     measureText: function (t) { return { width: String(t).length * 6.2 }; },
-    fillText: function (t) { drawn.texts.push(String(t)); },
-    strokeText: function (t) { drawn.texts.push(String(t)); },
+    fillText: function (t) { drawnTexts.push(String(t)); },
+    strokeText: function (t) { drawnTexts.push(String(t)); },
     createLinearGradient: function () { return { addColorStop: noop }; },
     createRadialGradient: function () { return { addColorStop: noop }; },
     createPattern: function () { return null; }
@@ -82,15 +83,24 @@ var W = global.window, G = W.Game, V = W.V, Sim = W.Sim, I = W.Intercept;
  * through a second hook below. */
 var realNow = function () { var t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; };
 
+/* FRAMES NOBODY READS ARE NOT DRAWN (2026-12-29): headless-boot.js has
+ * the reasoning, and intercept.test.js the same lines. The drawing a
+ * frame is owed (main.js, G.skipDraw) is paid before any key and before
+ * `drawn.texts` is read, and every eighth frame is drawn regardless, so
+ * errors() still meets what only drawing throws. */
+var owedRun = 0;
+function payDraw() { if (G && G.drawOwed) G.drawNow(); }
 function frame(dt) {
   clock += (dt === undefined ? 16 : dt);
   var fn = rafQueue.pop();
   rafQueue.length = 0;
   if (!fn) throw new Error('no animation frame was scheduled');
+  G.skipDraw = !process.env.MANIFEST_DRAW_ALL && ++owedRun % 8 !== 0; G.drawOwed = false;
   fn(clock);
+  G.skipDraw = false;
 }
 function frames(n, dt) { for (var i = 0; i < n; i++) frame(dt); }
-function keydown(k, shift) { listeners.keydown[0]({ key: k, shiftKey: !!shift, preventDefault: function () {} }); }
+function keydown(k, shift) { payDraw(); listeners.keydown[0]({ key: k, shiftKey: !!shift, preventDefault: function () {} }); }
 function errors() { return drawn.texts.filter(function (t) { return t.indexOf('error:') === 0; }); }
 function lastSaid() { return G.message || ''; }
 /* A parking orbit round the home world, as render.test's newFlying does. */

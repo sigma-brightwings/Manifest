@@ -7422,7 +7422,7 @@
    *
    * Drawn as soft white blobs strung along her span, raised toward her
    * lifting side and smeared back along the airflow - five blobs, each a
-   * gradient, about the cost of the re-entry wake. `box` is her true
+   * gradient. `box` is her true
    * [span, height, length] in km (Sim.hullBox); `s` is Weather.vapourOf's
    * `sheet`, 0..1; liftDir and flow are world unit vectors. */
   function drawVapourSheet(ctx, cam, frame, box, s, liftDir, flow, tSec) {
@@ -8262,7 +8262,9 @@
     }
     mesh = mesh || shipMeshes()[kind] || shipMeshes().courier;
     var prevS = pushShipSurface(ship || frame, lengthKm, false);
-    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, lengthKm, sunDir))) {
+    /* Her hull burns where it meets the air, as yours does: main.js
+     * stepPlasma puts both on a ship going fast enough through it. */
+    if (!(gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, lengthKm, sunDir, frame.reentryGlow || 0, frame.windDir))) {
       paintMesh(ctx, cam, frame, mesh, lengthKm, sunDir, tint);
     }
     drawHullGear(ctx, cam, frame, mesh, lengthKm, sunDir, tint,
@@ -24723,6 +24725,29 @@
    * back would stand between you and the rear screens. Door leaves are
    * moved by however far each door's `open` has eased (shipdeck.js). */
   var GLOW_STEPS = 16;
+  /* HER FAULTS, ON HER WALLS (faults.js, 2026-12-30). A part for each fault
+   * somebody has found: one of a handful of shared meshes (shipdeck.js
+   * faultMark) and where it goes. Only the player's ship carries faults,
+   * so for every other hull this is one test of an absent list; and a
+   * fault remembers its part until it moves, is patched, or her room is
+   * rebuilt, so a frame is a few comparisons a fault. */
+  function faultParts(ship) {
+    var base = (ship && ship._base) || ship, list = base && base.faults;
+    if (!list || !list.length) return [];
+    var SD = global.ShipDeck, F = global.Faults, d = shipInterior(ship), out = [];
+    if (!SD || !SD.faultMarkAt || !d) return out;
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      if (!f || !f.found || f.room === null) continue;
+      var patched = !!(F && F.mendRefusal(base, f.id));
+      var k = f._mark;
+      if (!k || k.plan !== d.plan || k.patched !== patched || k.x !== f.x || k.z !== f.z || k.room !== f.room) {
+        k = f._mark = { plan: d.plan, patched: patched, x: f.x, z: f.z, room: f.room, part: SD.faultMarkAt(d.plan, f, patched) };
+      }
+      if (k.part) out.push({ mesh: k.part.mesh, off: k.part.off });
+    }
+    return out;
+  }
   function queueCockpitRoom(cam, ship, opts) {
     opts = opts || {};
     var d = shipInterior(ship), SD = global.ShipDeck;
@@ -24745,6 +24770,7 @@
      * far down it is, in the same metres as the room. */
     var AL = global.Airlock, base = ship._base || ship;
     parts.push({ mesh: (AL && base.airlock ? AL.lampGreen(base) : false) ? d.meshes.lampOk : d.meshes.lampNo });
+    faultParts(ship).forEach(function (fp) { parts.push(fp); });
     /* HER REACTORS' GLOW (2026-11-23): the water and core behind the glass,
      * at the power she is making now (shipdeck.js reactorPower: idle at a
      * berth, up with the drive, an afterglow after a scram). In GLOW_STEPS
@@ -25224,133 +25250,6 @@
     return placed;
   }
 
-  /* ---- RE-ENTRY PLASMA, around the ship ----------------------------------
-   * The hull shader already burns the windward faces (gl.js, uGlow), and
-   * that on its own did not read: a tint on a few triangles is invisible
-   * from any distance, missing entirely on the 2D fallback, and — since
-   * the heat lives on the faces meeting the air — mostly on the side of
-   * the ship facing away from a chase camera. What a re-entry LOOKS like
-   * is a sheath of gas around the ship and a wake of it streaming off the
-   * back, and that is what this draws.
-   *
-   * Screen space, additive, like the plumes and the shield: it is light,
-   * it has no surface. Three layers, all driven by the two numbers the
-   * flight model already publishes — ship.reentryGlow (0..1, from the
-   * Sutton-Graves flux) and ship.windDir (which way the ship is moving
-   * through the air):
-   *
-   *   SHEATH — a glow wrapped round the hull, pushed toward the bow.
-   *   BOW    — the hot, whiter cap where the shock stands off the nose.
-   *   WAKE   — a tapering tail streaming back along the flow, with
-   *            flickering streamers so it moves like gas, not a decal.
-   *
-   * The colour runs the same way the hull glow does — dull red at a
-   * touch, orange, whitening as it becomes dangerous — so the hull and
-   * its sheath always agree about how bad it is. */
-  function plasmaRGB(g, k) {
-    var t = Math.max(0, Math.min(1, g * (k || 1)));
-    var r = 255;
-    var gg = Math.round(48 + 170 * Math.pow(t, 1.3));
-    var b = Math.round(14 + 150 * Math.pow(t, 2.6));
-    return r + ',' + gg + ',' + b;
-  }
-
-  /* How much of the effect to show at all. The flux-derived glow starts
-   * tiny and the first hint of air should still be SEEN — a ship grazing
-   * the top of an atmosphere is exactly when a pilot wants telling — so the
-   * visibility ramps in fast and the heat then drives size and colour. */
-  function plasmaVis(g) { return Math.min(1, Math.max(0, (g - 0.02) / 0.16)); }
-
-  function drawReentryPlasma(ctx, cam, frame, lengthKm, glow, wind, tSec) {
-    if (!(glow > 0.02) || !wind) return false;
-    var c = cam.project(frame.pos);
-    if (!c) return false;
-    var vis = plasmaVis(glow);
-    var lenPx = lengthKm * c.scale;
-    var R = Math.max(7, lenPx * 0.55);
-    if (R > 2400) return false;                   // the eye is inside it
-    var bowW = cam.project(V.addScaled(frame.pos, wind, lengthKm * 0.5));
-    var tailW = cam.project(V.addScaled(frame.pos, wind, -lengthKm * (0.8 + 1.8 * glow)));
-    var flick = 0.86 + 0.09 * Math.sin(tSec * 31.7) + 0.05 * Math.sin(tSec * 13.3);
-    var col = plasmaRGB(glow), hot = plasmaRGB(glow, 1.7);
-    var bx = bowW ? bowW.x : c.x, by = bowW ? bowW.y : c.y;
-
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-
-    /* WAKE: a comet tail of soft blobs shrinking back along the flow.
-     * Blobs, not a polygon: a filled wedge with hard sides read as a cone
-     * of light — a searchlight — where gas should fray at the edges. The
-     * wake stays orange even when the bow is white-hot; only the shock
-     * itself is that hot. */
-    var wake = plasmaRGB(glow * 0.6);
-    if (tailW) {
-      var dx = tailW.x - bx, dy = tailW.y - by;
-      var L = Math.hypot(dx, dy);
-      if (L > 1) {
-        var nx = -dy / L, ny = dx / L;
-        var w0 = R * (0.55 + 0.25 * glow);
-        var K = 9;
-        for (var k = 0; k < K; k++) {
-          var t = (k + 0.5) / K;
-          var wob = Math.sin(tSec * (9 + k * 1.7) + k * 1.9) * 0.08 * w0;
-          var px = bx + dx * t + nx * wob, py = by + dy * t + ny * wob;
-          var pr = w0 * (1.05 - 0.75 * t);
-          var pa = 0.34 * vis * flick * Math.pow(1 - t, 1.2);
-          var pg = ctx.createRadialGradient(px, py, 0, px, py, pr);
-          pg.addColorStop(0, 'rgba(' + wake + ',' + pa.toFixed(3) + ')');
-          pg.addColorStop(1, 'rgba(' + wake + ',0)');
-          ctx.fillStyle = pg;
-          ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
-        }
-
-        /* Streamers: a few thin ribbons peeling off the hull edges and
-         * curling as they go, each on its own flicker. One stroke style
-         * for the lot. */
-        var n = Math.round(2 + 5 * glow);
-        ctx.lineCap = 'round';
-        ctx.lineWidth = Math.max(1, R * 0.028);
-        ctx.strokeStyle = 'rgba(' + col + ',' + (0.30 * vis).toFixed(3) + ')';
-        ctx.beginPath();
-        for (var i = 0; i < n; i++) {
-          var side = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
-          var ph = tSec * (6 + i * 1.37) + i * 2.3;
-          var reach = 0.30 + 0.40 * (0.5 + 0.5 * Math.sin(ph * 0.61 + i));
-          var curl = (Math.sin(ph) * 0.35 + 0.25) * w0;
-          var sx0 = c.x + nx * w0 * side * 0.7, sy0 = c.y + ny * w0 * side * 0.7;
-          var ex = bx + dx * reach + nx * w0 * side * 0.3;
-          var ey = by + dy * reach + ny * w0 * side * 0.3;
-          ctx.moveTo(sx0, sy0);
-          ctx.quadraticCurveTo((sx0 + ex) / 2 + nx * curl * side, (sy0 + ey) / 2 + ny * curl * side, ex, ey);
-        }
-        ctx.stroke();
-      }
-    }
-
-    // SHEATH: wrapped round the hull, leaning toward the bow.
-    var sx = (c.x * 2 + bx) / 3, sy = (c.y * 2 + by) / 3;
-    var SR = R * (1.05 + 0.35 * glow);
-    var sg = ctx.createRadialGradient(sx, sy, SR * 0.2, sx, sy, SR);
-    sg.addColorStop(0, 'rgba(' + col + ',' + (0.42 * vis * flick).toFixed(3) + ')');
-    sg.addColorStop(0.65, 'rgba(' + col + ',' + (0.16 * vis * flick).toFixed(3) + ')');
-    sg.addColorStop(1, 'rgba(' + col + ',0)');
-    ctx.fillStyle = sg;
-    ctx.beginPath(); ctx.arc(sx, sy, SR, 0, Math.PI * 2); ctx.fill();
-
-    // BOW: the shock cap standing off the nose — the hottest thing here.
-    if (bowW) {
-      var BR = R * (0.35 + 0.30 * glow);
-      var bg = ctx.createRadialGradient(bx, by, 0, bx, by, BR);
-      bg.addColorStop(0, 'rgba(' + hot + ',' + Math.min(0.9, 0.9 * vis * flick).toFixed(3) + ')');
-      bg.addColorStop(0.45, 'rgba(' + col + ',' + (0.40 * vis).toFixed(3) + ')');
-      bg.addColorStop(1, 'rgba(' + col + ',0)');
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(bx, by, BR, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-    return true;
-  }
-
   var Render = {
     Camera: Camera,
     M: M,
@@ -25358,7 +25257,7 @@
     APERTURE: APERTURE,
     addHull: addHull, cockpitSpec: cockpitSpec, canopySegments: canopySegments,
     cockpitGeometry: cockpitGeometry, shipInterior: shipInterior,
-    queueCockpitRoom: queueCockpitRoom, cockpitGpu: cockpitGpu,
+    queueCockpitRoom: queueCockpitRoom, cockpitGpu: cockpitGpu, faultParts: faultParts,
     greebleRegions: greebleRegions, greebleSurface: greebleSurface,
     /* A switch for comparing the GPU room with the 2D cockpit it replaced. */
     setCockpitRoom: function (on) { COCKPIT_ROOM_ON = !!on; },
@@ -25566,7 +25465,6 @@
     hullMeshFor: hullMeshFor, rayMesh: rayMesh, hullScarPoint: hullScarPoint, portHullMesh: portHullMesh,
     shieldTint: shieldTint, shellFlare: shellFlare,
     arrivalGlow: arrivalGlow, blackbodyRGB: blackbodyRGB,
-    drawReentryPlasma: drawReentryPlasma, plasmaRGB: plasmaRGB, plasmaVis: plasmaVis,
     SHIELD_STANDOFF: SHIELD_STANDOFF, SHIELD_FLASH_LIFE: SHIELD_FLASH_LIFE,
     hullMuzzles: hullMuzzles, shipMuzzles: shipMuzzles, shipMuzzlesFor: shipMuzzlesFor,
     armedMesh: armedMesh, libHullBare: libHullBare, hardpointGuns: hardpointGuns, GUN_REF_LEN: GUN_REF_LEN,

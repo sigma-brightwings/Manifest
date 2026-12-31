@@ -1503,10 +1503,17 @@
    * to sell, a quarter dearer; 0.2 was tried, and moved a trader's best run
    * no further (tools/measure-economy.cjs, ECO_CHIPFULL, ECO_CHIPFLOOR). */
   var CHIP_DAYS = 4;
-  function chipPace(port, t) {
+  /* `bare` (2026-12-29) leaves the market's ledger out and answers from
+   * the closed form alone. The ledger is what recent trades did to the
+   * chips shelf; it lives on the market object, is written by every trade
+   * and by leaving a port's range, and no save keeps it. So an answer that
+   * reads it differs after a reload and with where the player has been.
+   * The fleet's Trade order (fleettrade.js) must not, and asks bare; every
+   * other caller passes nothing and gets what it always got. */
+  function chipPace(port, t, bare) {
     var m = port && port.market, r = m && m.rows.chips;
     if (!r || !(r.cap > 0) || !(r.cons > 0)) return 1;
-    var e = m.ledger && m.ledger.chips, sum = 0;
+    var e = bare ? null : (m.ledger && m.ledger.chips), sum = 0;
     for (var d = 0; d < CHIP_DAYS; d++) {
       var at = t - (d + 0.5) * DAY;
       sum += clamp(analyticStock(port, 'chips', at) + (e && at >= e.t0 ? ledgerAt(m, 'chips', at) : 0), 0, r.cap);
@@ -1991,7 +1998,9 @@
     return less;
   }
 
-  function analyticStock(port, cid, t) {
+  /* `bare`: see chipPace. The one term of the closed form that was not
+   * closed is the factories' pace, which reads the unsaved ledger. */
+  function analyticStock(port, cid, t, bare) {
     var mkt = port.market;
     var row = mkt.rows[cid];
     if (!row) return 0;
@@ -1999,7 +2008,7 @@
     /* The shelf is what was lately made here and what was lately brought.
      * Factories running slow leave the first part of it short, so there is
      * less to buy and it costs more (chipPace). */
-    if (CHIPS_IN[cid] && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - chipPace(port, t));
+    if (CHIPS_IN[cid] && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - chipPace(port, t, bare));
     var stock = lvl * row.cap + scheduledDeliveries(mkt, cid, t) - shortfalls(mkt, cid, t);
     return clamp(stock, 0, row.cap);
   }
