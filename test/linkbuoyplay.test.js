@@ -130,5 +130,47 @@ G.focus = null; G.followShip = true;
 G.navTarget = { kind: 'body', id: 'nowhere-lb' }; H.frame(16);
 check('a lock on a body this system does not have draws a frame and holds nothing', G.navTarget === null);
 
+console.log('\n--- marked and named ---');
+G.viewMode = 'cockpit';
+standOff(2000); H.frame(16);
+check('2,000 km off and unlocked it is named for its star, once', labels().filter(function (t) { return t === 'Mirven link buoy'; }).length === 1, labels().join(' / '));
+check('and never by the bare name a station would get', labels().indexOf('Link buoy') < 0);
+check('its world keeps its own label', labels().indexOf(host.name) >= 0, labels().join(' / '));
+standOff(60000); H.frame(16);
+check('60,000 km off and unlocked it has no label at all', !labels().some(function (t) { return /link buoy/i.test(t); }), labels().join(' / '));
+G.navTarget = { kind: 'body', id: b.id }; H.frame(16);
+check('locked in the cockpit, the box on the glass names it and no second label is queued', !labels().some(function (t) { return /link buoy/i.test(t); }) && (H.texts || []).some(function (t) { return /Link buoy/.test(t); }), labels().join(' / '));
+G.navTarget = null; G.focus = b; G.followShip = false; H.frame(16);
+check('tracked by the camera from any range, it is named', labels().indexOf('Mirven link buoy') >= 0, labels().join(' / '));
+G.focus = null; G.followShip = true; standOff(2000);
+H.key('F2'); H.frame(16);
+var onMap = labels().some(function (t) { return t === 'Mirven link buoy'; });
+G.focus = host; G.followShip = false; G.cam.dist = b.orbit.a * 3; H.frame(16);
+check('on the map at its world, clear of the world\'s dot, it is named', labels().indexOf('Mirven link buoy') >= 0, labels().join(' / '));
+G.cam.dist = b.orbit.a * 3000; H.frame(16);
+check('and at system zoom, on top of its world, it is not', labels().indexOf('Mirven link buoy') < 0, labels().join(' / '));
+G.panel = 0; G.focus = null; G.followShip = true; H.frame(16);
+
+console.log('\n--- drawn ---');
+var mu = G.linkBuoyMesh('up'), md = G.linkBuoyMesh('down'), mg = G.linkBuoyMesh('gone');
+function span(m, ax) { var lo = Infinity, hi = -Infinity; m.v.forEach(function (p) { lo = Math.min(lo, p[ax]); hi = Math.max(hi, p[ax]); }); return [lo, hi]; }
+check('a mesh for each state, built once', mu.f.length > 0 && G.linkBuoyMesh('up') === mu && md !== mu && mg !== mu);
+check('the mast is the long axis and fits the body\'s 30 m radius', Math.abs(span(mu, 2)[1] - span(mu, 2)[0]) >= 1.9 && [0, 1, 2].every(function (ax) { return span(mu, ax)[0] >= -1.2 && span(mu, ax)[1] <= 1.2; }));
+check('lit and dark are one shape', md.v.length === mu.v.length && md.f.length === mu.f.length);
+check('and differ only in the lamp: steady green lit, out when dark', mu.c.indexOf('#7dffb0') >= 0 && md.c.indexOf('#7dffb0') < 0 && md.c.filter(function (c, i) { return c !== mu.c[i]; }).length === mu.c.filter(function (c) { return c === '#7dffb0'; }).length);
+check('the wreck has no lamp and less to it', mg.c.indexOf('#7dffb0') < 0 && mg.f.length < mu.f.length);
+/* The painter is stubbed above, so the mesh path is asked for by counting what it is handed. */
+var painted = [], paint0 = R.paintMesh; R.paintMesh = function (ctx, cam, fr, mesh) { painted.push(mesh); return false; };
+try {
+  G.viewMode = 'cockpit'; standOff(0.4); H.frame(16);
+  check('400 m off, the frame draws in the 2D path and hands the painter the lit mesh', painted.indexOf(mu) >= 0, painted.length + ' meshes');
+  var t1 = G.t, ml2 = firstLapse(G.here); painted = []; G.t = ml2.from + DAY; standOff(0.4); H.frame(16);
+  check('inside a lapse it is the dark mesh, and the lit one is not drawn', painted.indexOf(md) >= 0 && painted.indexOf(mu) < 0);
+  G.t = t1; painted = []; G.relaysGone = {}; G.relaysGone[G.here.id] = true; standOff(0.4); H.frame(16);
+  check('marked gone, it is the wreck', painted.indexOf(mg) >= 0 && painted.indexOf(mu) < 0);
+  painted = []; G.relaysGone = null; standOff(2000); H.frame(16);
+  check('2,000 km off it is a mark, not a mesh', painted.indexOf(mu) < 0);
+} finally { R.paintMesh = paint0; G.relaysGone = null; }
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

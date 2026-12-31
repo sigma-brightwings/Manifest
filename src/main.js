@@ -17625,6 +17625,106 @@
     }
   }
 
+  /* ---- THE FTL LINK BUOY IN SPACE (2026-12-29) --------------------------
+   * What it is: a 60 m mast with a dish on the end that looks away from
+   * its world, four radiator panels in a cross near the foot, and one lamp
+   * at the foot. Mesh units: 1 is 30 m, the body's radius, and the mast
+   * lies along z from -1 (the lamp) to +1 (the dish).
+   *
+   * Why it is built from the relay's primitives (Render.box, Render.tube,
+   * Render.mergeMesh) and from nothing else: it has to draw with no GPU.
+   * The owner decided on 2026-12-29 that the game is built mostly for
+   * Electron and that 3D must still work without one, so a thing every
+   * claimed system has cannot be a model only the GL layer can show. Like
+   * the relays it is queued to GLWorld when that is live and painted by
+   * Render.paintMesh when it is not.
+   *
+   * The lamp is the whole of its state: steady green when the buoy is lit,
+   * out when it is dark, and those two meshes differ in that one part's
+   * face colour and in nothing else. Destroyed, it is the mast and two of
+   * the panels, no dish and no lamp, turning slowly. Nothing in play
+   * destroys one in this stage; the wreck is here because the state has
+   * three values and a state with no drawing is a hole.
+   *
+   * Far off it is a mark and its name (icons.js 'buoy', 'buoy-down',
+   * 'buoy-gone'), inside the range the relays' marks use. */
+  var BUOY_HALF_KM = 0.03, BUOY_MARK_KM = 25000;
+  var BUOY_LAMP_LIT = '#7dffb0', BUOY_LAMP_OUT = '#2a2f36';
+  var BUOY_MESH = {};
+  function buoyMesh(state) {
+    var k = state === 'gone' ? 'gone' : state === 'down' ? 'down' : 'up';
+    if (BUOY_MESH[k]) return BUOY_MESH[k];
+    var m = { v: [], f: [] };
+    Render.mergeMesh(m, Render.tube(6, 0.05, 0.05, 0.86, true), 0, 0, -0.04, 1, '#8a8f96');     // the mast
+    Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), 0.36, 0, -0.55, 1, '#39424d');             // radiators
+    Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, 0.36, -0.55, 1, '#39424d');
+    if (k !== 'gone') {
+      Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), -0.36, 0, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, -0.36, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.tube(10, 0.08, 0.42, 0.09, true), 0, 0, 0.91, 1, '#dfe3e6');   // the dish
+      Render.mergeMesh(m, Render.box(0.07, 0.07, 0.05), 0, 0, -0.95, 1,
+                       k === 'up' ? BUOY_LAMP_LIT : BUOY_LAMP_OUT);                              // the lamp
+    }
+    BUOY_MESH[k] = m;
+    return m;
+  }
+  /* Called from drawBody BEFORE the station branch: a buoy is a
+   * kind:'station' body, and left to that branch it was a teal diamond
+   * labelled 'Link buoy' from across the system, one more station name
+   * among a world's ports. */
+  function drawBuoy(ctx, cam, item) {
+    var b = item.body, sp = item.sp, Cs = global.Comsats, Ic = global.Icons;
+    var state = (Cs && G.here && Cs.buoyState(G, G.here, G.t)) || 'up';
+    var host = b.parentBody;
+    var wanted = (G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id) || G.focus === b;
+    /* WHETHER IT IS SHOWN AT ALL. In flight inside the relays' mark range;
+     * on the map once it stands clear of its world on the screen, as the
+     * relays' marks do; at any range and any zoom when it is the lock or
+     * what the camera tracks, because then it was asked for. Otherwise
+     * nothing is drawn and nothing queued. */
+    if (!wanted) {
+      if (mapMode()) {
+        var wsp = host ? cam.project(Sim.bodyPosition(host, G.sys, G.t)) : null;
+        if (wsp && Math.hypot(wsp.x - sp.x, wsp.y - sp.y) < 12) return;
+      } else if (V.dist(item.pos, cam.eye || G.ship.pos) > BUOY_MARK_KM) return;
+    }
+    /* THE THING ITSELF, once it would resolve. No mark and no label with
+     * it: at that size it needs neither. */
+    if (BUOY_HALF_KM * 2 * sp.scale > 3) {
+      var fwd, right;
+      if (state === 'gone') {
+        /* A wreck holds no attitude: once round a fixed axis every 90
+         * game seconds, from the clock alone, so it is the same turn on
+         * every machine and after every load. */
+        var a = (G.t % 90) / 90 * K.TAU, ca = Math.cos(a), sa = Math.sin(a);
+        right = { x: 0.6, y: 0, z: 0.8 };
+        fwd = { x: -0.8 * sa, y: ca, z: 0.6 * sa };
+      } else {
+        /* Dish away from the world. */
+        fwd = host ? V.norm(V.sub(item.pos, Sim.bodyPosition(host, G.sys, G.t))) : { x: 0, y: 0, z: 1 };
+        right = V.norm(V.cross(fwd, Math.abs(fwd.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+      }
+      var fr = { pos: item.pos, fwd: fwd, right: right, up: V.cross(right, fwd) };
+      var sun = sunDirAt(item.pos), GLW = global.GLWorld, mesh = buoyMesh(state);
+      if (!(GLW && GLW.queueMesh && glLive() && GLW.queueMesh(cam, fr, mesh, BUOY_HALF_KM, sun))) {
+        Render.paintMesh(ctx, cam, fr, mesh, BUOY_HALF_KM, sun, null);
+      }
+      return;
+    }
+    if (sp.behindEye) return;
+    if (Ic) {
+      Ic.draw(ctx, state === 'gone' ? 'buoy-gone' : state === 'down' ? 'buoy-down' : 'buoy', sp.x, sp.y, 4.5,
+              state === 'up' ? '#9fd8ff' : '#7f8c96');
+    }
+    /* Named for its star, as a thing in the world (Comsats.buoyName), at a
+     * belt's priority: a world's own label wins any clash, so the buoy
+     * never takes the name off its world. And not at all when the glass
+     * already boxes it with its name (holoNames): one name a thing. */
+    var boxed = holoNames();
+    if (boxed && boxed[b.name]) return;
+    queueLabel(sp, Cs && G.here ? Cs.buoyName(G.here) : b.name, '#9fd8ff', 8, 3);
+  }
+
   /* ---- ARMED DEFENCE PLATFORMS (milsats.js, 2026-11-20) ------------------
    * A heavier cousin of the relay: a dark armoured drum about forty metres
    * across, a radiator either side, and a turret with its barrel along the
@@ -27891,6 +27991,10 @@
     if (b.kind === 'station' && (G.ship.docked === b.id || (G.ship.arrival && G.ship.arrival.port === b.id)) &&
         (hangarChase() || hangarSeat() || hangarAboard())) return;
 
+    /* The link buoy is a station body that is not a port: its own mesh, its
+     * own mark and its star's name (drawBuoy, 2026-12-29). */
+    if (b.buoy) { drawBuoy(ctx, cam, item); return; }
+
     if (b.kind === 'station') {
       /* Same scale rule as everything else: real geometry once it would
        * actually resolve, a marker below that. A station is a couple of km
@@ -33783,6 +33887,10 @@
    * blind to layout; this is the handle for the eyes. Read-only - the
    * assignment still goes through F5 -> PANELS. */
   G.dashPage = function (id) { return DASH_PAGE_BY_ID[id] || null; };
+  /* The link buoy's mesh for a state ('up', 'down', 'gone'), for the same
+   * reason as the pages above: read-only, the handle for a test and for the
+   * eyes. Nothing in play calls it; the frame asks buoyMesh itself. */
+  G.linkBuoyMesh = function (state) { return buoyMesh(state); };
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's
