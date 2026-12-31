@@ -40,6 +40,62 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-30, damage has a place aboard)
+
+- **A hurt system is hurt somewhere.** Every loss of health to a system is
+  now a fault in a room of your own ship: the life-support space, the
+  engine room, the bridge, a passage. A dust strike, a hit in a fight and
+  a storm's dose each say where when they happen ("damage in Engine
+  room"), and the room is the same one after a save and a load.
+- **Go there and mend it.** Stand up (`;`), walk to it, face it and press
+  `E`: you work on it for as long as you stay facing it, and walking off
+  or pressing `E` again stops. It is measured to be several times quicker
+  than the systems console (a typical fault about a minute and a half by
+  hand against about thirteen minutes from the console), and an engineer
+  aboard makes it quicker still. Hands take a fault down to 30% of what it
+  was; the rest is the yard's, as the console's last 30% always was. The
+  console alone still gets a ship home.
+- **You can see it.** Each kind leaves its own mark on the wall: a punched
+  hole with an ember in it for a strike, torn plating with a hot edge for
+  a hit, a burnt-out access panel with its cover hanging for wear. A
+  patched one is a riveted plate with a hazard strip until a yard has had
+  her.
+- **The systems console is the map.** Under each hurt system it lists her
+  faults, largest first, by room and deck, with what hands would take
+  over each. More than three under one system and the third line counts
+  the rest.
+- **Saves:** unaffected. Faults are a new field on the ship and the save
+  version is still 6. An older save's damage is given places the first
+  time it is loaded, the same places every time. A parked ship of your
+  fleet keeps hers.
+
+This is the first of four parts of
+`docs/superpowers/specs/2026-12-30-faults-and-pressure-doors-design.md`.
+Faults that have to be found on a walk-round, sections with their own air
+and doors, and breaches and spacewalks are the next three and are not
+built.
+
+### Changed (2026-12-29, play tests stop drawing frames nobody reads)
+
+- **Fifteen of the whole-game tests no longer draw every frame.** A play
+  test cranks the game hundreds of frames to let time pass and then reads
+  one screen; the drawing of the rest went into a stub and was thrown away.
+  In those files a frame's drawing is now owed, and paid when the test
+  reads what was drawn or presses a key, and one frame in eight is drawn
+  regardless. Measured in the cloud copy, the fifteen went from about
+  24 minutes to under 11 (`intercept` 423 s to 196, `autodockgate` 147 to
+  26, `orbitassist` 192 to 101).
+- **It is asked for file by file, and most files did not qualify.** Tried
+  on the 75 tests that boot the game through the shared harness, 23 came
+  out different: 19 with checks going red, and 4 that still passed but
+  printed different numbers. They read things only drawing sets, straight
+  off the game. A file was switched over only where it saved ten seconds
+  or more and its whole output was the same both ways, line for line.
+  `test/headless-boot.js` has the rule and how to repeat the comparison.
+- **In the game** this is one switch in the frame loop, `G.skipDraw`, that
+  nothing in the game sets. A player's frame is what it was.
+- **Saves:** unaffected. The save version is still 6.
+
 ### Added (2026-12-29, the browser version stays in full screen)
 
 - **Full screen in the browser is the game's own now, and it stays.**
@@ -79,27 +135,6 @@ before they update.
 
 **Saves**: unaffected. Full screen is kept with this browser's settings, not
 with the career.
-
-### Changed (2026-12-29, play tests stop drawing frames nobody reads)
-
-- **Fifteen of the whole-game tests no longer draw every frame.** A play
-  test cranks the game hundreds of frames to let time pass and then reads
-  one screen; the drawing of the rest went into a stub and was thrown away.
-  In those files a frame's drawing is now owed, and paid when the test
-  reads what was drawn or presses a key, and one frame in eight is drawn
-  regardless. Measured in the cloud copy, the fifteen went from about
-  24 minutes to under 11 (`intercept` 423 s to 196, `autodockgate` 147 to
-  26, `orbitassist` 192 to 101).
-- **It is asked for file by file, and most files did not qualify.** Tried
-  on the 75 tests that boot the game through the shared harness, 23 came
-  out different: 19 with checks going red, and 4 that still passed but
-  printed different numbers. They read things only drawing sets, straight
-  off the game. A file was switched over only where it saved ten seconds
-  or more and its whole output was the same both ways, line for line.
-  `test/headless-boot.js` has the rule and how to repeat the comparison.
-- **In the game** this is one switch in the frame loop, `G.skipDraw`, that
-  nothing in the game sets. A player's frame is what it was.
-- **Saves:** unaffected. The save version is still 6.
 
 ### Changed (2026-12-29, re-entry leaves a trail)
 

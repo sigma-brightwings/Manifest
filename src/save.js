@@ -464,6 +464,11 @@
          * saves, and absent reads as a whole ship on balanced pips. */
         sys: s.sys || {}, air: s.air != null ? s.air : 1,
         pips: s.pips || null, repairJob: s.repairJob || null,
+        /* Additive (faults.js, 2026-12-30): where aboard that damage is.
+         * Absent from every older save, and absent reads as none: the
+         * first frame then gives each damaged system one fault, from a
+         * seeded stream, so it is the same corridor on every load. */
+        faults: global.Faults ? global.Faults.pack(s) : null,
         paxHypoxia: s.paxHypoxia || 0,
         /* Additive (sim.js toggleWings, 2026-12-24): her wings folded by
          * her pilot. Absent reads as open, which an older save's were. */
@@ -1236,6 +1241,9 @@
     s.air = (d.air >= 0 && d.air <= 1) ? d.air : 1;
     s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
     s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
+    /* Where that damage is (faults.js), read as a stranger's list: it keeps
+     * what is well formed and the next frame squares it with `sys`. */
+    if (global.Faults) global.Faults.unpack(s, d.faults); else { s.faults = []; s.faultSeq = 0; }
     s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
     s.dose = d.dose > 0 ? d.dose : 0;
     s.paxDose = d.paxDose > 0 ? d.paxDose : 0;
