@@ -9043,7 +9043,7 @@
         G.emptyGroupAt = t;
         hooks.say(fittedList(s).length
           ? 'Fire group ' + String(group).toUpperCase() +
-            ' is empty — assign a gun to it in the yard (F5)'
+            ' is empty — assign a gun to it on F5 (click the gun)'
           : 'No guns fitted', 4);
       }
       return 0;
