@@ -2318,6 +2318,293 @@ What no rule here cures is listed in section 5a under "What the rule does
 not do" and put to the owner. Not checked by anyone, still: the things
 listed above, the worth rule at 10 ly links, and war and fuel together.
 
+## Stage 1 as built (2026-12-31)
+
+The design and the stage 1 plan are of 2026-12-29, and the comments in the
+code carry that date because it is the date of the decision they explain.
+The stage was built on 2026-12-31, on this branch after `master` had been
+merged into it (2026-12-30 and 31), from the plan
+`docs/superpowers/plans/2026-12-29-ftl-link-buoy-stage-1-the-buoy.md`, its
+Tasks 1 to 7. Task 8, recording the universe pin, is held and was not run.
+
+Two of the owner's decisions of 2026-12-29 bear on this stage, restated
+here: every star system that merits building up is to have its own FTL
+relay, a link buoy designed as a kind of station; and the game is built
+mostly for Electron, while 3D must still work with no GPU. Everything else
+in this section is a call of this design, of the plan, or of the build.
+None of it is hers, and each stays open for her to overrule.
+
+**Nobody has seen the buoy.** No browser and no Electron was run by the
+session that built it. What follows was built to the tests, and the tests
+are blind to how a thing looks.
+
+### What was built, decision by decision
+
+The plan made thirty calls the design had left open or had got wrong for
+stage 1 ("Decisions this plan made"). Each as it was actually built:
+
+1. **The pin was not recorded.** `test/universe-pin.json` is byte for byte
+   the file of 2026-11-23. The buoys are held by `test/linkbuoy.test.js`
+   instead: a count in the fresh print, and a whole comparison of all 512
+   kawartha systems with and without the buoy.
+2. **The look was not taken.** The stage ends with a probe,
+   `tools/probe-linkbuoy.js`, and the request under "The look, asked of the
+   owner" below.
+3. **The main-port rule lives in the generator** as `Gen.mainPort(sys)`, and
+   the uplink fuel contract in `src/missions.js` reads it. The contract no
+   longer asks `Combat.fleetPort`: the rule tells a fleet port from `p.fleet`
+   and the carrier role.
+4. **A star is claimed, to the generator, when** `opts.faction &&
+   !opts.empty && !opts.noBuoy`. A bare `generateSystem(seed)` has no buoy,
+   and a magnetar handed a faction has none.
+5. **The wars build without a buoy:** `noBuoy: true` on the one build in
+   `src/wars.js`.
+6. **One body through the game's doors, not through every option.** Finding
+   a black site (`reveal`), `noFab`, and building with no lanes, workers or
+   escorts move no buoy. `noBlackSites` moves Belolm's and `noResorts`
+   Draost's (both ontario), and the test names exactly those two.
+7. **Its orbit is not kept clear of the ports' orbits.** It is 14 host radii,
+   or `max(3 radii, 0.4 Hill)` where 14 will not fit, and nothing more.
+8. **It is drawn and labelled inside 25,000 km** (`BUOY_MARK_KM` in
+   `src/main.js`), at any range when it is the lock or what the camera
+   tracks, and on the map once it stands 12 px clear of its world's dot.
+   Otherwise the 3D view draws nothing of it.
+9. **A speed can be held against it:** the buoy is added by hand to the one
+   walk in `pickSpeedRef`, which is over `sys.ports`.
+10. **It witnesses nothing:** `witnessNear` in `src/combat.js` skips it.
+11. **Its COMMS contact is of kind `'buoy'`,** with one disabled option, `No
+    desk on a link buoy`, whose note repeats its row. Enter says its name
+    and its row: `Mirven link buoy  —  FTL link buoy  ·  LIT`.
+12. **`Link buoy`, bare, inside one system:** the nav list, the bodies page,
+    the focus line, the lock's box on the glass, the NAV page, `Alongside`,
+    `SET SPEED ... against`, the aft view. `<Star> link buoy`, composed from
+    `G.here` by `Comsats.buoyName`, on the COMMS row, in the hail, on the
+    label in space and on the map, and in the fuel contract.
+13. **Four passes draw it as any station, untouched:** its orbit ring on the
+    map, a green dot in the aft view, on the second scope and on the radar.
+14. **The mesh** (`buoyMesh` in `src/main.js`): a mast along the line from
+    the host world, a dish on the outward end, four radiator panels in a
+    cross near the foot, a lamp at the foot. Lit and dark are one shape and
+    differ only in the lamp's colour (`#7dffb0` lit, `#2a2f36` out). The
+    wreck is the mast and two panels, no dish and no lamp, and turns once in
+    90 game seconds about a fixed axis, from the clock alone. It is queued
+    to the GL layer when that is live and painted by `Render.paintMesh` when
+    it is not.
+15. **The state and its words are in `src/comsats.js`:** `buoyState`,
+    `buoyName`, `buoyWho`, `buoyFlag`, `buoyRow`. There is no `Buoys` module.
+16. **The `DESTROYED` words and the wreck mesh exist,** and nothing in play
+    reaches them. `buoyWho('gone')` with no day prints `FTL link buoy  ·
+    DESTROYED`.
+17. **The intercept treats it as a station** (its rails keep `kind:
+    'station'`); only the `T docks from here` hint is withheld beside one.
+18. **Of the wing's three lines only `nearestBody` skips a buoy.**
+19. **The COMMS preselection of the docked port's row has no filter.**
+20. **Three marks in `src/icons.js`** (`buoy`, `buoy-down`, `buoy-gone`: the
+    relay's shape on a mast with a foot bar), the COMMS glyph following the
+    state, and a scope shape `mast` (an upright with a dot on top).
+21. **A locked buoy's label in space is left to the box on the glass**
+    (`holoNames`), and its label's priority is a belt's, 3, so its world's
+    own label wins a clash.
+22. **The com-sat row and the RELAY page say "link buoy".** The radio's
+    dark-uplink sentence in `src/radio.js` is untouched.
+23. **The contract reads `4t RTG fuel for the <Star> link buoy, to <port>`,**
+    with no space in `4t`, then ` - the price chain is BROKEN here` or ` - it
+    fails in <N> days`.
+24. **`sys.buoy` is absent, not null,** where there is no buoy.
+25. **The three draws** (`m0`, `inc`, `lan`, from `base.fork('linkbuoy')`)
+    **are taken before the host is looked for.**
+26. **`dug` and `playerStation` ports are excluded in `Gen.mainPort`.**
+27. **Three lines no key reaches are held by a test that reads the source:**
+    the start host's walk, the home station's filter, and the refusal inside
+    `startAutodock`.
+28. **`test/twilight.test.js` builds without a buoy** in both of its builds.
+29. **`test/linkbuoy.test.js` is in the `economy` group and
+    `test/linkbuoyplay.test.js` in `view`.**
+30. **`tools/probe-linkbuoy.js` is committed, and `tools/electron-probe.cjs`
+    reads `PROBE_ARGS`.**
+
+One call the build added, recorded in its ledger: `Comsats.buoyWho('down')`
+asked with no day prints `FTL link buoy  ·  DARK - on reserve, no desk` and
+leaves the tender clause off. `buoyRow` always supplies the day, so this
+only guards a caller that passes none, and no test holds that form.
+
+### The measured figures the tests hold
+
+kawartha / ontario / manifest, held by `test/linkbuoy.test.js`:
+
+- 221 / 216 / 222 claimed stars, each with exactly one buoy; no unclaimed
+  system has one.
+- The innermost-planet fallback is taken 0 / 0 / 0 times in a generated
+  system. It is held on a system built by hand, whose every market is
+  classified: the buoy stands over the innermost planet there and no fuel
+  contract is posted.
+- The lowest orbit is 7.96 / 5.87 / 6.43 host radii; none is under 3.
+- The contract's port is the one it named before in every system but one:
+  Belolm (ontario), where it named the classified naval berth Terminus
+  Downport and now names Lowgate Landing.
+- Finding a black site moves no buoy, on 39 / 22 / 21 sites.
+- The main port is on a moon in 7 systems and in a hold where no port wears
+  civilian livery in 54 (kawartha); contract and buoy share a planet in all
+  of them.
+- The nearest a buoy comes to the orbit of a station of its own world is
+  86.7 km clear of that station's hull (Lantern Relay, Gamma Sefran,
+  kawartha).
+- All 512 kawartha systems are the same, whole, with the buoy taken back
+  out: ports, traffic, lanes, workers, relays, platforms, every hull's
+  place, the host world's survey.
+- In the pin's fresh print 30 sampled claimed systems have exactly one
+  `b:<host>lb` line each, none is a `p:` line, and nothing the pin holds has
+  moved or gone.
+- The start, Mirven (kawartha, `b1lb` over Mirven I at 14.00 radii), is dark
+  from day 499 to day 565.
+- On kawartha 7 host worlds have nothing in orbit but the buoy.
+
+Run singly on 2026-12-31, each with 0 failed: `test/linkbuoy.test.js` (78
+passed), `test/linkbuoyplay.test.js` (44), and the single files the plan's
+Task 6 lists, among them `test/universe-pin.test.js`, `test/wars.test.js`
+(which holds the engine to `test/wars-pin.json` on ten seeds),
+`test/milsats.test.js`, `test/warstory.test.js`, `test/islands.test.js`,
+`test/comsats.test.js` and `test/textoverlap.test.js`. `npm run lint` is
+clean.
+
+### What of the design was not built as written, and why
+
+- **The pin was not recorded** (section 1 says stage 1 records it once).
+  It is older than the design knew and recording it freezes 418 things that
+  are not this work's. It waits for the owner's look and her word (the
+  plan's Task 8).
+- **The stage does not end with a look in Electron with the GPU disabled**
+  (section 1, "What you see"). The Constraints forbid a browser to an agent
+  session, so it ends with the probe and the request below.
+- **`main.js:5266` and `6987` were given no filter.** The first is the COMMS
+  page preselecting the docked port's row, not a dock-candidate walk; the
+  second names the intercept's kind, which stays a station's so that the
+  stand-off and every other branch on that word are unchanged.
+- **Two of the three wing lines were given no filter.** With `nearestBody`
+  skipping a buoy no caller hands `orbitOf` or `orbitRadiusKm` one.
+- **The speed hold was changed, where section 1 first said "kept".** Its
+  walk is over `sys.ports`; the buoy is added to it by hand.
+- **The `DESTROYED` row is drawn only from the legacy mark set by hand**
+  (`G.relaysGone`, which nothing in play writes), once, in
+  `test/textoverlap.test.js`. It carries no replacement day, because
+  nothing yet schedules one.
+- **The scope's `mast` shape is held by no test, and the three marks only
+  so far as that each draws in strokes.** What they look like is unheld.
+- **`<N> t RTG fuel` is written `4t`,** the board's own form.
+- **The NAV page's flag** is read by `Comsats.buoyFlag`, which is
+  `star.factionId`; the flag reader of section 6 is a later stage's, and
+  this is the one line it takes over.
+
+### What was not run here
+
+- Any browser, and Electron.
+- `tools/probe-linkbuoy.js` through Electron, and `tools/electron-probe.cjs`
+  with `PROBE_ARGS`. The probe's text was run once as a function body under
+  `test/headless-boot.js`, with its `shot` and `wait` each drawing one
+  stubbed frame and its keys handed to the boot's key reader: it returned
+  its twelve lines (`state up`, `down` and `gone` as the names say; `Mirven
+  link buoy / FTL link buoy  ·  LIT`; `... DARK - on reserve, no desk;
+  tender due day 565`) and threw nothing. That checks the script, not the
+  look, and it did not ask a real page for its renderer.
+- The whole test groups (`node tools/run-tests.js <group>`). The files were
+  run one at a time. The groups are for the target machine.
+- The pin tool, `tools/pin-universe.js`.
+
+### The pin, in plain figures
+
+Recorded 2026-11-23 and not since. Against it `test/universe-pin.test.js`
+prints `added since the pin: 177` and `grown: 17`, with nothing moved and
+nothing gone, and passes (5 passed). Before any buoy it printed 148 added;
+29 of the 177 are buoys. The comparison passes over a system the pin does
+not hold, which is why it shows 29 of the 30 sampled buoys.
+
+Recording it now would take in 448 new things, of which 30 are buoys. The
+other 418 are 124 stars, 10 whole systems the pin never held, and 24 bodies
+in systems it did hold; and 17 yards would be frozen at the size they have
+since grown to. Until it is recorded, a change that moved a buoy's orbit or
+host while keeping the measured figures above would pass the pin test as
+an addition. Once it is recorded, changing the buoy's radius, orbit, name,
+type or host moves 30 pinned lines on purpose.
+
+### For the owner to check
+
+What was built, the other reading, and what a change would take.
+
+1. **The mesh and its three marks.** Built: mast, dish outward, four panels,
+   one lamp at the foot, steady; the relay's shape on a mast as the mark,
+   hollow and slashed when dark, dashed with drifting wings when gone. The
+   other reading: any other shape within "mast, dish, four panels, one
+   lamp", a lamp that blinks, a mark less like a relay's. To change: one
+   function for the mesh, one case each for the marks; the pin hashes none
+   of it.
+2. **The label's range, and the lock's box.** Built: a mark and `<Star> link
+   buoy` inside 25,000 km, nothing beyond unless locked or tracked; locked
+   in the cockpit, the box on the glass reads `Link buoy` and no second
+   label is drawn, so `<Star> link buoy` is nowhere on that view. The other
+   reading: marked from across the system like a station, which doubles
+   every main world's label; or the box carrying the star's name. To
+   change: one constant for the range; the box needs `holoNames` taught the
+   composed name.
+3. **One disabled row on COMMS, and the hail's words.** Built: `No desk on a
+   link buoy`, greyed, and Enter reads back name and state. The other
+   reading: no option at all, or a hail refused as to any body with nobody
+   aboard. To change: the words, in two places.
+4. **The buoy is no witness.** Built: a crime near a buoy is seen by whoever
+   saw it before. The other reading: a mast full of antennas reports what
+   it hears, which made it a new witness in 16 of 106 systems on the
+   design's prototype. To change: one condition; stage 5 already makes it
+   report its own destruction.
+5. **The orbit ring on the map, and the green blip on the scopes and
+   radar.** Built: drawn as any station is, a teal ring 14 radii out round
+   every main world and a station-green dot. The other reading: the ring is
+   clutter and the dot should be the buoy's own blue. To change: one
+   condition in each of the four passes.
+6. **14 radii, among the ports.** Built: not spaced from the ports' orbits;
+   11 / 4 / 11 buoys are within 3% of a station's orbit and the nearest is
+   86.7 km clear of the hull. The other reading: kept clear as a port is,
+   or further out. To change: free now, a pinned move for 30 lines once the
+   pin is recorded.
+7. **`Link buoy`, bare, on the in-system pages.** Built: the star's name is
+   added only on COMMS, in the hail, on the label in space and in the
+   contract. The other reading: `<Star> link buoy` everywhere. To change:
+   the nav list, the lock's box, the NAV page and four lines of words each
+   take the composed name.
+8. **The pin.** Built: left as it is. The other reading: recorded now, with
+   the 418 other things it takes in. To change: the plan's Task 8, on her
+   word.
+
+### The look, asked of the owner
+
+Nobody has seen the buoy, and the stage is not done until somebody has.
+The look is two commands, run on a machine with Electron installed (on
+Linux put `ELECTRON_EXE=node_modules/electron/dist/electron` in front: the
+probe's default is the Windows path):
+
+```
+node tools/electron-probe.cjs tools/probe-linkbuoy.js "<outdir>"
+PROBE_ARGS="--disable-gpu" node tools/electron-probe.cjs tools/probe-linkbuoy.js "<outdir>-nogpu"
+```
+
+Each writes twelve pictures and prints one line for each. What to look for:
+
+- the mast readable and rightly sized beside a relay sat or a port, the
+  dish away from the world, four panels, the lamp green when lit and out
+  when dark, the wreck plainly a wreck;
+- with the GPU off, the same, drawn by the 2D painter (the first line the
+  probe prints names the renderer the page got);
+- from 2,000 km a mark and `Mirven link buoy`; from 60,000 km nothing until
+  it is locked;
+- no station diamond on it anywhere, and no second name beside the lock's
+  box;
+- the map uncluttered at its world, and whether the teal ring 14 radii out
+  earns its place;
+- the COMMS line whole at the window's width, lit and dark;
+- any console error the probe printed.
+
+Two questions are the owner's and are asked here: whether the look passes,
+and whether the pin is to be recorded with what else that takes in, or left
+as it is.
+
 ## Appendix: the wars of the first fifteen years, before and after
 
 *Added 2026-12-29 for section 5a.* No player deeds. "Before" is the ore rule
