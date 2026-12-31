@@ -1165,6 +1165,112 @@
     return st;
   }
 
+  /* THE FTL LINK BUOY (2026-12-29, stage 1 of the link buoy and radio
+   * routing design). Every claimed system has one: the body of the star's
+   * uplink, which until now was a rule with no place (comsats.js UPLINK).
+   * A mast in a high orbit over the main port's world, that can be seen,
+   * locked and flown to, and that nothing docks with.
+   *
+   * WHICH WORLD: the one the system's main port is on (mainPort below),
+   * so the buoy and the uplink's fuel contract, which reads the same
+   * function, cannot name different places.
+   *
+   * A PLANET, NEVER A MOON: the orbit falls back to 0.4 of the host's Hill
+   * radius where 14 radii will not fit, and 0.4 Hill of a small moon is
+   * under its ground. A main port on a moon puts the buoy over the planet
+   * above it. AND NEVER THE PRIMARY STAR: a body whose parent is the root
+   * moves the jump ring (slipspace.js jumpRingRadius walks the root's
+   * children), and every wake in the system with it. With no main port it
+   * goes to the innermost planet instead, each planet's orbit measured
+   * about its own parent, so a companion star's worlds are counted with
+   * the primary's.
+   *
+   * ITS NAME IS FIXED, 'Link buoy'. The generator is not handed the
+   * galaxy's star, and sys.name lacks the Greek-letter prefix the chart
+   * gives a star in 45 / 55 / 60 claimed systems (kawartha / ontario /
+   * manifest), so a name composed here would be the wrong star's in those.
+   * Where the star's name belongs it is added by the reader, from G.here.
+   *
+   * children, type, depth AND color ARE SET because the focus cycle
+   * (main.js cycleFocus) reads them off every body unguarded. mass and mu
+   * are 0: it pulls on nothing. market is null and docking false: it is a
+   * station by kind, so every list of a system's bodies shows it, and not
+   * a port, so nothing trades, berths or routes a hull there.
+   *
+   * NOT KEPT CLEAR OF THE PORTS' ORBITS. makeStation places a port outside
+   * 0.82 to 1.22 of every other port's radius; the buoy is not, because it
+   * must draw nothing that depends on which ports exist. Measured: 11 / 4
+   * / 11 buoys sit within 3% of a station's orbit, the nearest 86.7 km
+   * clear of the hull (Lantern Relay, Gamma Sefran, kawartha). Accepted by
+   * the stage 1 plan (its decision 7): two things on nearly one period
+   * that never part, and moving it is free until the universe pin is next
+   * recorded.
+   *
+   * THREE DRAWS, from a substream of its own: m0, inc, lan, in that order,
+   * taken before the host is looked for so the stream does not depend on
+   * the host. argp is 0 and is not drawn. A fourth draw later is a new
+   * label, never a fourth draw on this one. */
+  var LINK_BUOY = { A_RADII: 14, HILL_FRAC: 0.4, MIN_RADII: 3, RADIUS_KM: 0.03, INC_MAX_DEG: 5, COLOR: '#9fd8ff' };
+
+  /* THE SYSTEM'S MAIN PORT (2026-12-29): the rule the uplink's fuel
+   * contract had (missions.js), moved here so the buoy stands where the
+   * contract delivers. Of sys.ports, in that order: the ones with a
+   * market that are not classified, not dug, not the player's, not the
+   * fleet's and not a carrier; the first highport among them, else the
+   * first. Generator data only, so it gives one answer whoever asks and
+   * whatever is loaded: the fleet's port is told by p.fleet and the
+   * carrier's role, not by asking Combat. Not classified is new with the
+   * move: a black site is no place to send a civil fuel load, and a port
+   * that appears only when a career finds it must not be able to take
+   * the buoy with it. */
+  function mainPort(sys) {
+    var ports = (sys && sys.ports) || [], first = null;
+    for (var i = 0; i < ports.length; i++) {
+      var p = ports[i];
+      if (!p.market || p.classified || p.dug || p.playerStation || p.fleet || p.market.role === 'carrier') continue;
+      if (p.market.role === 'highport') return p;
+      if (!first) first = p;
+    }
+    return first;
+  }
+
+  function attachLinkBuoy(sys, base, opts) {
+    if (!sys || !opts || !opts.faction || opts.empty || opts.noBuoy) return null;
+    var rng = base.fork('linkbuoy');
+    var m0 = rng.angle(), inc = rng.range(0, LINK_BUOY.INC_MAX_DEG) * DEG, lan = rng.angle();
+    function up(b) { return b.parentBody || (b.orbit && sys.byId[b.orbit.parent]) || null; }
+    var host = mainPort(sys);
+    if (host) { host = up(host); while (host && host.kind !== 'planet') host = up(host); }
+    if (!host) {
+      for (var i = 0; i < sys.bodies.length; i++) {
+        var b = sys.bodies[i];
+        if (b.kind === 'planet' && b.orbit && (!host || b.orbit.a < host.orbit.a)) host = b;
+      }
+    }
+    if (!host || !host.orbit || sys.byId[host.id + 'lb']) return null;
+    var P = up(host) || sys.root;
+    var hill = hillRadius(host.mass, P.mass, host.orbit.a, host.orbit.e);
+    var a = LINK_BUOY.A_RADII * host.radius;
+    if (a > LINK_BUOY.HILL_FRAC * hill) a = Math.max(LINK_BUOY.MIN_RADII * host.radius, LINK_BUOY.HILL_FRAC * hill);
+    var buoy = {
+      id: host.id + 'lb', name: 'Link buoy', kind: 'station', type: 'station', typeName: 'FTL link buoy',
+      buoy: true, docking: false, market: null, faction: opts.faction.id,
+      radius: LINK_BUOY.RADIUS_KM, mass: 0, color: LINK_BUOY.COLOR, children: [],
+      depth: (host.depth || 0) + 1, mu: 0, parentBody: host,
+      orbit: { parent: host.id, a: a, e: 0, inc: inc, lan: lan, argp: 0, m0: m0, period: K.period(a, host.mu) }
+    };
+    /* As attachPort joins a port, less the two lists that would make it
+     * one: not sys.ports, not sys.pads. */
+    if (!host.children) host.children = [];
+    host.children.push(buoy);
+    sys.bodies.push(buoy);
+    sys.byId[buoy.id] = buoy;
+    sys.buoy = buoy;
+    if (sys._cache) sys._cache.t = NaN;
+    sys._traffic = null; sys._ships = null;
+    return buoy;
+  }
+
   function generateSystem(seed, opts) {
     opts = opts || {};
     var base = new RNG(seed);
@@ -1733,6 +1839,17 @@
     attachResortPads(sys, opts);
     /* And the microchip fab (2026-12-25), last for the resorts' reason. */
     if (!opts.noFab) attachFab(sys);
+    /* The FTL link buoy (2026-12-29). HERE because every port exists by now,
+     * the fab last of them, so the main port it stands over is settled; and
+     * before the three passes below, which take the ports with markets and
+     * must find the lists they found before. NOT A PORT: it never enters
+     * sys.ports and never passes through attachPort or settleLatePorts, so
+     * no lane, worker, escort, market or timetable can come to depend on
+     * it, and its draws are a fork of their own. opts.noBuoy leaves it out,
+     * which is how the suite proves nothing else moved (linkbuoy.test.js
+     * compares every system whole with and without it) and how the wars
+     * build the galaxy they always built. */
+    attachLinkBuoy(sys, base, opts);
     /* Traffic between the worlds and out past them (2026-11-22), after
      * every port exists. Neither touches sys.traffic, a market, a berth or
      * any earlier draw: lanes draw nothing, workers draw from their own
@@ -7199,6 +7316,7 @@
     finalize: finalize,
     describe: describe,
     hillRadius: hillRadius,
+    LINK_BUOY: LINK_BUOY, mainPort: mainPort, attachLinkBuoy: attachLinkBuoy,
     radiusFromMass: radiusFromMass,
     buildEconomy: buildEconomy,
     buildTraffic: buildTraffic,

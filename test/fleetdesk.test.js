@@ -14,7 +14,9 @@
  *  - every refusal says why, and a ship at another star is left to the
  *    FTL radio;
  *  - a small ship's console works from the pilot's seat on F5, and a big
- *    ship's F5 tab gives no orders and says where to go.
+ *    ship's F5 tab gives no orders and says where to go;
+ *  - the Trade order (2026-12-29): a row for each stake she could be given,
+ *    with the run it starts on; why not, in one row; and STAND HER DOWN.
  */
 'use strict';
 var H = require('./headless-boot.js');
@@ -250,6 +252,117 @@ check('on station she can be sent to any port, the one she left as well', F.onSt
 check('and work is refused with what to do about it', rows.some(function (o) { return o.head === 'PUT HER TO WORK' && !o.ok && /Send her to one first/.test(o.detail); }));
 FD.give(G, 0, G.t);
 check('and she goes', !F.onStation(called) && !!called.order && called.order.kind !== 'come', G.fleetUI.note.text);
+
+/* THE TRADE ORDER AT THE DESK (2026-12-29, fleettrade.js). A ship with a
+ * Market survey array is offered a row for each stake she could be given,
+ * with the run she would start on and what it returns; one without is told
+ * why in one row; one that is trading has a single order, to stand her
+ * down. This section opens its own console and ends by standing its ship
+ * down, so the purse and the fleet are as the next section expects. The
+ * steps are read from FleetTrade.TUNE and never written here as numbers:
+ * the least stake is still for the owner to rule on. */
+console.log('--- TRADE at the desk ---');
+var FT = global.FleetTrade;
+board('longhaul'); G.ship.credits = 60000;
+var here = G.sys.ports.filter(function (p) { return p.market; })[0];
+var tr = owned('talon', 'Tradewind of the Outer Reach', here, { fit: { utility1: 'tradescan' } });
+var bare = owned('talon', 'Bare', here);
+var rows = FD.orders(G, tr, G.t), trade = rows.filter(function (o) { return /^trade:/.test(o.id); });
+check('a TRADE heading with a row a stake step', trade.length >= 1 && trade.length <= 5 && trade[0].head === 'TRADE' && trade[0].id === 'trade:' + FT.TUNE.leastStake);
+check('no step above your purse', trade.every(function (o) { return +o.id.slice(6) <= 60000; }));
+check('no step twice, none below the least stake, and the steps are the function\'s', new Set(trade.map(function (o) { return o.id; })).size === trade.length && trade.every(function (o) { return +o.id.slice(6) >= FT.TUNE.leastStake; }) &&
+  trade.map(function (o) { return +o.id.slice(6); }).join() === FT.stakeSteps(G, tr, G.t).join());
+check('each is labelled with its sum, and only the first carries the heading', trade.every(function (o, k) { return o.label === 'TRADE ON ' + (+o.id.slice(6)).toLocaleString('en-US') + ' cr' && (k === 0 || !o.head); }));
+check('the group comes after SEND HER TO and before PUT HER TO WORK', (function () {
+  var ids = rows.map(function (o) { return o.id; }), at = ids.indexOf(trade[0].id), heads = rows.filter(function (o) { return o.head; }).map(function (o) { return o.head; });
+  return /^(send:|nosend)/.test(ids[at - 1]) && heads.indexOf('SEND HER TO') < heads.indexOf('TRADE') && (heads.indexOf('PUT HER TO WORK') < 0 || heads.indexOf('TRADE') < heads.indexOf('PUT HER TO WORK'));
+})(), rows.filter(function (o) { return o.head; }).map(function (o) { return o.head; }).join(' > '));
+var keepLeast = FT.TUNE.leastStake, big = G.ship.credits; G.ship.credits = 1e7;
+[1000, 10000, 20000].forEach(function (least) {
+  FT.TUNE.leastStake = least; var st = FT.stakeSteps(G, tr, G.t);
+  check('least stake ' + least + ': first, rising, no step twice, at most five', st[0] === least && st.length <= 5 && st.every(function (s, i) { return i === 0 || s > st[i - 1]; }), st.join());
+});
+/* Decision 13 of the stage 1 plan, with what she could use held out of it
+ * (mostUseful is hers to answer and is replaced for these four lines). */
+var most0 = FT.mostUseful;
+try {
+  FT.TUNE.leastStake = 5000;
+  FT.mostUseful = function () { return 1e9; };
+  check('room for all six: the least stake and the four largest', FT.stakeSteps(G, tr, G.t).join() === '5000,20000,50000,100000,200000', FT.stakeSteps(G, tr, G.t).join());
+  G.ship.credits = 60000;
+  check('the ones above your purse are dropped', FT.stakeSteps(G, tr, G.t).join() === '5000,10000,20000,50000', FT.stakeSteps(G, tr, G.t).join());
+  G.ship.credits = 1e7; FT.mostUseful = function () { return 12000; };
+  check('and the ones above what she could use, rounded up to the next step', FT.stakeSteps(G, tr, G.t).join() === '5000,10000,20000', FT.stakeSteps(G, tr, G.t).join());
+  FT.mostUseful = function () { return 20000; };
+  check('a step she could use exactly is kept and the next is not', FT.stakeSteps(G, tr, G.t).join() === '5000,10000,20000', FT.stakeSteps(G, tr, G.t).join());
+} finally { FT.mostUseful = most0; }
+FT.TUNE.leastStake = keepLeast; G.ship.credits = keepLeast - 1;
+check('a purse below the least stake still shows the one step', FT.stakeSteps(G, tr, G.t).join() === String(keepLeast));
+check('and its row says both figures and cannot be given', (function () {
+  var o = FD.orders(G, tr, G.t).filter(function (x) { return /^trade:/.test(x.id); });
+  return o.length === 1 && o[0].ok === false && o[0].detail === 'you have ' + (keepLeast - 1).toLocaleString('en-US') + ' cr, and the stake is ' + keepLeast.toLocaleString('en-US') + ' cr';
+})());
+/* The desk keeps a ship's orders for a second (FD.current). What decides
+ * her TRADE rows is in the key it keeps them under, so a purse that has
+ * just changed and an array just fitted are not a second late. */
+G.ship.credits = 60000; FD.pick(G, tr.id);
+var kept = FD.current(G, G.t).filter(function (o) { return /^trade:/.test(o.id); }).length;
+G.ship.credits = keepLeast - 1;
+var now1 = FD.current(G, G.t).filter(function (o) { return /^trade:/.test(o.id); });
+check('the kept list is made again when your purse changes', kept > 1 && now1.length === 1 && now1[0].ok === false, kept + ' then ' + now1.length);
+FD.pick(G, bare.id);
+var kept2 = FD.current(G, G.t).some(function (o) { return o.id === 'notrade'; });
+bare.fit.utility1 = 'tradescan';
+check('and when she is fitted with the array', kept2 && !FD.current(G, G.t).some(function (o) { return o.id === 'notrade'; }));
+delete bare.fit.utility1; FD.pick(G, tr.id);
+G.ship.credits = big;
+check('the detail is the run she would start with', trade[0].ok && /% of the stake a day$/.test(trade[0].detail), trade[0].detail);
+check('and it is the same run the order then starts', (function () { var pv = FT.preview(G, tr, FT.TUNE.leastStake, G.t); return pv.text === trade[0].detail; })());
+var nb = FD.orders(G, bare, G.t).filter(function (o) { return o.head === 'TRADE'; })[0];
+check('no array: one row that says why', nb.id === 'notrade' && nb.ok === false && nb.detail === 'she has no market survey array fitted');
+check('and it is the only TRADE row she has', FD.orders(G, bare, G.t).filter(function (o) { return /^(trade:|notrade)/.test(o.id); }).length === 1 && nb.label === 'NOT YET');
+/* A reason is not an order: it stands last, under the wing order and the
+ * formations, so it pushes nothing she can be told off the desk. */
+check('and it is the last row of her list, after the wing order', (function () { var l = FD.orders(G, bare, G.t), ids = l.map(function (o) { return o.id; }); return l[l.length - 1].id === 'notrade' && ids.indexOf('wing:follow') >= 0 && ids.indexOf('wing:follow') < ids.length - 1; })());
+/* The purse changes between the preview and Enter (Review Focus 4). */
+var stale = trade[trade.length - 1], want = +stale.id.slice(6); G.ship.credits = want - 1;
+var ans = stale.go(G.t);
+check('pressed with less than it names: refused with both figures, nothing taken', !ans.ok && ans.why === 'you have ' + (want - 1).toLocaleString('en-US') + ' cr, and the stake is ' + want.toLocaleString('en-US') + ' cr' && G.ship.credits === want - 1 && !tr.merchant);
+/* A row built while a run paid, pressed when none does: she is not sent
+ * out to wait her stake away on the strength of a line a second old. */
+G.ship.credits = 60000;
+var floor0 = FT.TUNE.floorMin; FT.TUNE.floorMin = 1e9;
+var dry = trade[0].go(G.t), dryRow = FD.orders(G, tr, G.t).filter(function (o) { return /^trade:/.test(o.id); })[0];
+FT.TUNE.floorMin = floor0;
+check('pressed when nothing pays any more: refused in words, nothing taken', !dry.ok && /^nothing in this system pays from /.test(dry.why) && G.ship.credits === 60000 && !tr.merchant, dry.why);
+check('and a row built then is greyed with that reason', dryRow.ok === false && dryRow.detail === dry.why);
+goTo(); press('e'); H.frame(); FD.pick(G, tr.id); press('ArrowRight');
+var i = FD.current(G, G.t).map(function (o) { return o.id; }).indexOf('trade:' + FT.TUNE.leastStake);
+G.fleetUI.sel = i; press('Enter');
+check('Enter gives it, in her pilot\'s voice', !!tr.merchant && G.ship.credits === 60000 - FT.TUNE.leastStake && /: "Trading on [\d,]+ cr\. First run: /.test(G.fleetUI.note.text), G.fleetUI.note.text);
+check('and the answer is the run, whole, without the percentage', G.fleetUI.note.text === 'Tradewind of the Outer Reach\'s pilot: "Trading on ' + FT.TUNE.leastStake.toLocaleString('en-US') + ' cr. First run: ' + trade[0].detail.split('  \u00b7  ')[0] + '."', G.fleetUI.note.text);
+var after = FD.orders(G, tr, G.t);
+check('a trading ship shows STAND HER DOWN and nothing else', after.length === 1 && after[0].id === 'standdown' && after[0].label === 'STAND HER DOWN' && after[0].head === 'TRADE');
+check('at her clamp it says the order ends where she lies', after[0].ok === true && after[0].detail === 'she ends the order where she lies and the stake comes back');
+FD.pick(G, tr.id);
+var keptIdle = FD.current(G, G.t)[0].detail;
+global.TradingFirm.book(G, G.t);
+check('the kept list is made again when she casts off', keptIdle === after[0].detail && FD.current(G, G.t)[0].detail !== keptIdle);
+var onLeg = FD.orders(G, tr, G.t)[0];
+check('on a leg it says where she will berth', tr.merchant.phase === 'leg' && onLeg.detail === 'she finishes the run she is on, sells, and berths at ' + tr.merchant.leg.toName, onLeg.detail);
+var r2 = onLeg.go(G.t);
+check('on a leg she answers with when', r2.ok && /Standing down after this run\. Alongside in /.test(r2.text));
+check('and the kept list knows at once', FD.current(G, G.t)[0].ok === false && /^She is standing down/.test(FD.current(G, G.t)[0].detail));
+check('and then the row says so and cannot be pressed twice', /^She is standing down after this run, alongside in /.test(FD.orders(G, tr, G.t)[0].detail) && FD.orders(G, tr, G.t)[0].ok === false);
+check('the house hull\'s line is as it was', (function () { var two = owned('talon', 'Lent', here); two.trade = { firm: 'x' }; var was = /their orders/.test(FD.orders(G, two, G.t)[0].detail); delete two.trade; return was; })());
+var hold = owned('talon', 'Out', here, { fit: { utility1: 'tradescan' } }); hold.orbit = { body: G.sys.bodies[0].id, name: 'a world' };
+check('a ship off a berth gets the reason, not silence', FD.orders(G, hold, G.t).some(function (o) { return o.id === 'notrade' && /in orbit about|lying off/.test(o.detail); }));
+global.TradingFirm.book(G, tr.merchant.leg.arrive);
+check('she sells, stands down, and what she held is home: nobody is left trading for the next section', !tr.merchant && G.ship.credits > 60000 - FT.TUNE.leastStake && !FT.any(G));
+/* Stood down at her clamp: the order ends at once and the stake is back. */
+var purse1 = G.ship.credits, gave = FD.orders(G, tr, G.t).filter(function (o) { return o.id === 'trade:' + FT.TUNE.leastStake; })[0].go(G.t);
+var down = FD.orders(G, tr, G.t)[0].go(G.t);
+check('stood down where she lies: she says the stake is back, and it is', gave.ok && down.ok && down.text === 'Tradewind of the Outer Reach\'s pilot: "Standing down. The stake is back with you."' && !tr.merchant && G.ship.credits === purse1, down.text);
 
 console.log('--- its page ---');
 board('longhaul');

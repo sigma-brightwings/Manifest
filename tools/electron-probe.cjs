@@ -22,7 +22,8 @@ fs.mkdirSync(outdir, { recursive: true });
 /* PROBE_EXE=<packaged exe> drives a built artifact instead of the dev shell. */
 const packaged = process.env.PROBE_EXE;
 /* ELECTRON_EXE=<electron.exe> runs this tree's game with another tree's
- * Electron: a git worktree has no node_modules of its own (2026-11-23). */
+ * Electron: a git worktree has no node_modules of its own (2026-11-23).
+ * PROBE_ARGS="--disable-gpu" hands Electron more switches, split on spaces: the look with the GPU off (2026-12-29). */
 const exe = packaged || process.env.ELECTRON_EXE || path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
 /* A scratch userData, fresh each run, so a probe never reads or autosaves
  * over the career Astra is actually playing (electron/main.js honours it).
@@ -32,7 +33,7 @@ const exe = packaged || process.env.ELECTRON_EXE || path.join(ROOT, 'node_module
 const scratch = process.env.PROBE_PROFILE ? path.resolve(process.env.PROBE_PROFILE)
   : fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'manifest-probe-'));
 fs.mkdirSync(scratch, { recursive: true });
-const child = spawn(exe, (packaged ? [] : ['.']).concat(['--remote-debugging-port=' + PORT]),
+const child = spawn(exe, (packaged ? [] : ['.']).concat(['--remote-debugging-port=' + PORT], (process.env.PROBE_ARGS || '').split(' ').filter(Boolean)),
                     { cwd: packaged ? path.dirname(packaged) : ROOT, stdio: ['ignore', 'pipe', 'pipe'],
                       env: Object.assign({}, process.env, { MANIFEST_PROBE_USERDATA: scratch }) });
 child.stdout.on('data', d => process.stdout.write('[main] ' + d));
