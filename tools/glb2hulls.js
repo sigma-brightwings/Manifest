@@ -2095,6 +2095,7 @@ function convertPort(file) {
    * face list, which is written out in that same order. A hatch is any
    * node the art tags `hatch: true` (the ring's InnerGate and InnerSeal). */
   var parts = [];
+  var siteDoors = /-site-[sml]$/.test(id) ? {} : null;
   /* THE RUNS ARE RE-READ AT THE END (merge, 2026-10-25). They are noted as
    * faces are emitted, but the bores are clipped and their faces rebuilt
    * after that (clipBores), which moves every index after the first one it
@@ -2530,6 +2531,15 @@ function convertPort(file) {
           into.bo.push(mvHere ? -1 : boreHere);
           into.pk.push(-1);
         }
+        /* WHICH FACES ARE WHICH LEAF, on the ground sites (2026-12-31). Their
+         * doors are modelled open, and an open heavy leaf lies over the
+         * small one beside it, so no box can tell the two apart. */
+        if (into === ext && siteDoors) {
+          var leafName = inGate || (gateHere ? name : '');
+          if (/^leafGroup_/.test(leafName) && into.f.length > fStart) {
+            (siteDoors[leafName] || (siteDoors[leafName] = [])).push([fStart, into.f.length]);
+          }
+        }
         var bucketName = into === inr ? 'interior' : (into === spn ? 'spin' : 'shell');
         if (carKey) notePart(carKey, 'car', bucketName, fStart, into.f.length, cars[carKey], into);
         else if (hatchKey) {
@@ -2544,7 +2554,7 @@ function convertPort(file) {
     }
     for (var ch = 0; ch < (node.children || []).length; ch++) {
       walk(node.children[ch], world, interior, spin, mine, inOmitNext, nodeIdx,
-           inGate || gateHere, openHere, ckey, ekey, mvHere, boreHere, carKey, hatchKey);
+           inGate || (gateHere ? name : ''), openHere, ckey, ekey, mvHere, boreHere, carKey, hatchKey);
     }
   }
 
@@ -3051,6 +3061,7 @@ function convertPort(file) {
     return pb ? { node: pt.node, kind: pt.kind, bucket: pt.bucket, r: pt.r, mid: pb.mid } : null;
   }).filter(Boolean);
   if (partList.length) out.parts = partList;
+  if (siteDoors && Object.keys(siteDoors).length) out.doorFaces = siteDoors;
   /* The model's own metres per normalised unit, so a shaft spec can be
    * handed back to the builder in the units it was drawn in. */
   out.metresPerUnit = Math.round(1000 / scale) / 1000;

@@ -262,6 +262,10 @@ function rayTri(o, d, a, b, c) {
         (elsewhere.length ? '   (doors not in their opening, not judged: ' + elsewhere.join(', ') + ')' : ''));
 })();
 
+/* The ground sites (pads, runways, mountains), whose bays had the same fault
+ * and two of their own: see THE GROUND SITES' DOORS below. */
+const SITES = Object.keys(globalThis.PortLib || {}).filter(function (id) { return /-site-[sml]$/.test(id) && !HELD[id]; });
+
 /* AND THE HOLE IS THE SIZE OF ITS DOORS (2026-12-31). Every ring's launch
  * hatch was cut 2.2 times as long as the doors that close it, because one
  * long face of its frame was taken for part of a door (render.js
@@ -273,7 +277,7 @@ function rayTri(o, d, a, b, c) {
 (function () {
   let openings = 0, worst = 0;
   const big = [];
-  PLAIN.forEach(function (id) {
+  PLAIN.concat(SITES).forEach(function (id) {
     const d = R.portDoors(id);
     if (!d || !d.apertures) return;
     d.apertures.forEach(function (ap, ai) {
@@ -298,6 +302,46 @@ function rayTri(o, d, a, b, c) {
   });
   check(openings > 0 && !big.length, 'no opening is cut far past the doors that close it',
         openings + ' openings, worst x' + worst.toFixed(2) + (big.length ? ': ' + big.join(', ') : ''));
+})();
+
+/* THE GROUND SITES' DOORS SHUT, AND OPEN CLEAR (2026-12-31). The art has them
+ * standing open and the game took that for shut, so a small bay's doors
+ * covered a fifth of its opening; and a door made from a field panel was
+ * measured by somebody else's points, which put its opening at the wrong
+ * depth. Cast through each opening where its doors are, shut and open. */
+(function () {
+  /* The leaves are told apart by a record the converter writes. A site
+   * converted without it falls back to boxes that overlap. */
+  const lost = [];
+  SITES.forEach(function (id) {
+    const e = globalThis.PortLib[id];
+    e.anchors.gates.forEach(function (g) {
+      if (/^leafGroup_berth/.test(g.node) && !(e.doorFaces && (e.doorFaces[g.node] || []).length)) lost.push(id + ' ' + g.node);
+    });
+  });
+  check(SITES.length > 0 && !lost.length, 'every ground bay leaf has its faces written down', SITES.length + ' sites' + (lost.length ? ': ' + lost.slice(0, 4).join(', ') : ''));
+})();
+(function () {
+  let bays = 0;
+  const gaps = [], blocked = [];
+  SITES.forEach(function (id) {
+    R.portDoors(id).apertures.forEach(function (ap, ai) {
+      const nl = Math.sqrt(dot(ap.normal, ap.normal)), hit = [0, 0];
+      bays++;
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) for (let open = 0; open < 2; open++) {
+        const at = function (w) {
+          return [0, 1, 2].map(function (k) {
+            return ap.mid[k] + ap.normal[k] / nl * (ap.along + w) + ap.basis[0][k] * ap.hb[0] * ((i - 4) * 0.23 + 0.003) + ap.basis[1][k] * ap.hb[1] * ((j - 4) * 0.23 + 0.005);
+          });
+        };
+        if (R.leafHit(id, at(-0.03), at(0.03), { open: open, berthMid: ap.mid })) hit[open]++;
+      }
+      if (hit[0] < 81) gaps.push(id + ' #' + ai + ' ' + hit[0] + '/81');
+      if (hit[1]) blocked.push(id + ' #' + ai + ' ' + hit[1] + '/81');
+    });
+  });
+  check(bays > 0 && !gaps.length, 'every ground bay is closed by its doors', bays + ' bays' + (gaps.length ? ': ' + gaps.slice(0, 6).join(', ') : ''));
+  check(!blocked.length, 'and open, they are out of the way', blocked.slice(0, 6).join(', '));
 })();
 
 /* ---- 3. THE TANKS ARE PLATE -------------------------------------------- */

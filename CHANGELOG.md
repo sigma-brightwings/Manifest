@@ -40,6 +40,19 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2026-12-31, ground port bays have doors that shut)
+
+- **Every bay under a ground port is the size of its doors, and its doors
+  close.** The pads, runways and mountain sites had bays cut up to 2.6 times
+  as high as their doors, and the doors themselves stood beside the opening
+  when they were meant to be shut, so you looked from one berth into the
+  next. All 63 bays now shut edge to edge and open clear.
+- **Heavy bays have their own doors back.** They were closed by plain grey
+  slabs standing at the wrong depth in the bay; the real pair, with its
+  stripes and warning lights, does the job now.
+- Neighbouring heavy and small doors no longer carry off each other's plates.
+- **Saves:** unaffected.
+
 ### Fixed (2026-12-31, station bays open as wide as their doors)
 
 - **The launch hatch on a ring station is the size of its doors again.** One

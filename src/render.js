@@ -11514,8 +11514,9 @@
    * travel, a stray jamb makes it no bigger, and the Syndicate yards' stacked
    * doors are told from others by what they carry (sealLeaves): cleaned as
    * well, they grew stiles that stood in a parked ship (liftrecess.test).
-   * Stations only: the ground sites' leaf groups have faces all through
-   * that gap. */
+   *
+   * Stations only: a ground site's leaves are known face by face
+   * (doorFaces), so nothing strays into them. */
   var GATE_PAST = 0.33;
   function framesToHull(shell, out, hullF, hullC) {
     out.forEach(function (lf) {
@@ -11543,6 +11544,48 @@
     });
   }
 
+  /* THE GROUND SITES' DOORS ARE MODELLED OPEN (2026-12-31). A station's leaf
+   * is drawn shut and slides out by its travel; a pad's, runway's or mountain
+   * site's is drawn already out, its inner edge a travel (less the lap) from
+   * the berth's centreline. Taken for shut, it stood beside its bay: with
+   * the doors "shut" casts through a small bay's opening met them in 22 of
+   * every 100, and opening them slid them on into the wall. So a leaf found
+   * out there is drawn in by its travel, and open puts it where the art has
+   * it.
+   *
+   * The heavy bays had a field panel turned into doors (fieldToDoors) that
+   * did shut. With the art's own pair closing in the same plane those would
+   * fight it, so they go. */
+  function shutSiteDoors(out) {
+    var shut = [];
+    out.forEach(function (lf) {
+      if (!lf.box || lf.field || lf.generated || !lf.berthMid || !(lf.travel > 0)) return;
+      var bm = lf.berthMid, ax = lf.axis, inner = Infinity;
+      for (var c = 0; c < 8; c++) {
+        inner = Math.min(inner, ((c & 1 ? lf.box.max[0] : lf.box.min[0]) - bm[0]) * ax[0] +
+                                ((c & 2 ? lf.box.max[1] : lf.box.min[1]) - bm[1]) * ax[1] +
+                                ((c & 4 ? lf.box.max[2] : lf.box.min[2]) - bm[2]) * ax[2]);
+      }
+      if (inner < lf.travel * 0.5) return;            // its edge is at the middle: drawn shut
+      var by = function (p) { return [p[0] - ax[0] * lf.travel, p[1] - ax[1] * lf.travel, p[2] - ax[2] * lf.travel]; };
+      var v = [], map = {}, src = lf.mesh.v;
+      var f = lf.mesh.f.map(function (face) {
+        return face.map(function (k) {
+          if (map[k] === undefined) { map[k] = v.length; v.push(by(src[k])); }
+          return map[k];
+        });
+      });
+      lf.mesh = { v: v, f: f, c: lf.mesh.c };
+      lf.box = { node: lf.box.node, min: by(lf.box.min), max: by(lf.box.max), mid: by(lf.box.mid), travel: lf.box.travel };
+      /* The lap: open, its edge stops this far out, which is the width of the
+       * bay behind it (0.061 of a radius to the pad's 0.060). The opening is
+       * cut to that and not to the travel, or the lap stands in it. */
+      lf.clear = inner;
+      shut.push(bm);
+    });
+    return out.filter(function (lf) { return !(lf.generated && shut.indexOf(lf.berthMid) >= 0); });
+  }
+
   var SLAT_EDGE = 0.00055;                 // of a radius: the boxes are written to three places, so a face on one may be half of the last out
   function onGateBox(bx, p) {
     for (var k = 0; k < 3; k++) if (p[k] < bx.min[k] - SLAT_EDGE || p[k] > bx.max[k] + SLAT_EDGE) return false;
@@ -11567,6 +11610,7 @@
     if (!boxes.length) return null;
 
     /* Each triangle to the box that contains it; ties to the nearer centre. */
+    var site = !!raw.entrances || /-site-[sml]$/.test(role);
     var owner = new Int16Array(shell.f.length);
     for (var i = 0; i < owner.length; i++) owner[i] = -1;
     for (i = 0; i < shell.f.length; i++) {
@@ -11594,6 +11638,26 @@
         if (/Slat\d+$/i.test(boxes[j].node || '') && onGateBox(boxes[j], a) && onGateBox(boxes[j], b) && onGateBox(boxes[j], c)) best = j;
       }
       owner[i] = best;
+    }
+    /* TWO DOORS IN ONE PLACE (2026-12-31). On the runway and mountain sites
+     * a heavy bay's leaf, drawn back, lies over its small neighbour's, and
+     * the boxes dealt the faces of the two out between them: a small door
+     * had a hole in it and an opening half as high again as its doors,
+     * because it had the heavy one's plates. No box can tell them apart, so
+     * the converter writes down which faces each leaf is (doorFaces). */
+    if (raw && raw.doorFaces) {
+      var mineF = {}, named = {};
+      for (j = 0; j < boxes.length; j++) {
+        var runs = raw.doorFaces[boxes[j].node];
+        if (!runs) continue;
+        named[j] = true;
+        for (var rn = 0; rn < runs.length; rn++) for (var rf = runs[rn][0]; rf < runs[rn][1]; rf++) mineF[rf] = j;
+      }
+      for (i = 0; i < shell.f.length; i++) {
+        var whose = mineF[shell.oi ? shell.oi[i] : i];
+        if (whose !== undefined) owner[i] = whose;
+        else if (named[owner[i]]) owner[i] = -1;
+      }
     }
 
     /* PARTS THAT MOVE ON THEIR OWN (2026-10-17): lift cars, and the hatch
@@ -11795,7 +11859,8 @@
       });
     }
 
-    if (!raw.entrances && !/-site-[sml]$/.test(role)) framesToHull(shell, out, hullF, hullC);
+    if (!site) framesToHull(shell, out, hullF, hullC);
+    if (site) out = shutSiteDoors(out);
 
     /* The parts, as leaves of two new kinds. A CAR slides along its own
      * travel (`d`, top to bottom), driven by the arrival's `car.f` rather
@@ -11905,7 +11970,10 @@
           for (var sx = 0; sx < 2; sx++) {
             if (lf2.travel > 0 && Math.abs(dot3(lf2.axis, basis[sx])) > 0.9) {
               slid[sx] = true;
-              if (lf2.travel > half[sx]) half[sx] = lf2.travel;
+              /* Of a pair the art did not stand quite evenly, the leaf that
+               * stops nearer the middle says how wide it is. */
+              if (lf2.clear) half[sx] = half[sx] ? Math.min(half[sx], lf2.clear) : lf2.clear;
+              else if (lf2.travel > half[sx]) half[sx] = lf2.travel;
             }
           }
           var seen = {};
@@ -11914,7 +11982,12 @@
           }
           var aSum = 0, aN = 0;
           for (var vk in seen) {
-            var vv = shell.v[vk];
+            /* THE LEAF'S OWN POINTS (2026-12-31). A door made from a field
+             * panel (fieldToDoors) carries its own list, and its numbers
+             * looked up in the shell's were corners of something else: the
+             * heavy bays of the ground sites read 1.4 times as high as their
+             * doors, and stood at the wrong depth. */
+            var vv = lf2.mesh.v[vk];
             var dv3 = [vv[0] - bth.mid[0], vv[1] - bth.mid[1], vv[2] - bth.mid[2]];
             for (var rx = 0; rx < 2; rx++) {
               var off3 = Math.abs(dot3(dv3, basis[rx]));
