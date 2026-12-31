@@ -474,6 +474,10 @@
   function reasonPhrase(offer, f) {
     if (offer.type === 'courier') return null;
     if (offer.type === 'passage' && offer.reason) return offer.reason;   // the holiday trade says why
+    /* The link buoy's fuel (2026-12-31): the offer says what fails and
+     * what that breaks, in a sentence of its own (see the uplink offer in
+     * boardAt for why it is here and not only in the headline). */
+    if (offer.relayLapse && offer.reason) return offer.reason;
     if (offer.type === 'disposal') {
       return f.role === 'reprocessing'
         ? 'They hold the licence for it, and nobody nearer does.' : null;
@@ -1104,23 +1108,68 @@
     });
     /* THE SYSTEM'S UPLINK (comsats.js): while it is dark the chain between
      * stars breaks here, in two. Its fuel goes to the system's main port -
-     * the highport if there is one - and joins the chain again. */
+     * the highport if there is one - and joins the chain again.
+     *
+     * 2026-12-29, the link buoy: the uplink is now a body, the star's FTL
+     * link buoy (generate.js, attachLinkBuoy), and the offer says so: it
+     * names the buoy by its star, because a board can list work for more
+     * than one system, and it says which chain breaks (the price chain).
+     * The rule that picks the main port lives in the generator since that
+     * date (Gen.mainPort) and is only read here, so the buoy and its
+     * contract cannot name different worlds: the buoy stands over the
+     * planet of the very port this load is delivered to.
+     * What was wrong before, and for whom: the rule kept here had no test
+     * for a classified port, so a black site with a market that came first
+     * in sys.ports could be named as the place to bring a civil fuel load.
+     * Found at Belolm on seed ontario, where the contract named a
+     * classified naval berth (Terminus Downport): a player who took the
+     * job was sent to a port the chart does not admit to. It now goes to
+     * Lowgate Landing there. The fleet's port was told by Combat.fleetPort;
+     * the generator's rule tells it from the same two facts (p.fleet, the
+     * carrier role) without asking Combat, so this no longer reads it.
+     * With no main port no contract is posted. That was written here on
+     * 2026-12-29 as "none measured in a generated system ... as before",
+     * and both halves were wrong (the whole-branch review, 2026-12-31).
+     * None was measured on kawartha, ontario and manifest only: a
+     * restricted star whose every market wears navy or Syndicate livery
+     * has all of them classified, and two such were found in nine other
+     * seeds (Beta Noynx on tut-3, Unranai on x2). And it is not as
+     * before: the old rule had no classified test, so those systems did
+     * get the contract, to a classified berth. Now they get none, the
+     * buoy stands over the innermost planet (the design's rule where
+     * there is no main port), and a lapse there can only be waited out
+     * until the tender comes. Whether such a system should name one of
+     * its standing classified berths instead is a design question left
+     * open; held as it is by linkbuoy.test.js on Beta Noynx.
+     *
+     * THE LONG FORM SAYS IT WHOLE (2026-12-31, the same review). The
+     * headline below runs 76 to about 98 characters and the board's row
+     * holds about 60 at 1280 wide and 19 at 760, so its last clause, the
+     * one that says the price chain is broken or when the buoy fails,
+     * was cut on the page a pilot reads it on at every size. The old
+     * line was cut at the same widths, so nothing got worse; the new
+     * words simply never arrived. The headline keeps the wording the
+     * design fixed, and the same fact is now also a sentence of the long
+     * form (`reason`, read by reasonPhrase), which the board and ACTIVE
+     * CONTRACTS wrap behind DETAILS at any width and which is carried on
+     * a signed contract. Held as drawn by textoverlap.test.js. */
     var U = Cs.lapsePosted(G, here.id, Cs.UPLINK, t);
     if (U && here.factionId) {
-      var Cb = global.Combat;
-      var civ = (sys.ports || []).filter(function (p) { return p.market && !p.dug && !p.playerStation && !(Cb && Cb.fleetPort && Cb.fleetPort(p)); });
-      var main = civ.filter(function (p) { return p.market.role === 'highport'; })[0] || civ[0];
+      var main = global.Gen && global.Gen.mainPort ? global.Gen.mainPort(sys) : null;
       if (main) {
         var ut = Cs.RTG_LOAD_T, udark = t >= U.from;
         offers.push({
           id: 'rt|' + U.key, type: 'haul', cid: 'rtgfuel', tonnes: ut, bring: true,
           from: port.id, fromName: port.name, toPortId: main.id, toName: main.name,
           faction: main.faction || port.faction || null,
-          relayLapse: { key: U.key, from: U.from, to: U.to, body: Cs.UPLINK, bodyName: 'the ' + here.name + ' uplink' },
+          relayLapse: { key: U.key, from: U.from, to: U.to, body: Cs.UPLINK, bodyName: 'the ' + here.name + ' link buoy' },
           pay: Math.round(ut * Eco.BY_ID.rtgfuel.base * RELAY_PAY_PER_T * 1.5),
           deadline: U.to,
-          core: ut + 't RTG fuel for the system uplink, to ' + main.name +
-                (udark ? ' - the chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days')
+          core: ut + 't RTG fuel for the ' + here.name + ' link buoy, to ' + main.name +
+                (udark ? ' - the price chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days'),
+          reason: udark ? 'The ' + here.name + ' link buoy is DARK: the price chain is broken here until it is fuelled.'
+                        : 'The ' + here.name + ' link buoy runs out of fuel in ' + (function (d) { return d + (d === 1 ? ' day' : ' days'); })(Math.max(1, Math.ceil((U.from - t) / 86400))) +
+                          ', and the price chain breaks here when it does.'
         });
         ctxs.push({ fromPort: port, toPort: main, sys: sys });
       }
@@ -1466,6 +1515,13 @@
     return out;
   }
 
+  /* The Trade order's one refusal (fleettrade.js BUSY), with the sentence
+   * itself as the fallback for a harness that has not loaded the module. */
+  function tradingWhy() {
+    var FT = global.FleetTrade;
+    return (FT && FT.BUSY) || 'she is trading on your account - stand her down first';
+  }
+
   /* Could this contract go across to her, here, now? The refusals are in
    * words because a greyed row that will not say why reads as a bug. The
    * hold and berth arithmetic is the fleet's (Fleet.capacityOf) — the
@@ -1474,6 +1530,11 @@
     var Fleet = global.Fleet;
     if (!Fleet || !rec || !m) return 'no such ship';
     if (rec.order) return 'she is under way';
+    /* Trading on your own account (fleettrade.js, 2026-12-28): she sells
+     * whatever legal cargo is aboard at each stop and may cast off at her
+     * next decision, so a contract's freight is refused in the order's
+     * one sentence. */
+    if (rec.merchant) return tradingWhy();
     /* ...and she has to be ON it: a ship on your wing or in orbit still
      * names her last port (Fleet.offBerth, 2026-12-23). */
     if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {
@@ -1548,6 +1609,10 @@
     var Sim = global.Sim, Combat = global.Combat;
     if (!rec || !m || m.carrier !== rec.id) return 'not aboard her';
     if (rec.order) return 'she is under way';
+    /* As loadRefusal: a ship trading on your own account is refused the
+     * same way (2026-12-28). She cannot take the order with a contract
+     * aboard, so this is the second line of defence. */
+    if (rec.merchant) return tradingWhy();
     /* ...and she has to be ON it: a ship on your wing or in orbit still
      * names her last port (Fleet.offBerth, 2026-12-23). */
     if (!port || rec.port !== port.id || (global.Fleet && global.Fleet.offBerth && global.Fleet.offBerth(rec))) {

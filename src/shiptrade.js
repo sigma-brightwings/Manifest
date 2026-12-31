@@ -280,20 +280,46 @@
   }
 
   /* Put the saved shortfalls back on this system's markets, and forget the
-   * ones that have long since faded. Called when a system is entered. */
-  function attach(G, sys, t) {
+   * ones that have long since faded. Called when a system is entered.
+   *
+   * AND FOR A STAR YOU ARE NOT IN (2026-12-28, the fleet's Trade order).
+   * The fault: this was called only for the system you entered, and
+   * matched entries against G.here. So after a load only the star you
+   * were in had its shortfalls on its shelves; a far system built for a
+   * booking (main.js systemFor: a house hull, or a ship of yours trading
+   * on a stake) had none, and that hull priced a shelf you had choked a
+   * little differently from afar than she would have with you there.
+   * `opt.star` names the star whose entries are attached (G.here when it
+   * is left out), and systemFor now passes it for every system it hands
+   * out.
+   *
+   * `opt.keep` attaches WITHOUT pruning the saved list. Pruning is by the
+   * caller's clock, so it is a thing that happens when you do something:
+   * done on a load, or on a booking from afar, it would make the saved
+   * list (and so, by a hair, a price) depend on whether you had saved and
+   * loaded or where a ship of yours happened to be booked from. The load
+   * (save.js restore) and systemFor both keep; entering a system still
+   * prunes, as it always did. What that leaves is a difference of about
+   * 0.002 % of one old delivery between a career that entered a system
+   * and one that did not: known, and left (decision 15 of the stage 1
+   * plan of the Trade order).
+   *
+   * With no `opt` it behaves exactly as it did. The list and its entries
+   * come out of a save, so a list that is not one is no shortfalls and an
+   * entry that is not an object matches no port. */
+  function attach(G, sys, t, opt) {
     var b = G.shipTrade;
-    var list = (b && b.shorts) || [];
-    var here = (G.here && G.here.id) || null;
-    if (b && b.shorts) {
-      b.shorts = list.filter(function (e) { return !(t - e.at > SHORT_FORGET * e.period); });
+    var list = (b && Array.isArray(b.shorts)) ? b.shorts : [];
+    var here = (opt && opt.star !== undefined) ? opt.star : ((G.here && G.here.id) || null);
+    if (b && Array.isArray(b.shorts) && !(opt && opt.keep)) {
+      b.shorts = list.filter(function (e) { return !!e && !(t - e.at > SHORT_FORGET * e.period); });
       list = b.shorts;
     }
     var ports = (sys && sys.ports) || [];
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p.market) continue;
-      p.market.shorts = list.filter(function (e) { return e.star === here && e.port === p.id; });
+      p.market.shorts = list.filter(function (e) { return !!e && e.star === here && e.port === p.id; });
     }
   }
 

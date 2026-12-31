@@ -147,8 +147,12 @@
       /* nobody's star (2026-10-24): empty, nothing to fight over yet */
       /* Without its microchip fab (2026-12-25), for the magnetars' reason: a
        * fab is a port, so counting its rock and metal moved the wars of
-       * every career already under way. */
-      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true } : { empty: true, allFactions: gal.factions });
+       * every career already under way. And without its link buoy
+       * (2026-12-29): the wars read ore rows of ports with markets and
+       * nothing of a buoy, and built with these options and no restriction
+       * one star's buoy (Belolm, seed ontario) would stand over another
+       * world than the game's. */
+      var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true, noBuoy: true } : { empty: true, allFactions: gal.factions });
       var ore = 0;
       (s.ports || []).forEach(function (p) {
         var rows = p.market && p.market.rows;

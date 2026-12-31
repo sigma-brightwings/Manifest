@@ -208,6 +208,12 @@
      your ships on its own account. After fleet.js and tradeanalyser.js, which
      it reads at call time; before npc.js, which stands its factor on the floor. -->
 <script src="src/tradingfirm.js"></script>
+<!-- fleettrade.js: the fleet's Trade order (2026-12-28): a ship of your own,
+     staked and told to trade inside her system. Beside tradingfirm.js, whose
+     terms and pricing it borrows. It reaches tradingfirm.js, fleet.js and
+     economy.js through window when it is called, so its place in this list
+     is not load order it depends on. -->
+<script src="src/fleettrade.js"></script>
 <script src="src/npcmodel.js"></script>
 <script src="src/npc.js"></script>
 <!-- The face under the helmet, as a composite sketch, for the

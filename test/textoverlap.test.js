@@ -301,6 +301,102 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     Pod.remove(G, pod); global.Fleet.remove(G, rec.id); G.panel = 0;
   }
 })();
+/* THE FTL LINK BUOY, ON THE COMMS PAGE (2026-12-29, link buoy stage 1).
+ * Every claimed system has one, and it has a row of its own on the comms
+ * list, named for the star, whose line says whether it is lit, dark (and
+ * the day its tender is due: the longest of the three) or destroyed. Each
+ * is drawn at both sizes, and the sentence has to be there whole. The
+ * DESTROYED state is set by hand: nothing in play writes it until stage 5
+ * gives a buoy a hull, and the legacy mark the RELAY strip already reads
+ * (G.relaysGone) is the only door to it. The buoy has one option, which
+ * says there is no desk, and none of a stranger's hull. */
+(function () {
+  var Cs = global.Comsats, DAY = 86400, t0 = G.t, gone0 = G.relaysGone, ml = null;
+  for (var j = 0; j < 60 && !ml; j++) ml = Cs.lapse(G.here.id, Cs.UPLINK, j);
+  try {
+    [[ml.from - DAY, 'FTL link buoy  \u00b7  LIT', 'lit'], [ml.from + DAY, 'FTL link buoy  \u00b7  DARK - on reserve, no desk; tender due day 565', 'dark'],
+     [ml.from - DAY, 'FTL link buoy  \u00b7  DESTROYED', 'destroyed']].forEach(function (c) {
+      G.t = c[0]; var want = c[1], state = c[2];
+      /* Nothing in play writes this until stage 5: the legacy mark is set by hand. */
+      if (state === 'destroyed') { G.relaysGone = {}; G.relaysGone[G.here.id] = true; } else G.relaysGone = gone0;
+      [[1280, 720], [760, 640]].forEach(function (d) {
+        var sz = d.join('x');
+        size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F4'); H.frame(16);
+        var list = Sc.commsContacts(), at = -1;
+        list.forEach(function (k, n) { if (k.kind === 'buoy') at = n; });
+        G.commsSel = at; H.frame(16);
+        var all = (H.texts || []).join(' ').replace(/\s+/g, ' ');
+        ok(sz + ': the buoy is on the comms list as Mirven link buoy', at >= 0 && list[at].name === 'Mirven link buoy');
+        ok(sz + ': its line is drawn in full', all.indexOf(want.replace(/\s+/g, ' ')) >= 0, (H.texts || []).filter(function (t) { return /link buoy/i.test(t); }).join(' / '));
+        ok(sz + ': not cut with an ellipsis', !(H.texts || []).some(function (t) { return /link buoy.*\u2026$/.test(t); }));
+        ok(sz + ': one row, no desk, and none of a stranger\'s', (H.texts || []).some(function (t) { return /No desk on a link buoy/.test(t); }) && !(H.texts || []).some(function (t) { return /docking permission|Piracy|Request market/.test(t); }));
+        ok(sz + ': no station row named Link buoy beside it', list.filter(function (k) { return k.obj && k.obj.buoy; }).length === 1);
+        page(sz + ' comms, the link buoy ' + state);
+      });
+    });
+  } finally { G.t = t0; G.relaysGone = gone0; G.panel = 0; }
+})();
+/* THE LINK BUOY'S OTHER TWO LINES, AS DRAWN (2026-12-31, the whole-branch
+ * review of link buoy stage 1). Two sentences that stage changed were held
+ * only as strings, never as what reached the page.
+ *
+ * The fuel contract. Its headline ends ' - the price chain is BROKEN here'
+ * or ' - it fails in N days', and the board's row holds about 60
+ * characters at 1280 wide and 19 at 760, so that clause was cut at both
+ * and no page said it. The fact is now also a sentence of the contract's
+ * long form, which wraps behind DETAILS: it has to be there whole at both
+ * sizes, in both states. The row itself is still cut, as every long
+ * headline is at 760, and this says so rather than pretending otherwise.
+ *
+ * Her own com-sat row. With the buoy dark it ends '  ·  link buoy here
+ * DARK - price chain broken'. The channel pane wraps it (the change of
+ * 2026-12-28), so it is whole at 760 on two lines; held here with a
+ * com-sat in orbit and live, which is its longest form. */
+(function () {
+  var Cs = global.Comsats, DAY = 86400, t0 = G.t, desc0 = G.missionDesc, sats0 = G.ship.comsats, list0 = G.comsats, dock0 = G.ship.docked, off0 = G.ship.dockOffset, ml = null;
+  for (var j = 0; j < 60 && !ml; j++) ml = Cs.lapse(G.here.id, Cs.UPLINK, j);
+  function flat(x) { return String(x).replace(/\s+/g, ' '); }
+  try {
+    var port = global.Gen.mainPort(G.sys);
+    global.Sim.dockShip(G.ship, port, G.sys, G.t); G.ship.docked = port.id;
+    [[ml.from - 5 * DAY, 'The Mirven link buoy runs out of fuel in 5 days, and the price chain breaks here when it does.', 'failing'],
+     [ml.from + DAY, 'The Mirven link buoy is DARK: the price chain is broken here until it is fuelled.', 'dark']].forEach(function (c) {
+      G.t = c[0];
+      var off = global.Missions.boardAt(port, G.sys, G.galaxy, G.here, G.t, G).filter(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; })[0];
+      [[1280, 720], [760, 640]].forEach(function (d) {
+        var sz = d.join('x');
+        size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F7'); G.missionDesc = off ? off.id : null; H.frame(16);
+        var all = flat((H.texts || []).join(' '));
+        ok(sz + ': the buoy\'s fuel contract is on the board, ' + c[2], !!off && (H.texts || []).some(function (t) { return /^4t RTG fuel for the/.test(t); }), off && off.text);
+        ok(sz + ': its long form says the state whole, ' + c[2], all.indexOf(c[1]) >= 0, (H.texts || []).filter(function (t) { return /link buoy|price chain/i.test(t); }).join(' / '));
+        /* The whole page is judged at 1280. At 760 the standing column on the left prints a
+         * bounty through a faction's standing, which is older than the buoy and not its
+         * page's business; there the long form alone is judged, against everything. */
+        if (d[0] === 1280) page(sz + ' contracts, the link buoy\'s fuel, ' + c[2]);
+        else {
+          for (var q = 0; q < 4; q++) H.frame(200);
+          var words = off.desc.split(' ').slice(0, 3).join(' '), hits = overlaps().hits, mine = hits.filter(function (h) { return /link buoy|price chain|rtg fuel|until it is|when it does|Fee \d|hull to put/.test(h) || h.indexOf(words) >= 0; });
+          ok(sz + ' contracts, the long form of the link buoy\'s fuel, ' + c[2] + ': no text over it', flat((H.texts || []).join(' ')).indexOf(c[1]) >= 0 && mine.length === 0, mine.slice(0, 2).join('; ') + ' (' + hits.length + ' elsewhere)');
+        }
+      });
+    });
+    G.missionDesc = desc0; G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0; H.frame(16);
+    G.t = ml.from + DAY; G.ship.comsats = 3;
+    G.comsats = [{ star: G.here.id, body: G.sys.buoy.parentBody.id, at: ml.from - 3 * DAY, fuelTo: ml.to + 300 * DAY }];
+    [[1280, 720], [760, 640]].forEach(function (d) {
+      var sz = d.join('x');
+      size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F4'); H.frame(16);
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (k, n) { if (k.kind === 'mysat') at = n; });
+      G.commsSel = at; H.frame(16);
+      var all = flat((H.texts || []).join(' ')), want = at >= 0 ? flat(list[at].who) : '';
+      ok(sz + ': her com-sat row is LIVE and ends with the dark buoy', /LIVE, \d+ stars? \u00b7 link buoy here DARK - price chain broken$/.test(want), want);
+      ok(sz + ': and it is drawn whole', !!want && all.indexOf(want) >= 0, (H.texts || []).filter(function (t) { return /aboard|chain broken/.test(t); }).join(' / '));
+      ok(sz + ': not cut with an ellipsis', !(H.texts || []).some(function (t) { return /(aboard|link buoy).*\u2026$/.test(t); }));
+      page(sz + ' comms, her com-sats with the buoy dark');
+    });
+  } finally { G.t = t0; G.missionDesc = desc0; G.ship.comsats = sats0; G.comsats = list0; G.ship.docked = dock0; G.ship.dockOffset = off0; G.panel = 0; }
+})();
 /* THE ROLL OF THE LOST, AND THE SHIP THAT DID IT (2026-12-28, Follow me
  * stage 2). The people killed when a pod of yours is destroyed are a roll
  * on the Fleet tab, under your ships, in both forms of the tab; one of
@@ -376,6 +472,170 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     if (rec) global.Fleet.remove(G, rec.id);
     G.sys.patrols = G.sys.patrols.filter(function (q) { return q !== wake; }); G.sys._ships = null;
     G.lost = lost0; G.ship.hullId = hull0; G.panel = 0;
+  }
+})();
+/* THE TRADE ORDER'S ROWS (2026-12-29, fleettrade.js). Two more parked
+ * ships: one with a Market survey array and no order, one given the order
+ * and booked onto a leg. At the console the free one's orders carry a
+ * TRADE ON row a stake step, each with the run she would start on; the
+ * trading one has STAND HER DOWN and her row in the list says what she is
+ * doing and what she has made. Those are wrapped, so each page first
+ * checks the whole wording was drawn, since this test passes on clipped
+ * text. Then the yard's FLEET tab, docked again where they lie (the
+ * sections above left you flying): a yard row is one line and is clipped
+ * where it runs out of row, so there the whole wording is checked at the
+ * widths that have the room, and at the narrow one only that the rows are
+ * there and nothing is printed over anything. The yard's list is longer
+ * than its window with five ships on it, so each row is looked for by
+ * scrolling to it. */
+(function () {
+  var FT = global.FleetTrade, FD = global.FleetDesk, TF = global.TradingFirm, Fl = global.Fleet, purse0 = G.ship.credits;
+  var wTr = WT.park('talon', 'Tradewind', undefined, wKes.port); wTr.id += '|trade-free'; wTr.fit.utility1 = 'tradescan';
+  var wRun = WT.park('talon', 'Alder Runner', undefined, wKes.port); wRun.id += '|trade-run'; wRun.fit.utility1 = 'tradescan';
+  G.ship.credits = 250000;
+  var least = FT.TUNE.leastStake, gave = FT.give(G, wRun, 20000 > least ? 20000 : least, G.t);
+  TF.book(G, G.t);
+  ok('(Alder Runner is on a leg, and Tradewind could take the order)', gave.ok && wRun.merchant && wRun.merchant.phase === 'leg' && FT.canTrade(G, wTr, least).ok, gave.why);
+  function all() { return (H.texts || []).join(' ').replace(/\s+/g, ' '); }
+  function flat(x) { return String(x).replace(/\s+/g, ' '); }
+  function cut(re) { return (H.texts || []).filter(function (t) { return re.test(t) && /\u2026$/.test(t); }); }
+  function desk(rec, id) {
+    G.panel = 4; G.shipTab = 'fleet';
+    FD.pick(G, rec.id); var u = FD.ui(G); u.col = 'orders'; u.note = null;
+    var at = FD.current(G, G.t).map(function (o) { return o.id; }).indexOf(id);
+    u.sel = Math.max(0, at);
+    H.frame(16);
+    return at;
+  }
+  try {
+    [[1280, 720], [760, 640]].forEach(function (d) {
+      var tag = d.join('x');
+      size(d[0], d[1]);
+      /* The free ship: every stake step's row, each picked in turn so the
+       * list is turned to it. */
+      var steps = FT.stakeSteps(G, wTr, G.t);
+      ok(tag + ': the console is at hand', global.Screens.fleetAtHand());
+      steps.forEach(function (st) {
+        var at = desk(wTr, 'trade:' + st), o = FD.current(G, G.t)[at];
+        ok(tag + ' TRADE ON ' + st + ': the row is on the desk and can be given', at >= 0 && !!o && o.ok && (H.texts || []).indexOf(o.label) >= 0, o && o.detail);
+        ok(tag + ' TRADE ON ' + st + ': the whole of the run line is drawn, not clipped', !!o && all().indexOf(flat(o.detail)) >= 0 && all().indexOf('% of the stake a day') >= 0 &&
+           !cut(/of the stake|TRADE ON|cr in /).length, cut(/of the stake|TRADE ON|cr in /).join(' / '));
+      });
+      desk(wTr, 'trade:' + steps[0]);
+      page(tag + ' TRADE rows at the desk');
+      ok(tag + ': the whole of the run line is drawn, not clipped', all().indexOf('% of the stake a day') >= 0 && !(H.texts || []).some(function (s) { return /of the stake|TRADE ON/.test(s) && /\u2026$/.test(s); }));
+      /* Her answer when the order is given is the longest thing the desk
+       * says back. Given and stood down in the same instant, so she is
+       * free again for the pages after this one and the stake is home. */
+      var before = G.ship.credits, row = FD.current(G, G.t).filter(function (o) { return o.id === 'trade:' + steps[steps.length - 1]; })[0];
+      var said = row.go(G.t), back = Fl.recall(G, wTr, G.t);
+      ok(tag + ': (the order was given and taken back, and the stake is home)', said.ok && back.ok && !wTr.merchant && G.ship.credits === before, said.why || back.why);
+      desk(wTr, 'trade:' + steps[0]); FD.ui(G).note = { ok: true, text: said.text }; H.frame(16);
+      ok(tag + ': her answer is drawn whole', /Trading on [\d,]+ cr\. First run: /.test(said.text) && all().indexOf(flat(said.text)) >= 0, said.text + ' // ' + (H.texts || []).filter(function (t) { return /Trading on|First run/.test(t); }).join(' / '));
+      page(tag + ' the desk, her answer to TRADE');
+      /* The trading ship. */
+      var at2 = desk(wRun, 'standdown'), o2 = FD.current(G, G.t)[at2];
+      page(tag + ' STAND HER DOWN at the desk');
+      ok(tag + ': STAND HER DOWN and her detail are drawn whole', (H.texts || []).indexOf('STAND HER DOWN') >= 0 && !!o2 && /^she finishes the run she is on, sells, and berths at /.test(o2.detail) &&
+         all().indexOf(flat(o2.detail)) >= 0 && !(H.texts || []).some(function (s) { return /she finishes the run/.test(s) && /\u2026$/.test(s); }), o2 && o2.detail);
+      var doing = flat('trading on your account: ' + FT.phaseOf(wRun, G.t).replace(/^trading /, '') + '  \u00b7  ' + FT.madeWords(wRun, G.t));
+      ok(tag + ': her row says what she is doing, whole', all().indexOf('trading on your account:') >= 0 && all().indexOf('stake ') >= 0 && all().indexOf(doing) >= 0 && !cut(/trading on your account|stake [\d,]+ cr|alongside in/).length,
+         doing + ' // ' + (H.texts || []).filter(function (t) { return /trading on|stake|alongside/.test(t); }).join(' / '));
+    });
+
+    /* The yard. */
+    var port = G.sys.byId[wKes.port];
+    global.Sim.dockShip(G.ship, port, G.sys, G.t); G.ship.docked = port.id;
+    G.panel = 4; G.shipTab = 'status'; G.yardTab = 'fleet';
+    /* Scroll the yard's list until a row matching `re` is on it. */
+    function yardTo(re) {
+      for (var sc = 0; sc < 120; sc++) {
+        G.yardScroll = sc; H.frame(16);
+        if ((H.texts || []).some(function (t) { return re.test(t); })) return true;
+        if (G.yardScroll < sc) break;
+      }
+      return false;
+    }
+    [[1280, 720], [1100, 640], [760, 640]].forEach(function (d) {
+      var tag = d.join('x') + ' yard', roomy = d[0] >= 1100;
+      size(d[0], d[1]); G.panel = 4; G.shipTab = 'status'; G.yardTab = 'fleet'; G.yardScroll = 0; H.frame(16);
+      ok(tag + ': you are docked beside them, on its FLEET tab', G.ship.docked === wRun.port && (H.texts || []).some(function (t) { return /^UNDER YOUR HANDS/.test(t); }));
+      /* She is the last ship of yours, so with the list at its end her
+       * rows are its last: TRADING, HER RUNS, STAND HER DOWN and no more. */
+      G.yardScroll = 1e6;
+      page(tag + '\'s FLEET tab with a trading ship and a free one');
+      var tx = H.texts || [], at = -1;
+      tx.forEach(function (t, k) { if (/^ALDER RUNNER  \u00b7  TRADING/.test(t)) at = k; });
+      ok(tag + ': TRADING, HER RUNS and STAND HER DOWN rows', tx.some(function (s) { return /\u00b7  TRADING/.test(s); }) && tx.some(function (s) { return /HER RUNS/.test(s); }) && tx.some(function (s) { return /STAND HER DOWN/.test(s); }));
+      ok(tag + ': those three and no sell, take-command, load, trade or send row for her', at >= 0 && /^   HER RUNS/.test(tx[at + 1]) && /^   \u25a0 STAND HER DOWN/.test(tx[at + 2]) &&
+         !/^\s|ALDER RUNNER/.test(tx[at + 3] || '') && tx.filter(function (t) { return /ALDER RUNNER/.test(t); }).length === 1, tx.slice(Math.max(0, at), at + 4).join(' | '));
+      ok(tag + ': and none of her rows can be pressed for anything else', !G.hotspots.some(function (h) { return /SELL|TRADE HER IN|TAKE COMMAND|LOAD|SEND/.test(h.hint || '') && /Runner|RUNNER/.test(h.hint || ''); }), G.hotspots.filter(function (h) { return /Runner|RUNNER/.test(h.hint || ''); }).map(function (h) { return h.hint; }).join(' | '));
+      /* Her first row is the design's wording and a yard row is one
+       * clipped line: with a long good it runs out of row at 1100. What is
+       * drawn is then the start of it, marked, and the click says the
+       * whole. The other two are whole wherever there is the room. */
+      var phase = FT.phaseOf(wRun, G.t), first = 'ALDER RUNNER  \u00b7  TRADING   \u00b7   ' + phase.replace(/^trading /, '');
+      ok(tag + ': her first row is what she is doing, whole or cut with a mark and never reworded',
+         at >= 0 && (tx[at] === first || (/\u2026$/.test(tx[at]) && first.indexOf(tx[at].slice(0, -1)) === 0)) && (d[0] < 1280 || tx[at] === first), tx[at]);
+      var spot = function (re) { return G.hotspots.filter(function (h) { return re.test(h.hint || ''); })[0]; };
+      WT.forget(); if (spot(/^ALDER RUNNER/)) spot(/^ALDER RUNNER/).fn();
+      ok(tag + ': and a click on it says the whole of it', WT.said(new RegExp('^Alder Runner is ' + phase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \u2014 you can hail her')), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+      WT.forget(); if (spot(/^   HER RUNS/)) spot(/^   HER RUNS/).fn();
+      ok(tag + ': a click on HER RUNS says her last runs, or that there are none yet', WT.said(/^Alder Runner has sold no load yet$/), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+      if (roomy) {
+        ok(tag + ': what she has made and what STAND HER DOWN will do are drawn whole',
+           tx[at + 1] === '   HER RUNS   \u00b7   ' + FT.madeWords(wRun, G.t) &&
+           tx[at + 2] === '   \u25a0 STAND HER DOWN   \u00b7   she finishes this run and berths at ' + wRun.merchant.leg.toName, tx.slice(Math.max(0, at), at + 3).join(' | '));
+      }
+      ok(tag + ': a TRADE ON row for the free ship', yardTo(/\u21c4 TRADE ON [\d,]+ cr/));
+      page(tag + '\'s FLEET tab, the free ship\'s TRADE ON rows');
+      var rowsT = (H.texts || []).filter(function (s) { return /\u21c4 TRADE ON [\d,]+ cr/.test(s); });
+      ok(tag + ': a TRADE ON row for the free ship (still there when the page was judged)', rowsT.length >= 1);
+      if (roomy) ok(tag + ': each says the run and its return a day, whole', rowsT.every(function (s) { return !/\u2026$/.test(s) && / % a day$/.test(s); }), rowsT.join(' | '));
+    });
+    /* THE YARD DRAWS EVERY FRAME, and a preview is the whole of her
+     * choosing (about 3 ms each on the machine that measured it,
+     * fleettrade.js TUNE): the free ship's rows are worked out once a
+     * second, as the desk's are, and not sixty times. */
+    yardTo(/\u21c4 TRADE ON [\d,]+ cr/); G.yardScroll += 3; H.frame(16);
+    var pv0 = FT.preview, asked = 0;
+    FT.preview = function () { asked++; return pv0.apply(this, arguments); };
+    try { for (var fr = 0; fr < 6; fr++) H.frame(16); } finally { FT.preview = pv0; }
+    ok('the yard: six frames ask for her previews once, not six times', asked <= FT.stakeSteps(G, wTr, G.t).length + 1, asked + ' previews in six frames');
+    var seenBefore = (H.texts || []).filter(function (t) { return /\u21c4 TRADE ON /.test(t); }).length;
+    G.ship.credits = FT.TUNE.leastStake - 1; H.frame(16);
+    var short = (H.texts || []).filter(function (t) { return /\u21c4 TRADE ON /.test(t); });
+    ok('the yard: but a purse that has just changed is not a second late', seenBefore > 1 && short.length === 1 && /you have [\d,]+ cr/.test(short[0]), short.join(' | '));
+    G.ship.credits = 250000; H.frame(16);
+    /* The yard's clicks, at the last size: TRADE ON gives the order, and
+     * STAND HER DOWN is pressed once and then cannot be. */
+    var hit = function (re) { var h = G.hotspots.filter(function (q) { return re.test(q.hint || ''); })[0]; if (h) h.fn(); return !!h; };
+    var purse = G.ship.credits; WT.forget();
+    ok('the yard: a click on TRADE ON gives the order and says so', hit(/\u21c4 TRADE ON /) && !!wTr.merchant && G.ship.credits === purse - wTr.merchant.stake &&
+       WT.said(new RegExp('^Tradewind trades on ' + wTr.merchant.stake.toLocaleString('en-US') + ' cr$')), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+    /* Tradewind is trading now as well and has the same three rows, above
+     * Alder Runner's: hers is the last STAND HER DOWN on the list. */
+    G.yardScroll = 1e6; H.frame(16); WT.forget();
+    var downs = G.hotspots.filter(function (h) { return /\u25a0 STAND HER DOWN/.test(h.hint || ''); });
+    if (downs.length) downs[downs.length - 1].fn();
+    ok('the yard: a click on STAND HER DOWN stands her down after this run, and says where and when', downs.length === 2 && wRun.merchant && wRun.merchant.stop === true && !wTr.merchant.stop &&
+       WT.said(new RegExp('^Alder Runner will stand down at ' + wRun.merchant.leg.toName + ' in ')), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+    /* WHEN, AS HER ROW SAYS IT (2026-12-29). The click said it through the
+     * log's age ("in 1d", whole days rounded down, or "15h") under a row
+     * that said "alongside in 41 h": found by a look at the running game.
+     * Both are FleetTrade.span now, so the same instant reads the same. */
+    var whenRow = /alongside in ([\d.]+ (?:min|h|d))/.exec(FT.phaseOf(wRun, G.t));
+    ok('the yard: and says when in the words her row uses', !!whenRow && whenRow[1] === FT.span(wRun.merchant.leg.arrive - G.t) &&
+       WT.said(new RegExp('^Alder Runner will stand down at ' + wRun.merchant.leg.toName + ' in ' + whenRow[1].replace('.', '\\.') + '$')), (whenRow && whenRow[1]) + ' // ' + (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
+    page('the yard\'s FLEET tab, a trading ship standing down');
+    var rowsD = (H.texts || []).filter(function (t) { return /^   \u25a0 STAND HER DOWN/.test(t); });
+    ok('the yard: then her row says so and cannot be pressed again', rowsD.length === 2 && /^   \u25a0 STAND HER DOWN   \u00b7   standing down after this run$/.test(rowsD[1]) &&
+       G.hotspots.filter(function (h) { return /STAND HER DOWN/.test(h.hint || ''); }).length === 1, rowsD.join(' | '));
+  } finally {
+    if (wRun.merchant) FT.endFor(G, wRun, G.t, 'stood down');
+    if (wTr.merchant) FT.endFor(G, wTr, G.t, 'stood down');
+    Fl.remove(G, wTr.id); Fl.remove(G, wRun.id);
+    G.ship.credits = purse0; G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0;
   }
 })();
 console.log('  (' + pages + ' pages, ' + drawn + ' pieces of text)');

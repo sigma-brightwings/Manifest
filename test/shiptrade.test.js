@@ -641,5 +641,22 @@ if (law) {
   G.wanted = {};
 }
 
+section('shortfalls at a star you are not in');
+(function () {
+  var home = galaxy.home, G = makeG(home), t0 = 1000;
+  var away = galaxy.stars.filter(function (s) { return s.id !== home.id && systemFor(s).ports.some(function (p) { return p.market; }); })[0];
+  var farSys = systemFor(away), P = farSys.ports.filter(function (p) { return p.market; })[0], C = P.market.order[0];
+  farSys.ports.concat(G.sys.ports).forEach(function (p) { if (p.market) p.market.shorts = []; });
+  G.shipTrade = { shorts: [{ star: away.id, port: P.id, cid: C, qty: 10, at: t0, period: 86400 }] };
+  ST.attach(G, farSys, t0, { star: away.id, keep: true });
+  check('a far star\'s shortfalls are attached to its own markets', farSys.byId[P.id].market.shorts.length === 1);
+  ST.attach(G, G.sys, t0);
+  check('and not to the star you are in', G.sys.ports.every(function (p) { return !p.market || !(p.market.shorts || []).length; }));
+  ST.attach(G, farSys, t0 + 100 * 86400, { star: away.id, keep: true });
+  check('attached without pruning: the saved list is as it was', G.shipTrade.shorts.length === 1 && farSys.byId[P.id].market.shorts.length === 1);
+  ST.attach(G, G.sys, t0 + 100 * 86400);
+  check('entering a system still prunes', G.shipTrade.shorts.length === 0);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);
