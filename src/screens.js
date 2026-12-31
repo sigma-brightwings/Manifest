@@ -8333,7 +8333,7 @@
     if (boardView.port !== boardKey) { boardView.port = boardKey; boardView.top = 0; }
     boardView.top = Math.max(0, Math.min(offers.length - 1, boardView.top));
     var oy = top + pad + 40, boardY0 = oy - 14, boardBottom = top + pad + colH - 6, shownB = 0;
-    var sawCampaignBoardHdr = false, sawContractBoardHdr = false;
+    var sawCampaignBoardHdr = false, sawContractBoardHdr = false, paneSpills = false;
     for (var o = boardView.top; o < offers.length; o++) {
       var off = offers[o];
       if (oy + 58 > boardBottom) break;
@@ -8460,8 +8460,19 @@
         }
         ctx.restore();
         oy += lines.length * 13 + 18;
+        /* AN OPEN DETAIL STAYS ON THE BOARD (2026-12-31). The row test at
+         * the head of this loop knows nothing of the pane, so DETAILS
+         * opened on a low row printed its long form down past the board's
+         * foot and through the "N more" line: seen at 760 wide with the
+         * link buoy's fuel contract, whose long form is where its state
+         * is said whole, and true of any contract on any board. The board
+         * now moves up a row a frame until the pane is clear of the foot
+         * (and of the "N more" line when there is one), or until its row
+         * is the first one showing, where it has all the room there is. */
+        if (oy - 18 > boardBottom - 14 && o > boardView.top) paneSpills = true;
       }
     }
+    if (paneSpills) { boardView.top = Math.min(offers.length - 1, boardView.top + 1); }
     var hiddenAbove = boardView.top, hiddenBelow = offers.length - boardView.top - shownB;
     boardView.below = hiddenBelow;     // the wheel stops once the last row is showing
     if (hiddenAbove > 0 || hiddenBelow > 0) {

@@ -336,6 +336,67 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     });
   } finally { G.t = t0; G.relaysGone = gone0; G.panel = 0; }
 })();
+/* THE LINK BUOY'S OTHER TWO LINES, AS DRAWN (2026-12-31, the whole-branch
+ * review of link buoy stage 1). Two sentences that stage changed were held
+ * only as strings, never as what reached the page.
+ *
+ * The fuel contract. Its headline ends ' - the price chain is BROKEN here'
+ * or ' - it fails in N days', and the board's row holds about 60
+ * characters at 1280 wide and 19 at 760, so that clause was cut at both
+ * and no page said it. The fact is now also a sentence of the contract's
+ * long form, which wraps behind DETAILS: it has to be there whole at both
+ * sizes, in both states. The row itself is still cut, as every long
+ * headline is at 760, and this says so rather than pretending otherwise.
+ *
+ * Her own com-sat row. With the buoy dark it ends '  ·  link buoy here
+ * DARK - price chain broken'. The channel pane wraps it (the change of
+ * 2026-12-28), so it is whole at 760 on two lines; held here with a
+ * com-sat in orbit and live, which is its longest form. */
+(function () {
+  var Cs = global.Comsats, DAY = 86400, t0 = G.t, desc0 = G.missionDesc, sats0 = G.ship.comsats, list0 = G.comsats, dock0 = G.ship.docked, off0 = G.ship.dockOffset, ml = null;
+  for (var j = 0; j < 60 && !ml; j++) ml = Cs.lapse(G.here.id, Cs.UPLINK, j);
+  function flat(x) { return String(x).replace(/\s+/g, ' '); }
+  try {
+    var port = global.Gen.mainPort(G.sys);
+    global.Sim.dockShip(G.ship, port, G.sys, G.t); G.ship.docked = port.id;
+    [[ml.from - 5 * DAY, 'The Mirven link buoy runs out of fuel in 5 days, and the price chain breaks here when it does.', 'failing'],
+     [ml.from + DAY, 'The Mirven link buoy is DARK: the price chain is broken here until it is fuelled.', 'dark']].forEach(function (c) {
+      G.t = c[0];
+      var off = global.Missions.boardAt(port, G.sys, G.galaxy, G.here, G.t, G).filter(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; })[0];
+      [[1280, 720], [760, 640]].forEach(function (d) {
+        var sz = d.join('x');
+        size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F7'); G.missionDesc = off ? off.id : null; H.frame(16);
+        var all = flat((H.texts || []).join(' '));
+        ok(sz + ': the buoy\'s fuel contract is on the board, ' + c[2], !!off && (H.texts || []).some(function (t) { return /^4t RTG fuel for the/.test(t); }), off && off.text);
+        ok(sz + ': its long form says the state whole, ' + c[2], all.indexOf(c[1]) >= 0, (H.texts || []).filter(function (t) { return /link buoy|price chain/i.test(t); }).join(' / '));
+        /* The whole page is judged at 1280. At 760 the standing column on the left prints a
+         * bounty through a faction's standing, which is older than the buoy and not its
+         * page's business; there the long form alone is judged, against everything. */
+        if (d[0] === 1280) page(sz + ' contracts, the link buoy\'s fuel, ' + c[2]);
+        else {
+          for (var q = 0; q < 4; q++) H.frame(200);
+          var words = off.desc.split(' ').slice(0, 3).join(' '), hits = overlaps().hits, mine = hits.filter(function (h) { return /link buoy|price chain|rtg fuel|until it is|when it does|Fee \d|hull to put/.test(h) || h.indexOf(words) >= 0; });
+          ok(sz + ' contracts, the long form of the link buoy\'s fuel, ' + c[2] + ': no text over it', flat((H.texts || []).join(' ')).indexOf(c[1]) >= 0 && mine.length === 0, mine.slice(0, 2).join('; ') + ' (' + hits.length + ' elsewhere)');
+        }
+      });
+    });
+    G.missionDesc = desc0; G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0; H.frame(16);
+    G.t = ml.from + DAY; G.ship.comsats = 3;
+    G.comsats = [{ star: G.here.id, body: G.sys.buoy.parentBody.id, at: ml.from - 3 * DAY, fuelTo: ml.to + 300 * DAY }];
+    [[1280, 720], [760, 640]].forEach(function (d) {
+      var sz = d.join('x');
+      size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F4'); H.frame(16);
+      var list = Sc.commsContacts(), at = -1;
+      list.forEach(function (k, n) { if (k.kind === 'mysat') at = n; });
+      G.commsSel = at; H.frame(16);
+      var all = flat((H.texts || []).join(' ')), want = at >= 0 ? flat(list[at].who) : '';
+      ok(sz + ': her com-sat row is LIVE and ends with the dark buoy', /LIVE, \d+ stars? \u00b7 link buoy here DARK - price chain broken$/.test(want), want);
+      ok(sz + ': and it is drawn whole', !!want && all.indexOf(want) >= 0, (H.texts || []).filter(function (t) { return /aboard|chain broken/.test(t); }).join(' / '));
+      ok(sz + ': not cut with an ellipsis', !(H.texts || []).some(function (t) { return /(aboard|link buoy).*\u2026$/.test(t); }));
+      page(sz + ' comms, her com-sats with the buoy dark');
+    });
+  } finally { G.t = t0; G.missionDesc = desc0; G.ship.comsats = sats0; G.comsats = list0; G.ship.docked = dock0; G.ship.dockOffset = off0; G.panel = 0; }
+})();
 /* THE ROLL OF THE LOST, AND THE SHIP THAT DID IT (2026-12-28, Follow me
  * stage 2). The people killed when a pod of yours is destroyed are a roll
  * on the Fleet tab, under your ships, in both forms of the tab; one of

@@ -85,9 +85,11 @@ check('T on a locked buoy says there is no berth', said(/^No berth on a link buo
 check('and assigns no clamp and starts no approach', G.dockTarget === null && !G.autodock);
 H.key('t');
 check('a second T is the same answer', said(/^No berth on a link buoy\.$/) && !G.autodock, G.message);
-/* The camera's focus is a dock candidate too. */
-G.focus = b; G.message = ''; H.key('t');
-check('tracked by the camera and unlocked, T does not take it for a station', !said(/Docking clamp assigned/) && G.dockTarget === null && !G.autodock, G.message);
+/* The camera's focus is a dock candidate too. The lock comes off first (2026-12-31, the
+ * whole-branch review): with the buoy still locked the refusal above answered before the
+ * focus was ever asked, and this check passed with the focus guard taken out of main.js. */
+G.navTarget = null; G.dockTarget = null; G.autodock = null; G.focus = b; G.message = ''; H.key('t');
+check('tracked by the camera and unlocked, T does not take it for a station: it asks for a lock', said(/^Lock a station to dock/) && G.dockTarget === null && !G.autodock, G.message);
 G.focus = null;
 /* Intercepted, then T: the third road (the hand-over at src/main.js:4221). */
 standOff(30); G.navTarget = { kind: 'body', id: b.id }; G.message = ''; H.key('i'); run(3);
@@ -171,6 +173,30 @@ try {
   painted = []; G.relaysGone = null; standOff(2000); H.frame(16);
   check('2,000 km off it is a mark, not a mesh', painted.indexOf(mu) < 0);
 } finally { R.paintMesh = paint0; G.relaysGone = null; }
+
+console.log('\n--- a world whose farthest child is the buoy ---');
+/* 2026-12-31, the whole-branch review. At Mirven I the highport orbits beyond the buoy
+ * (17.8 radii against 14), so the frame above is the same with or without the camera's
+ * skip. Here the buoy is the farthest thing about its world, which is the common case
+ * (most of kawartha's buoys), and the skip is what keeps the world framed by its ports. */
+var outer = null;
+G.galaxy.stars.forEach(function (st) {
+  if (outer || !st.factionId || st.id === G.here.id) return;
+  var s2 = global.Gen.generateSystem(st.seed, global.Galaxy.systemOpts(G.galaxy, st)), b2 = s2 && s2.buoy; if (!b2) return;
+  var kids = b2.parentBody.children.filter(function (c) { return c.orbit && !c.buoy; });
+  if (kids.length && kids.every(function (c) { return c.orbit.a < b2.orbit.a * 0.9; })) outer = st;
+});
+check('such a world exists on kawartha', !!outer, outer && outer.name);
+if (outer) {
+  G.enterSystem(outer, { fresh: true }); clear(); G.navTarget = null; run(2);
+  var ob = G.sys.buoy, oh = ob.parentBody, ofar = 0;
+  oh.children.forEach(function (c) { if (c.orbit && !c.buoy) ofar = Math.max(ofar, c.orbit.a); });
+  guard = 0; G.followShip = true; G.focus = null;
+  do { H.key('Tab'); guard++; } while (G.focus !== oh && guard < 400);
+  check('Tab frames it by its farthest port, and not at three times the buoy\'s orbit', G.focus === oh && ofar > 0 && ofar < ob.orbit.a &&
+    Math.abs(G.cam.dist - ofar * 3) < 1e-6 && G.cam.dist !== ob.orbit.a * 3, G.cam.dist + ' against buoy ' + ob.orbit.a * 3 + ' and ports ' + ofar * 3);
+  G.focus = null; G.followShip = true;
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

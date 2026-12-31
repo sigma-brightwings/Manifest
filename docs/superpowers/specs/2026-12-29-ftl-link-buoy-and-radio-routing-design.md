@@ -2435,9 +2435,11 @@ kawartha / ontario / manifest, held by `test/linkbuoy.test.js`:
 - 221 / 216 / 222 claimed stars, each with exactly one buoy; no unclaimed
   system has one.
 - The innermost-planet fallback is taken 0 / 0 / 0 times in a generated
-  system. It is held on a system built by hand, whose every market is
-  classified: the buoy stands over the innermost planet there and no fuel
-  contract is posted.
+  system on these three seeds (not on every seed: see Beta Noynx below,
+  added 2026-12-31). It is held on a system built by hand, whose every
+  market is classified, and on Beta Noynx (seed `tut-3`) as generated: the
+  buoy stands over the innermost planet there and no fuel contract is
+  posted.
 - The lowest orbit is 7.96 / 5.87 / 6.43 host radii; none is under 3.
 - The contract's port is the one it named before in every system but one:
   Belolm (ontario), where it named the classified naval berth Terminus
@@ -2491,6 +2493,34 @@ clean.
 - **The scope's `mast` shape is held by no test, and the three marks only
   so far as that each draws in strokes.** What they look like is unheld.
 - **`<N> t RTG fuel` is written `4t`,** the board's own form.
+- **The contract's last clause is not readable on the board's row, so the
+  long form says it too** (found by the whole-branch review, 2026-12-31).
+  Section 1 fixes the headline, which runs 76 to about 98 characters; the
+  row holds about 60 at 1280 wide and 19 at 760, so ` - the price chain is
+  BROKEN here` and ` - it fails in <N> days` were cut at every size. The
+  headline is kept as section 1 writes it. The fact is also a sentence of
+  the long form behind DETAILS, which wraps: `The <Star> link buoy is DARK:
+  the price chain is broken here until it is fuelled.` and `The <Star> link
+  buoy runs out of fuel in <N> days, and the price chain breaks here when
+  it does.` Held as drawn at 1280 and 760 by `test/textoverlap.test.js`,
+  with the com-sat row's dark line, which the channel pane already wrapped.
+  Putting the state first in a shorter headline was the review's other
+  remedy; it was not taken because it rewrites words section 1 fixes, and
+  no headline fits 19 characters. With it the board gained a rule of its
+  own: an open DETAILS pane moves the board up until it is clear of the
+  foot.
+- **"The innermost-planet fallback is taken 0 / 0 / 0 times" is true of
+  the three seeds and not of the generator** (the same review). A
+  restricted star whose every market wears navy or Syndicate livery has
+  all of them classified, so it has no main port: Beta Noynx on seed
+  `tut-3` and Unranai on seed `x2`, two in nine other seeds. There the
+  buoy stands over the innermost planet and no fuel contract is posted,
+  as section 1 says for a system with no such port; before stage 1 such a
+  system got the contract, to a classified berth, so a lapse there can now
+  only be waited out. The rule is kept as designed and is held on Beta
+  Noynx as generated (`test/linkbuoy.test.js`). Whether such a system
+  should name one of its standing classified berths (`classified.host`,
+  which no `reveal` gates) is a design question for the owner.
 - **The NAV page's flag** is read by `Comsats.buoyFlag`, which is
   `star.factionId`; the flag reader of section 6 is a later stage's, and
   this is the one line it takes over.

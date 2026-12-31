@@ -474,6 +474,10 @@
   function reasonPhrase(offer, f) {
     if (offer.type === 'courier') return null;
     if (offer.type === 'passage' && offer.reason) return offer.reason;   // the holiday trade says why
+    /* The link buoy's fuel (2026-12-31): the offer says what fails and
+     * what that breaks, in a sentence of its own (see the uplink offer in
+     * boardAt for why it is here and not only in the headline). */
+    if (offer.relayLapse && offer.reason) return offer.reason;
     if (offer.type === 'disposal') {
       return f.role === 'reprocessing'
         ? 'They hold the licence for it, and nobody nearer does.' : null;
@@ -1123,8 +1127,32 @@
      * Lowgate Landing there. The fleet's port was told by Combat.fleetPort;
      * the generator's rule tells it from the same two facts (p.fleet, the
      * carrier role) without asking Combat, so this no longer reads it.
-     * With no main port (none measured in a generated system) no contract
-     * is posted, as before. */
+     * With no main port no contract is posted. That was written here on
+     * 2026-12-29 as "none measured in a generated system ... as before",
+     * and both halves were wrong (the whole-branch review, 2026-12-31).
+     * None was measured on kawartha, ontario and manifest only: a
+     * restricted star whose every market wears navy or Syndicate livery
+     * has all of them classified, and two such were found in nine other
+     * seeds (Beta Noynx on tut-3, Unranai on x2). And it is not as
+     * before: the old rule had no classified test, so those systems did
+     * get the contract, to a classified berth. Now they get none, the
+     * buoy stands over the innermost planet (the design's rule where
+     * there is no main port), and a lapse there can only be waited out
+     * until the tender comes. Whether such a system should name one of
+     * its standing classified berths instead is a design question left
+     * open; held as it is by linkbuoy.test.js on Beta Noynx.
+     *
+     * THE LONG FORM SAYS IT WHOLE (2026-12-31, the same review). The
+     * headline below runs 76 to about 98 characters and the board's row
+     * holds about 60 at 1280 wide and 19 at 760, so its last clause, the
+     * one that says the price chain is broken or when the buoy fails,
+     * was cut on the page a pilot reads it on at every size. The old
+     * line was cut at the same widths, so nothing got worse; the new
+     * words simply never arrived. The headline keeps the wording the
+     * design fixed, and the same fact is now also a sentence of the long
+     * form (`reason`, read by reasonPhrase), which the board and ACTIVE
+     * CONTRACTS wrap behind DETAILS at any width and which is carried on
+     * a signed contract. Held as drawn by textoverlap.test.js. */
     var U = Cs.lapsePosted(G, here.id, Cs.UPLINK, t);
     if (U && here.factionId) {
       var main = global.Gen && global.Gen.mainPort ? global.Gen.mainPort(sys) : null;
@@ -1138,7 +1166,10 @@
           pay: Math.round(ut * Eco.BY_ID.rtgfuel.base * RELAY_PAY_PER_T * 1.5),
           deadline: U.to,
           core: ut + 't RTG fuel for the ' + here.name + ' link buoy, to ' + main.name +
-                (udark ? ' - the price chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days')
+                (udark ? ' - the price chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days'),
+          reason: udark ? 'The ' + here.name + ' link buoy is DARK: the price chain is broken here until it is fuelled.'
+                        : 'The ' + here.name + ' link buoy runs out of fuel in ' + (function (d) { return d + (d === 1 ? ' day' : ' days'); })(Math.max(1, Math.ceil((U.from - t) / 86400))) +
+                          ', and the price chain breaks here when it does.'
         });
         ctxs.push({ fromPort: port, toPort: main, sys: sys });
       }

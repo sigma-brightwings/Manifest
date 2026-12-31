@@ -103,12 +103,41 @@ happened in one system of the three seeds measured: at Belolm on seed
 took the job was sent to a port the chart does not admit to. It now names
 the civil port there, and a classified port is never chosen anywhere.
 
+That has a cost in the few systems where every port with a market is a
+classified one (a restricted star whose berths are all the navy's or the
+Syndicate's). None is on the three seeds first measured; a wider look on
+2026-12-31 found two in nine other seeds, Beta Noynx on seed `tut-3` and
+Unranai on seed `x2`. Such a system used to get the contract, to one of
+its classified berths. It now gets none: the buoy there stands over the
+innermost planet, and when it goes dark there is no load to carry and the
+lapse runs until the tender comes.
+
 The contract's words changed with it. It names the buoy by its star (`4t
 RTG fuel for the <Star> link buoy, to <port>`), because a board can list
 work for more than one system, and when the buoy is already dark it says
 which chain is broken: the price chain. The buoy stands over the world of
 the very port the load is delivered to, by one shared rule, so the two
-cannot name different places.
+cannot name different places. The line you are given on delivery names the
+buoy too (`the <Star> link buoy is lit again`); a contract signed before
+this build keeps the words it was signed with.
+
+Where you read that (corrected 2026-12-31): not on the board's row. The
+headline is longer than the row at every window size, as the old one was,
+so its last words are cut there, after about sixty characters at 1280 wide
+and about nineteen at 760. The same fact is now a sentence of the contract's long
+form, behind DETAILS on the board and on your active contracts, where it
+wraps and is whole at any size: `The <Star> link buoy is DARK: the price
+chain is broken here until it is fuelled.`, or before it fails, `The
+<Star> link buoy runs out of fuel in N days, and the price chain breaks
+here when it does.`
+
+### Fixed (2026-12-31, a contract's DETAILS could print past the foot of the board)
+
+Opening DETAILS on a row low on the contracts board drew the long form
+down through the board's foot and its "N more" line, at any window size
+and for any contract; it showed at 760 wide with the link buoy's fuel
+contract. The board now moves up, a row at a time, until the open detail
+is clear of the foot or its row is the first one showing.
 
 ### Saves (2026-12-29)
 

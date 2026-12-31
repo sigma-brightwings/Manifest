@@ -17634,7 +17634,7 @@
    * Why it is built from the relay's primitives (Render.box, Render.tube,
    * Render.mergeMesh) and from nothing else: it has to draw with no GPU.
    * The owner decided on 2026-12-29 that the game is built mostly for
-   * Electron and that 3D must still work without one, so a thing every
+   * Electron and that 3D must still work without a GPU, so a thing every
    * claimed system has cannot be a model only the GL layer can show. Like
    * the relays it is queued to GLWorld when that is live and painted by
    * Render.paintMesh when it is not.

@@ -183,6 +183,11 @@ check('Belolm: the contract no longer names the classified naval berth', !!early
 check('and its port is on the buoy\'s planet', planetOf(bs.byId[early.toPortId]) === bs.buoy.parentBody);
 check('ahead of the lapse it says so', early.core === '4t RTG fuel for the Belolm link buoy, to Lowgate Landing - it fails in 5 days', early.core);
 check('in the lapse it says the price chain is broken', late.core === '4t RTG fuel for the Belolm link buoy, to Lowgate Landing - the price chain is BROKEN here', late.core);
+/* 2026-12-31, the whole-branch review: the board's row holds about 60 characters at 1280
+ * wide and 19 at 760, so the end of either headline is cut there and the clause that says
+ * what is wrong was never drawn. The long form behind DETAILS wraps, and says it whole. */
+check('ahead of the lapse the long form says when it fails and what breaks', early.desc.indexOf(' The Belolm link buoy runs out of fuel in 5 days, and the price chain breaks here when it does. ') > 0, early.desc);
+check('in the lapse the long form says it is dark and which chain is broken', late.desc.indexOf(' The Belolm link buoy is DARK: the price chain is broken here until it is fuelled. ') > 0, late.desc);
 check('the lapse it fixes is the same one, named for the buoy', early.id === 'rt|' + bl.key && early.relayLapse.bodyName === 'the Belolm link buoy' && early.tonnes === Cs.RTG_LOAD_T);
 /* Review Focus 5. */
 var odd = { moon: 0, hold: 0, wrong: [] };
@@ -203,6 +208,20 @@ var fb = Gen.attachLinkBuoy(bare, new RNG(kaw.home.seed), opts(kaw, kaw.home));
 var inner = bare.bodies.filter(function (b) { return b.kind === 'planet' && b.orbit; }).sort(function (a, b) { return a.orbit.a - b.orbit.a; })[0];
 check('there the buoy stands over the innermost planet', !!fb && fb.parentBody === inner);
 check('and no fuel contract is posted', !Ms.boardAt(bare.ports[0], bare, kaw, kaw.home, firstLapse(kaw.home).from + DAY, {}).some(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; }));
+/* 2026-12-31, the whole-branch review. "None measured" was true of the three seeds above
+ * and not of the generator: a restricted star whose every market wears navy or Syndicate
+ * livery has all of them classified (generate.js buildBlackSites), and two were found in
+ * nine other seeds. Beta Noynx on seed tut-3 is one, held here as generated, not built by
+ * hand. Before this stage the contract there named a classified berth; now none is posted
+ * and the lapse runs its length, which is the design's rule (spec, Host) met for real. */
+var t3 = Galaxy.build('tut-3'), bn = t3.stars.filter(function (s) { return s.name === 'Beta Noynx'; })[0], bnS = bn && build(t3, bn);
+var bnMk = bnS ? bnS.ports.filter(function (p) { return p.market; }) : [];
+check('Beta Noynx (seed tut-3) is a generated system whose every market is classified', !!bn && !!bn.factionId && bnMk.length > 0 && bnMk.every(function (p) { return !!p.classified; }), bnMk.length + ' markets');
+var bnIn = bnS.bodies.filter(function (b) { return b.kind === 'planet' && b.orbit; }).sort(function (a, b) { return a.orbit.a - b.orbit.a; })[0];
+check('it has no main port, and its buoy stands over the innermost planet', Gen.mainPort(bnS) === null && !!bnS.buoy && bnS.buoy.parentBody === bnIn && bnS.buoy.orbit.a >= L.MIN_RADII * bnIn.radius);
+var bnL = firstLapse(bn), bnOld = oldMain(bnS);
+check('the rule as it stood would have sent the load to a classified berth there', !!bnOld && !!bnOld.classified, bnOld && bnOld.name);
+check('no desk in it posts the fuel contract, ahead of the lapse or in it', bnMk.every(function (p) { return [bnL.from - 5 * DAY, bnL.from + DAY].every(function (t) { return !Ms.boardAt(p, bnS, t3, bn, t, {}).some(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; }); }); }));
 
 
 var Ic = require('../src/icons.js');
