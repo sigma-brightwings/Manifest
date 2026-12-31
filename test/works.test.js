@@ -162,6 +162,15 @@ ROLES.forEach(function (r) {
   ok(Object.keys(rows).every(function (c) { return isFinite(rows[c].cap) && rows[c].cap > 0; }), 'and every shelf it adds is a number');
 })();
 
+/* ---- at a warship yard ----------------------------------------------------- */
+(function () {
+  /* Belolm on seed ontario: a yard whose naval berths are all off the chart. */
+  var g = Galaxy.build('ontario'), st = g.stars.filter(function (x) { return x.name === 'Belolm'; })[0];
+  var sys = Gen.generateSystem(st.seed, Galaxy.systemOpts(g, st));
+  var navy = sys.ports.filter(function (p) { return p.livery === 'navy' && p.forceRole && Eco.WORKS[p.forceRole]; });
+  ok(st.restricted && navy.length > 0 && navy.every(function (p) { return p.classified && p.classified.unlisted; }), 'the navy\'s own works at a warship yard is off the chart like its berths');
+})();
+
 /* ---- missile crates --------------------------------------------------------- */
 (function () {
   var hull = Object.keys(Combat.HULLS).filter(function (h) { return Combat.HULLS[h].rackSlots === 1; })[0];

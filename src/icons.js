@@ -48,6 +48,12 @@
     if (!e) return null;
     var o = e.obj;
     if (e.kind === 'ship') return shipKind(o);
+    /* THE FTL LINK BUOY (2026-12-29). It is a station-kind body and not a
+     * port, so it is caught here, before the line below would hand it to
+     * portKind and mark it as a station with a desk. The COMMS row carries
+     * the buoy's state and its mark is that state; the nav list's entry
+     * carries none and shows the plain mark. */
+    if (e.kind === 'buoy' || (o && o.buoy)) return e.state === 'down' ? 'buoy-down' : e.state === 'gone' ? 'buoy-gone' : 'buoy';
     if ((e.kind === 'station' || e.kind === 'body') && o && o.kind === 'station') return portKind(o, sys);
     if (e.kind === 'mysat') return 'mysat';
     if (e.kind === 'incident') return e.help ? 'incident' : 'incident-over';
@@ -73,6 +79,18 @@
     if (fill) ctx.fillRect(cx - b, cy - b, b * 2, b * 2); else ctx.strokeRect(cx - b, cy - b, b * 2, b * 2);
     ctx.strokeRect(cx - b - wl - 0.8, cy - wh, wl, wh * 2);
     ctx.strokeRect(cx + b + 0.8, cy - wh, wl, wh * 2);
+  }
+
+  /* The link buoy's mast (2026-12-29): the sat shape sits raised on a
+   * stroke that runs down to a foot bar, so it is not taken for a relay.
+   * Returns the centre the sat shape is drawn at. */
+  function buoyMast(ctx, cx, cy, r) {
+    var top = cy - r * 0.32;
+    ctx.beginPath();
+    ctx.moveTo(cx, top + r * 0.38); ctx.lineTo(cx, cy + r * 0.95);
+    ctx.moveTo(cx - r * 0.5, cy + r * 0.95); ctx.lineTo(cx + r * 0.5, cy + r * 0.95);
+    ctx.stroke();
+    return top;
   }
 
   function draw(ctx, kind, cx, cy, r, ink) {
@@ -214,6 +232,29 @@
         satShape(ctx, cx, cy, k, false);
         ctx.beginPath(); ctx.moveTo(cx - k, cy + k * 0.8); ctx.lineTo(cx + k, cy - k * 0.8); ctx.stroke();
         break;
+      /* THE FTL LINK BUOY (2026-12-29): the relay's shape on a mast, in
+       * the relay's three states so a pilot who knows one reads the other. */
+      case 'buoy':
+        satShape(ctx, cx, buoyMast(ctx, cx, cy, k), k, true); break;
+      case 'buoy-down':
+        /* Hollow, with a slash: there, but dark. */
+        ctx.globalAlpha *= 0.75;
+        satShape(ctx, cx, buoyMast(ctx, cx, cy, k), k, false);
+        ctx.beginPath(); ctx.moveTo(cx - k, cy + k * 0.5); ctx.lineTo(cx + k, cy - k * 1.1); ctx.stroke();
+        break;
+      case 'buoy-gone': {
+        /* Gone but expected: the mast still stands, the body's place is
+         * dashed and the wings drift, as for a relay. */
+        var bt = buoyMast(ctx, cx, cy, k);
+        ctx.setLineDash([1.5, 1.6]);
+        ctx.strokeRect(cx - k * 0.38, bt - k * 0.38, k * 0.76, k * 0.76);
+        ctx.setLineDash([]);
+        ctx.save(); ctx.translate(cx - k * 1.0, bt - k * 0.45); ctx.rotate(-0.5);
+        ctx.strokeRect(-k * 0.28, -k * 0.3, k * 0.56, k * 0.6); ctx.restore();
+        ctx.save(); ctx.translate(cx + k * 1.0, bt + k * 0.45); ctx.rotate(0.6);
+        ctx.strokeRect(-k * 0.28, -k * 0.3, k * 0.56, k * 0.6); ctx.restore();
+        break;
+      }
       case 'sat-gone':
         /* Gone but expected: the body's place dashed, the wings drifting. */
         ctx.setLineDash([1.5, 1.6]);

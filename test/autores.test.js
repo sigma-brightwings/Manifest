@@ -21,6 +21,7 @@
  *     the choice is kept for the next start.
  */
 var H = require('./headless-boot.js');
+H.lazy = true;   // frames nobody reads are not drawn: measured for this file, see headless-boot.js (2026-12-29)
 var pass = 0, fail = 0;
 function check(n, c, d) { if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); } else { fail++; console.log('  FAIL ' + n + (d ? '   ' + d : '')); } }
 

@@ -83,6 +83,17 @@
     });
     return sys.wars;
   }
+  /* Finish the sum now if it is not done, for a caller that cannot wait for
+   * tick to get there: a ship trading for you (tradingfirm.js book). A second
+   * or two, once a load, and only if a run falls due in the first minute
+   * after it. */
+  function settle(G) {
+    var Wr = W();
+    if (!Wr || !G || !G.galaxy || !G.galaxy.rivals || !(G.t >= Wr.EARLIEST) || Wr.ready(G.galaxy)) return false;
+    Wr.summaries(G.galaxy);
+    apply(G.galaxy, G, G.sys, G.here, G.t);
+    return true;
+  }
   /* The war this system is in now, the nearest front first, or null. */
   function here(sys, t) {
     var l = ((sys && sys.wars) || []).filter(function (w) { return w.t0 <= t && t < w.t1; });
@@ -182,7 +193,7 @@
 
   var Warfront = {
     FAR: FAR, NEAR_LY: NEAR_LY, WORTH: WORTH, STEP: STEP, PUSH: PUSH, nearness: nearness,
-    touching: touching, apply: apply, tick: tick, here: here, needs: needs, supplied: supplied, word: word, line: line,
+    touching: touching, apply: apply, settle: settle, tick: tick, here: here, needs: needs, supplied: supplied, word: word, line: line,
     _reset: function () { needCache = {}; }
   };
   global.Warfront = Warfront;

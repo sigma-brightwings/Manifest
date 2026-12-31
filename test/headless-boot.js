@@ -6,7 +6,49 @@
  * "seconds" without waiting for them. */
 var path = require('path');
 var ROOT = path.resolve(__dirname, '..').replace(/\\/g, '/');
-var listeners = {}, rafQueue = [], H = { clock: 0, calls: {} };
+var listeners = {}, rafQueue = [], H = { clock: 0 };
+/* FRAMES NOBODY READS NEED NOT BE DRAWN (2026-12-29). A play test cranks
+ * H.frame hundreds of times to let the game's time pass and then reads
+ * one screen; the drawing of all the others went into this stub and was
+ * thrown away, and it was close to half of what such a test cost. A test
+ * that sets H.lazy = true has a frame updated and its drawing OWED
+ * (main.js, G.skipDraw), and paid the moment the harness can tell that
+ * somebody is looking:
+ *
+ *   - a read of H.texts, H.calls or H.textBoxes;
+ *   - any key, click or other event, since a click lands on what the last
+ *     draw laid out;
+ *   - every DRAW_EVERY-th frame in a row regardless, so a state that
+ *     throws only when drawn is still met, at an eighth of the price.
+ *
+ * IT IS ASKED FOR, FILE BY FILE, AND NOT THE RULE, and that was measured.
+ * Made the rule, 23 of the 75 files that boot through here came out
+ * different, 19 of them red and 4 passing with other numbers: they read
+ * what drawing leaves behind by roads the harness cannot see - their own
+ * counters wrapped round the canvas (fieldswitch: '0 strokes'), a hit
+ * box off Screens (clipboard, fleetdesk), the camera the draw aims
+ * (gravkey), the GL queue (glquiet). Those failed loudly; the fear is
+ * the one that would pass quietly, a 'nothing is drawn here' that is
+ * true because nothing was drawn. So a file is switched over only where
+ * the saving was worth having AND its whole output, every line and every
+ * number in it, came out the same both ways (MANIFEST_DRAW_OWED=1 turns
+ * it on for any file, to make that comparison; MANIFEST_DRAW_ALL=1 turns
+ * it off for all). Before switching another file over, do the same.
+ *
+ * An owed frame is drawn from the state its update left, which is what
+ * it would have drawn - unless the test changed the game by hand in
+ * between (H.G.panel = 3, then a read), where it draws the changed game:
+ * call H.draw() before the change if the old picture is the point. */
+var DRAW_EVERY = 8, owedRun = 0, kept = { texts: [], calls: {}, textBoxes: [] };
+function payDraw() { if (H.G && H.G.drawOwed) H.G.drawNow(); }
+['texts', 'calls', 'textBoxes'].forEach(function (k) {
+  Object.defineProperty(H, k, { enumerable: true,
+    get: function () { payDraw(); return kept[k]; },
+    set: function (v) { kept[k] = v; } });
+});
+function listen(n, fn) {
+  (listeners[n] = listeners[n] || []).push(function () { payDraw(); return fn.apply(this, arguments); });
+}
 function noop() {}
 /* WHERE THE TEXT LANDS (2026-12-20). Astra, of the ordnance page: "text
  * should never clip over itself". H.texts only ever held the strings, so
@@ -39,8 +81,8 @@ function opaque(t) {
 /* Paint over: a box wholly under the rectangle goes; one it crosses the
  * full height or width of is cut back to what still shows. */
 function cover(r) {
-  if (!H.textBoxes) return;
-  H.textBoxes = H.textBoxes.filter(function (b) {
+  if (!kept.textBoxes) return;
+  kept.textBoxes = kept.textBoxes.filter(function (b) {
     if (r.x1 <= b.x0 || r.x0 >= b.x1 || r.y1 <= b.y0 || r.y0 >= b.y1) return true;
     var fullH = r.y0 <= b.y0 + 0.5 && r.y1 >= b.y1 - 0.5, fullW = r.x0 <= b.x0 + 0.5 && r.x1 >= b.x1 - 0.5;
     if (fullH && fullW) return false;
@@ -62,7 +104,7 @@ function boxText(t, s, x, y) {
     if (b.x1 - b.x0 < 1 || b.y1 - b.y0 < 1) return;
   }
   b.s = s; b.px = px * Math.abs(draw.sy); b.zone = H.zone || null;
-  (H.textBoxes = H.textBoxes || []).push(b);
+  (kept.textBoxes = kept.textBoxes || []).push(b);
 }
 var KEPT = ['font', 'textAlign', 'textBaseline', 'globalAlpha', 'fillStyle'];
 var boxOps = {
@@ -91,19 +133,19 @@ var ctxStub = new Proxy({ globalAlpha: 1, canvas: null }, {
     if (k === 'measureText') return function (s) { return { width: String(s).length * (H.boxes ? fontPx(t.font) * GLYPH : 6.2) }; };
     if (k === 'createLinearGradient' || k === 'createRadialGradient') return function () { return { addColorStop: noop }; };
     if (k === 'createPattern') return function () { return null; };
-    if (k === 'fillText') return function (s, x, y) { (H.texts = H.texts || []).push(String(s)); if (H.boxes) boxText(t, s, x, y); };
+    if (k === 'fillText') return function (s, x, y) { (kept.texts = kept.texts || []).push(String(s)); if (H.boxes) boxText(t, s, x, y); };
     return function () {
-      H.calls[k] = (H.calls[k] || 0) + 1;
+      kept.calls[k] = (kept.calls[k] || 0) + 1;
       if (H.boxes && boxOps[k]) boxOps[k].apply(null, [t].concat([].slice.call(arguments)));
     };
   },
   set: function (t, k, v) { t[k] = v; return true; }
 });
 var canvasStub = { width: 1600, height: 900, style: {}, getContext: function () { return ctxStub; },
-  addEventListener: function (n, fn) { (listeners[n] = listeners[n] || []).push(fn); },
+  addEventListener: listen,
   getBoundingClientRect: function () { return { left: 0, top: 0, width: 1600, height: 900, right: 1600, bottom: 900 }; } };
 global.window = global; global.innerWidth = 1600; global.innerHeight = 900; global.devicePixelRatio = 1; global.__x = {
-}; global.addEventListener = function (n, fn) { (listeners[n] = listeners[n] || []).push(fn); };
+}; global.addEventListener = listen;
 global.performance = { now: function () { return H.clock; } };
 /* A test may set global.__bootSearch (e.g. '?design=orbit') before requiring
  * this, for the boot paths that read the query (2026-12-19). */
@@ -128,15 +170,28 @@ require(ROOT + '/src/warfront.js');
 require(ROOT + '/src/works.js');
 require(ROOT + '/src/wingfight.js');      // Follow me, stage 2; on its own line for the same reason
 require(ROOT + '/src/shippod.js');        // the pod a lost ship leaves; on its own line for the same reason
+require(ROOT + '/src/fleettrade.js');     // the fleet's Trade order; on its own line for the same reason, and before fleetdesk.js, which will ask it
 require(ROOT + '/src/fleetdesk.js');      // on its own line: the list above is one line that every new file edits
+require(ROOT + '/src/faults.js');         // where her damage is, aboard; on its own line for the same reason
 ['planedit', 'shipplans', 'customdeck', 'customhull', 'yarddesign', 'designerui'].forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });   // the designer's other parts
 require(ROOT + '/src/stationburn.js');
 require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/reentry.js');        // likewise
 require(ROOT + '/src/descent.js');        // likewise
+require(ROOT + '/src/plasma.js');         // likewise
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
-H.frame = function (dt) { H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf'); H.texts = []; H.calls = {}; H.textBoxes = []; draw.tx = draw.ty = 0; draw.sx = draw.sy = 1; draw.rot = false; draw.clip = null; draw.path = null; draw.stack = []; if (H.boxes) ctxStub.globalAlpha = 1; fn(H.clock); };
+H.frame = function (dt) {
+  H.clock += (dt === undefined ? 16 : dt); var fn = rafQueue.pop(); rafQueue.length = 0; if (!fn) throw new Error('no raf');
+  kept.texts = []; kept.calls = {}; kept.textBoxes = []; draw.tx = draw.ty = 0; draw.sx = draw.sy = 1; draw.rot = false; draw.clip = null; draw.path = null; draw.stack = []; if (H.boxes) ctxStub.globalAlpha = 1;
+  /* Owed, unless it is this frame's turn to be drawn anyway (see the top). */
+  var owe = (H.lazy || process.env.MANIFEST_DRAW_OWED) && !process.env.MANIFEST_DRAW_ALL && ++owedRun % DRAW_EVERY !== 0;
+  H.G.skipDraw = owe; H.G.drawOwed = false;
+  fn(H.clock);
+  H.G.skipDraw = false;
+};
+/* Pay what is owed now: for a test about to change the game by hand. */
+H.draw = payDraw;
 H.key = function (k, shift) { listeners.keydown.forEach(function (f) { f({ key: k, shiftKey: !!shift, preventDefault: noop, stopPropagation: noop }); }); };
 H.keyup = function (k) { (listeners.keyup || []).forEach(function (f) { f({ key: k, shiftKey: false, preventDefault: noop }); }); };
 H.start = function (seed) { H.G.newGame(seed || 'kawartha'); H.frame(); H.G.title = null; H.G.menu = null; H.G.panel = 0; H.G.paused = false; };

@@ -10,6 +10,7 @@
  */
 'use strict';
 var H = require('./headless-boot.js');
+H.lazy = true;   // frames nobody reads are not drawn: measured for this file, see headless-boot.js (2026-12-29)
 var G = H.G, V = global.V, Sim = global.Sim, Rings = global.Rings, Op = global.Outposts, Cl = global.Claims, Cw = global.Crew, R = global.Render, Walk = global.Walk, Combat = global.Combat;
 var DAY = 86400, pass = 0, fail = 0;
 function ok(n, c, d) {

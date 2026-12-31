@@ -215,11 +215,29 @@
    * clerk, the counter's own price, your own footprint on the market's
    * four-day memory, a torch at full burn rather than a hired pilot's
    * throttle, an hour or two at each clamp, no wages to a house, no
-   * commission. No contract the game makes ever sets it. */
+   * commission. No contract the game makes ever sets it. `c.hand.jumps`
+   * (2026-12-29) is MEASUREMENT ONLY as well: how many other stars the
+   * baseline may trade into, three when it is not given, as it always
+   * was. tools/measure-trade.cjs gives 0 to keep the hand-flown runs in
+   * one system beside the fleet's Trade order, which never leaves hers.
+   *
+   * `orderTerms()` is a third profile, and it is LENT OUT: what a fleet
+   * ship under the Trade order (fleettrade.js) prices and trades on. The
+   * owner approved that order on 2026-12-28 on the house's own terms: its
+   * hours at a clamp (FIRM_PACE), its depth (TUNE.depthMul) and its
+   * footprint's memory (TUNE.footHalfLife), so a ship you stake yourself
+   * is held by the same brake a house's hull is and is no faster a way to
+   * money. It carries NO EDGE, because the edge is what a house's rating
+   * buys at the desk and she has no rating; and NO STALE BOARD or noise,
+   * because she reads the shelf through her own survey array at the
+   * instant, not through a clerk. It is built at each call and never
+   * cached: tools/measure-firms.cjs moves TUNE between runs, and a profile
+   * kept from before would price on the old terms. */
   var HAND_PACE = { turnLocal: HOUR, turnSystem: 2 * HOUR, turnJump: 3 * HOUR };
   function prof(c) {
     if (c.hand) {
-      return { stale: 0, noise: 0, edge: 0, footSeen: 1, depth: true, forecast: 0, jumps: 3,
+      return { stale: 0, noise: 0, edge: 0, footSeen: 1, depth: true, forecast: 0,
+               jumps: c.hand.jumps != null ? c.hand.jumps : 3,
                pace: HAND_PACE, speed: c.hand.speed || 1, costs: false,
                hl: (Eco() && Eco().LEDGER_HALFLIFE) || 4 * DAY, mul: 1 };
     }
@@ -227,6 +245,11 @@
     return { stale: STALE_DAYS[r], noise: NOISE[r], edge: EDGE[r], footSeen: FOOT_SEEN[r], depth: r >= DEPTH_FROM,
              forecast: r >= 5 ? 1 : r >= FORECAST_FROM ? 0.5 : 0, jumps: JUMP_STARS[r],
              pace: FIRM_PACE, speed: 1, costs: true, hl: TUNE.footHalfLife, mul: TUNE.depthMul };
+  }
+
+  function orderTerms() {
+    return { edge: 0, mul: TUNE.depthMul, hl: TUNE.footHalfLife, bare: true,
+             pace: { turnLocal: TURN_LOCAL, turnSystem: TURN_SYSTEM, turnJump: TURN_JUMP } };
   }
 
   /* ---- placement -------------------------------------------------------------
@@ -417,7 +440,10 @@
   function stockAt(G, starId, port, cid, t, withFoot, P) {
     var E = Eco(), row = port.market && port.market.rows[cid];
     if (!row) return null;
-    var s = E.analyticStock(port, cid, t) +
+    /* A profile marked `bare` (orderTerms, 2026-12-29) is priced without
+     * the market's unsaved ledger: see Economy.chipPace. The house's own
+     * profiles are not marked and price as they always have. */
+    var s = E.analyticStock(port, cid, t, !!(P && P.bare)) +
             (withFoot ? withFoot * (P ? P.mul : 1) * footAt(G, footKey(starId, port, cid), t, P && P.hl) : 0);
     return clamp(s, 0, row.cap);
   }
@@ -425,12 +451,14 @@
   /* A lot of `qty` tonnes, priced slice by slice as it moves the shelf:
    * what it costs to buy (side +1) or fetches to sell (side -1). With
    * `depth` false the whole lot is priced at the top of the book, which is
-   * how a firm that does not price its own size gets it wrong. */
-  function lotValue(port, cid, stock0, qty, side, depth, mul) {
+   * how a firm that does not price its own size gets it wrong.
+   * `t` is when, for what a war bids over the ordinary price (economy.js
+   * WAR_EATS); left out, the price is the peacetime one. */
+  function lotValue(port, cid, stock0, qty, side, depth, mul, t) {
     var E = Eco(), row = port.market.rows[cid], tot = 0, m = mul || 1;
     var n = depth ? SLICES : 1, sl = qty / n, st = stock0;
     for (var i = 0; i < n; i++) {
-      var q = E.quoteStock(port, cid, clamp(st, 0, row.cap));
+      var q = E.quoteStock(port, cid, clamp(st, 0, row.cap), t);
       var each = side > 0 ? q.buy : q.sell;
       if (each === null || each === undefined) return null;
       tot += each * sl;
@@ -538,7 +566,7 @@
       var cid = goods[gi];
       var stA = believedStock(G, c, starA, A, cid, td, td, 0, true);
       if (!(stA >= 2)) continue;
-      var askTop = E.quoteStock(A, cid, stA).buy;
+      var askTop = E.quoteStock(A, cid, stA, td).buy;
       if (askTop === null) continue;
       var errA = 1;
       for (var di = 0; di < dests.length; di++) {
@@ -559,7 +587,7 @@
         var turn = turnFor(d, P.pace), tA = td + turn + travel;
         var stB = believedStock(G, c, d.star, B, cid, td, tA, d.ly);
         if (stB === null) continue;
-        var buyV = lotValue(A, cid, stA, qty, +1, depth, P.mul), sellV = lotValue(B, cid, stB, qty, -1, depth, P.mul);
+        var buyV = lotValue(A, cid, stA, qty, +1, depth, P.mul, td), sellV = lotValue(B, cid, stB, qty, -1, depth, P.mul, tA);
         if (buyV === null || sellV === null) continue;
         buyV *= errA * (1 - edge);
         sellV *= clerkError(c, d.star, B, cid, td) * (1 + edge);
@@ -579,7 +607,7 @@
   }
 
   function hydrogenAsk(port, t) {
-    var E = Eco(), q = port.market && port.market.rows[E.FUEL_ID] ? E.quoteStock(port, E.FUEL_ID, E.analyticStock(port, E.FUEL_ID, t)) : null;
+    var E = Eco(), q = port.market && port.market.rows[E.FUEL_ID] ? E.quoteStock(port, E.FUEL_ID, E.analyticStock(port, E.FUEL_ID, t), t) : null;
     return q && q.buy ? q.buy : E.BY_ID[E.FUEL_ID].base;
   }
 
@@ -613,16 +641,25 @@
    * own footprint (which it always KNOWS about when it trades — what it may
    * not know is what it did a week ago when it is DECIDING), sliced through
    * the shelf, and the desk's edge. Pressed into the footprint and into the
-   * real market both. Returns cr, or null. */
+   * real market both. Returns cr, or null.
+   *
+   * 2026-12-28: the body moved to `trade`, which takes a PROFILE where
+   * this took a contract, so a Trade ship (fleettrade.js), who has no
+   * contract, books through the same arithmetic on orderTerms(). Nothing
+   * in it changed: the same clamp to the shelf, the same cut to the cash,
+   * footAdd before applyTrade. `execute` is what the house still calls. */
   function execute(G, c, starId, sys, port, cid, qty, t, side, maxCr) {
+    return trade(G, prof(c), starId, port, cid, qty, t, side, maxCr);
+  }
+  /* side +1 buys, -1 sells. { cr, qty } or null. */
+  function trade(G, P, starId, port, cid, qty, t, side, maxCr) {
     var E = Eco();
-    var P = prof(c);
     var st = stockAt(G, starId, port, cid, t, 1, P);
     if (st === null) return null;
     if (side > 0) qty = Math.min(qty, Math.floor(st - 0.5));
     if (!(qty > 0)) return null;
     var mul = side > 0 ? (1 - P.edge) : (1 + P.edge);
-    var v = lotValue(port, cid, st, qty, side, true, P.mul);
+    var v = lotValue(port, cid, st, qty, side, true, P.mul, t);
     if (v === null) return null;
     /* NEVER PAST THE CASH. Priced first, committed after: if the slices
      * through the shelf come to more than the account holds, the lot is
@@ -630,7 +667,7 @@
     if (maxCr !== undefined) {
       while (qty > 0 && v * mul > maxCr) {
         qty = Math.floor(qty * Math.min(0.95, maxCr / (v * mul)));
-        v = qty > 0 ? lotValue(port, cid, st, qty, side, true, P.mul) : 0;
+        v = qty > 0 ? lotValue(port, cid, st, qty, side, true, P.mul, t) : 0;
       }
       if (!(qty > 0)) return null;
     }
@@ -955,10 +992,35 @@
   /* ---- booking ---------------------------------------------------------------
    * Every due event, in one queue, in time order. Ties: a hull's event
    * before a review at the same instant (a sale that lands on the stroke of
-   * the quarter counts in it), then by id. Returns lines to be said. */
+   * the quarter counts in it), then by id. Returns lines to be said.
+   *
+   * ONE LOOP FOR BOTH KINDS OF HULL (2026-12-28). A fleet ship under the
+   * Trade order (fleettrade.js, `rec.merchant`) buys and sells on the same
+   * shelves and leaves the same footprint as a house's hull, so her events
+   * are taken from this queue in their place in time and not booked in a
+   * pass of their own: a house hull deciding on day 5 must have seen what
+   * a Trade ship bought on day 3, whether one call covers an hour or a
+   * month. Two passes would make the order they ran in, and so the prices,
+   * depend on how much time a frame covers.
+   *
+   * So the early return no longer asks for a contract alone: a career that
+   * never opened an account can still have a ship to book, and `G.firms`
+   * may be absent for her (the list is read through a local, never made
+   * here; only a trade makes it, through book0). A record with no `trade`
+   * is due when FleetTrade says, compared as a house hull is (kind 0, ties
+   * by id), and goes to FleetTrade.step. The module is reached at call
+   * time and may be absent (test/tradingfirm.test.js never loads it): then
+   * a marked record is simply not this loop's and is left as it is. */
   function book(G, T) {
     var out = [];
-    if (!G || !G.firms || !G.firms.contracts || !G.firms.contracts.length) return out;
+    var FT = global.FleetTrade;
+    var cs = (G && G.firms && Array.isArray(G.firms.contracts)) ? G.firms.contracts : [];
+    if (!G || (!cs.length && !(FT && FT.any(G)))) return out;
+    /* Which wars there are is worked out a little at a time after a load
+     * (warfront.js tick), and a run booked before that is done would be
+     * booked at peacetime prices: another career than the one that was
+     * never saved. So the first booking that falls due finishes it. */
+    var warsAsked = false;
     var F = FleetM();
     var n = 0;
     while (n++ < BOOK_MAX) {
@@ -966,12 +1028,15 @@
       var l = F ? F.list(G) : [];
       for (var i = 0; i < l.length; i++) {
         var rec = l[i], tr = rec.trade;
-        if (!tr || !(tr.next <= T)) continue;
-        if (tr.next < bestT || (tr.next === bestT && (bestKind > 0 || rec.id < bestId))) {
-          bestT = tr.next; bestKind = 0; bestId = rec.id; bestRec = rec; bestC = null;
+        var due = tr ? tr.next : FT ? FT.nextAt(rec) : undefined;
+        if (!(due <= T)) continue;
+        if (due < bestT || (due === bestT && (bestKind > 0 || rec.id < bestId))) {
+          bestT = due; bestKind = 0; bestId = rec.id; bestRec = rec; bestC = null;
         }
       }
-      var cs = G.firms.contracts;
+      /* The contracts are re-read each pass: a Trade ship's first trade
+       * may have made G.firms since the last one. */
+      cs = (G.firms && Array.isArray(G.firms.contracts)) ? G.firms.contracts : [];
       for (var j = 0; j < cs.length; j++) {
         var c = cs[j];
         if (c.closed || c.nextReview == null || !(c.nextReview <= T)) continue;
@@ -980,7 +1045,9 @@
         }
       }
       if (bestT === Infinity) break;
-      if (bestRec) {
+      if (!warsAsked) { warsAsked = true; if (global.Warfront && global.Warfront.settle) global.Warfront.settle(G); }
+      if (bestRec && !bestRec.trade) FT.step(G, bestRec, bestT, out);
+      else if (bestRec) {
         var con = contractById(G, bestRec.trade.contract);
         if (!con || con.closed) { bestRec.trade = null; continue; }
         if (bestRec.trade.phase === 'leg') arrive(G, con, bestRec, bestT, out);
@@ -995,6 +1062,10 @@
     if (!rec) return 'no such ship';
     if (rec.partner) return 'the ' + rec.name + ' is ' + rec.partner.name + '\'s ship — not yours to hand to a firm';
     if (rec.trade) return 'the ' + rec.name + ' already trades for ' + ((contractFor(G, rec) || {}).firmShort || 'a firm');
+    /* A ship trading on your own account (fleettrade.js, 2026-12-28) is
+     * refused the same way a hull already on a house's book is: her hold
+     * and her stake are one order's, and a house would be a second. */
+    if (rec.merchant) return 'the ' + rec.name + ' is trading on your account — stand her down first';
     if (rec.order) return 'the ' + rec.name + ' is under way';
     if (rec.work) return 'the ' + rec.name + ' is working ' + rec.work.siteName + ' — recall her first';
     /* A firm takes a hull off a clamp, and one order at a time (wing.js,
@@ -1197,8 +1268,8 @@
           var past = believedStock(G, c, w.star, w.p, cid, t - HORIZON, t - HORIZON, w.ly);
           then = now + (now - past);
         }
-        var bidNow = E.quoteStock(w.p, cid, clamp(now, 0, w.p.market.rows[cid].cap)).sell;
-        var bidThen = E.quoteStock(w.p, cid, clamp(then, 0, w.p.market.rows[cid].cap)).sell;
+        var bidNow = E.quoteStock(w.p, cid, clamp(now, 0, w.p.market.rows[cid].cap), t).sell;
+        var bidThen = E.quoteStock(w.p, cid, clamp(then, 0, w.p.market.rows[cid].cap), t + HORIZON).sell;
         var rise = bidThen - bidNow;
         if (!best || rise > best.rise) best = { w: w, now: bidNow, then: bidThen, rise: rise };
       });
@@ -1261,6 +1332,9 @@
     withdrawable: withdrawable, profitAvailable: profitAvailable, atOffice: atOffice, close: close,
     book: book, reading: reading, phaseOf: phaseOf, quarterLine: quarterLine, routeLeg: routeLeg,
     legalGood: legalGood, goodName: goodName, fmtSpan: fmtSpan,
+    /* lent to the fleet's Trade order (fleettrade.js), 2026-12-28 */
+    orderTerms: orderTerms, stockAt: stockAt, lotValue: lotValue, trade: trade, turnFor: turnFor,
+    MARGIN_MIN: MARGIN_MIN, MARGIN_FRAC: MARGIN_FRAC,
     _footAt: footAt, _systemOf: systemOf
   };
   /* The names over the doors, for who married whom (houses.js). */

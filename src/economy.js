@@ -1555,11 +1555,18 @@
    * to sell, a quarter dearer; 0.2 was tried, and moved a trader's best run
    * no further (tools/measure-economy.cjs, ECO_CHIPFULL, ECO_CHIPFLOOR). */
   var CHIP_DAYS = 4;
-  function chipPace(port, t) { return feedPace(port, 'chips', t); }
-  function feedPace(port, feed, t) {
+  /* `bare` (2026-12-29) leaves the market's ledger out and answers from
+   * the closed form alone. The ledger is what recent trades did to the
+   * chips shelf; it lives on the market object, is written by every trade
+   * and by leaving a port's range, and no save keeps it. So an answer that
+   * reads it differs after a reload and with where the player has been.
+   * The fleet's Trade order (fleettrade.js) must not, and asks bare; every
+   * other caller passes nothing and gets what it always got. */
+  function chipPace(port, t, bare) { return feedPace(port, 'chips', t, bare); }
+  function feedPace(port, feed, t, bare) {
     var m = port && port.market, r = m && m.rows[feed];
     if (!r || !(r.cap > 0) || !(r.cons > 0)) return 1;
-    var e = m.ledger && m.ledger[feed], sum = 0;
+    var e = bare ? null : (m.ledger && m.ledger[feed]), sum = 0;
     for (var d = 0; d < CHIP_DAYS; d++) {
       var at = t - (d + 0.5) * DAY;
       sum += clamp(analyticStock(port, feed, at) + (e && at >= e.t0 ? ledgerAt(m, feed, at) : 0), 0, r.cap);
@@ -1574,11 +1581,11 @@
   var SLOWED_BY = { chips: CHIPS_IN, motors: { munitions: WORKS.arsenal.feed.motors } };
   function isPaced(cid) { return !!(CHIPS_IN[cid] || SLOWED_BY.motors[cid]); }
   /* { pace, short }: the share of full output, and the feed it is short of. */
-  function outputPace(port, cid, t) {
+  function outputPace(port, cid, t, bare) {
     var out = { pace: 1, short: null };
     for (var f in SLOWED_BY) {
       if (!SLOWED_BY[f][cid]) continue;
-      var p = feedPace(port, f, t);
+      var p = feedPace(port, f, t, bare);
       if (p < out.pace) { out.pace = p; out.short = f; }
     }
     return out;
@@ -2162,7 +2169,9 @@
     return x;
   }
 
-  function analyticStock(port, cid, t) {
+  /* `bare`: see chipPace. The one term of the closed form that was not
+   * closed is the factories' pace, which reads the unsaved ledger. */
+  function analyticStock(port, cid, t, bare) {
     var mkt = port.market;
     var row = mkt.rows[cid];
     if (!row) return 0;
@@ -2170,7 +2179,7 @@
     /* The shelf is what was lately made here and what was lately brought.
      * Factories running slow leave the first part of it short, so there is
      * less to buy and it costs more (chipPace). */
-    if (isPaced(cid) && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - outputPace(port, cid, t).pace);
+    if (isPaced(cid) && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - outputPace(port, cid, t, bare).pace);
     var stock = lvl * row.cap + scheduledDeliveries(mkt, cid, t) - shortfalls(mkt, cid, t);
     if (mkt.wars && WAR_EATS[cid]) stock = clamp(stock, 0, row.cap) * (1 - WAR_EATS[cid].take * warLevel(port, t));
     return clamp(stock, 0, row.cap);

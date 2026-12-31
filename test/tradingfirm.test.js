@@ -487,5 +487,59 @@ console.log('--- the economist ---');
   }
 })();
 
+console.log('\nthe one loop, and what the house lends');
+(function () {
+  var P = TF.orderTerms();
+  check('order terms are the house\'s depth and memory, no edge', P.edge === 0 && P.mul === 1.7 && P.hl === 16 * DAY);
+  check('and its turns', P.pace.turnLocal === 12 * 3600 && P.pace.turnSystem === 1.5 * DAY);
+  var keep = TF.TUNE.depthMul; TF.TUNE.depthMul = 2;
+  check('read at call time', TF.orderTerms().mul === 2); TF.TUNE.depthMul = keep;
+  check('the floor is lent', TF.MARGIN_MIN === 150 && TF.MARGIN_FRAC === 0.04);
+  check('the primitives are lent', [TF.stockAt, TF.lotValue, TF.trade, TF.turnFor].every(function (f) { return typeof f === 'function'; }));
+  check('Fleet says what is fitted', Fleet.fitted({ fit: { utility1: 'tradescan' } }, 'analyser') && !Fleet.fitted({ fit: {} }, 'analyser'));
+
+  var w = world('kawartha'); w.use();
+  var a = w.hull('z-late', 'talon', 3), b = w.hull('a-early', 'talon', 3), c = w.hull('m-mid', 'talon', 3);
+  a.merchant = { next: T0 + 2 * DAY }; b.merchant = { next: T0 + DAY }; c.merchant = { next: T0 + DAY };
+  var seen = [];
+  global.FleetTrade = {
+    any: function (G) { return G.fleet.some(function (r) { return !!r.merchant; }); },
+    nextAt: function (r) { return r.merchant ? r.merchant.next : undefined; },
+    step: function (G, r, t) { seen.push(r.id + '@' + (t - T0) / DAY); r.merchant = null; }
+  };
+  check('no account was ever opened', !w.G.firms);
+  check('nothing is due yet', TF.book(w.G, T0 + DAY - 1).length === 0 && seen.length === 0);
+  TF.book(w.G, T0 + 3 * DAY);
+  check('earliest first, ties by id, with no contracts at all', seen.join(' ') === 'a-early@1 m-mid@1 z-late@2', seen.join(' '));
+  check('booking her did not invent an account', TF.contracts(w.G).length === 0);
+  delete global.FleetTrade;
+  a.merchant = { next: T0 };
+  check('without the module a marked record is left alone', TF.book(w.G, T0 + DAY).length === 0 && a.merchant.next === T0);
+})();
+
+console.log('--- the hand-flown baseline can be kept in one system (measurement only) ---');
+(function () {
+  /* tools/measure-trade.cjs (2026-12-29) sets the fleet's Trade order
+   * beside the same runs flown by hand, each confined to one system so
+   * the comparison is fair. A house is confined by its rating's row of
+   * JUMP_STARS; the hand baseline had its three stars written into its
+   * profile, so `hand.jumps` is read there when it is given. No contract
+   * the game makes sets `hand` at all. Seed5's hand-flown Talon crosses
+   * to another star within thirty days when nothing holds her. */
+  function flown(jumps) {
+    var w = world('seed5', { minAccount: 0 });
+    var h = w.hull('h-hand', 'talon', 3);
+    var c = TF.engage(w.G, w.firm, w.port, w.sys, { hulls: [h.id], budget: 20000 }, T0).contract;
+    c.hand = { speed: 20 }; c.commission = 0;
+    if (jumps !== undefined) c.hand.jumps = jumps;
+    TF.book(w.G, T0 + 30 * DAY);
+    return { jumps: c.jumps || 0, legs: c.legs || 0, star: h.star };
+  }
+  var free = flown(), held = flown(0), three = flown(3);
+  check('left alone, the hand baseline crosses to other stars', free.jumps > 0 && free.legs > 0, free.jumps + ' of ' + free.legs);
+  check('told to stay, it never leaves its system and still trades', held.jumps === 0 && held.legs > 0, held.jumps + ' of ' + held.legs);
+  check('and three stars is what it has when nothing is said', three.jumps === free.jumps && three.legs === free.legs);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

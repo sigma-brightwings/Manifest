@@ -106,5 +106,23 @@ ok(calm === null, 'in peacetime it is only trade');
   ok(killedBy({ id: 'x1', name: 'Scrag', kind: 'pirate' }) === 0, 'and somebody else\'s kill is not yours');
 })();
 
+/* A ship that trades for you, and a house's hulls, deal at the board's own
+ * prices: the war's bid is in them, and a reload does not change them. */
+(function () {
+  var TF = require(S + 'tradingfirm.js');
+  var p = sys.ports.filter(function (q) { return q.market && q.market.rows.alloys; })[0], r = p.market.rows.alloys;
+  var st = Eco.analyticStock(p, 'alloys', t), calmly = TF.lotValue(p, 'alloys', st, 1, -1, false), now = TF.lotValue(p, 'alloys', st, 1, -1, false, 1, t);
+  ok(now > calmly * 1.05 && Math.abs(now / Eco.priceAt(p, 'alloys', t).sell - 1) < 1e-9, 'a hull trading for you is paid what the board says in a war');
+  var fresh = { t: t, warDeeds: [], galaxy: gal, here: front, sys: sysOf(front) };
+  Wars._reset();
+  ok(F.apply(gal, fresh, fresh.sys, front, t) === null && !fresh.sys.wars, 'just after a load the wars are not worked out yet');
+  ok(F.settle(fresh) && fresh.sys.wars.length > 0 && !F.settle(fresh), 'and a caller that cannot wait has them at once, and only once');
+  /* An arsenal: its pace is the closed form's when asked bare. */
+  var a = { id: 'ars', market: { role: 'arsenal', rows: { munitions: { prod: 10, cons: 0, cap: 300, base: 0.5, amp: 0, periodS: DAY, phase: 0, local: 1 }, motors: { prod: 0, cons: 7, cap: 200, base: 0.5, amp: 0, periodS: DAY, phase: 0, local: 1 } }, ledger: {}, inbound: [] } };
+  var was = Eco.analyticStock(a, 'munitions', t), bare = Eco.analyticStock(a, 'munitions', t, true);
+  Eco.applyTrade(a, 'motors', 95, t - 3 * DAY);
+  ok(Eco.analyticStock(a, 'munitions', t) < was && Eco.analyticStock(a, 'munitions', t, true) === bare, 'buying up an arsenal\'s motors slows it, but not in a price that must survive a reload');
+})();
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
