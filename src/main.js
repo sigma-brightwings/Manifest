@@ -2272,6 +2272,8 @@
     var why = F.mendRefusal(G.ship, f.id);
     if (why) return name + ' fault  —  ' + why;
     var left = Math.max(1, Math.round((f.loss - F.REMAIN * f.loss0) * 100));
+    var by = F.mender(G.ship, f.id), who = by && (G.ship.crew || []).filter(function (c) { return String(c.id || c.name) === by; })[0];
+    if (who && !mending) return who.name + ' is mending the ' + name.toLowerCase() + ' fault  ·  ' + left + '% to go';
     return (mending ? 'Mending ' + name.toLowerCase() + '  ·  ' + left + '% to go'
                     : 'Mend ' + name.toLowerCase() + ' fault  ·  ' + left + '% to put back') +
            '  ·  ' + mendClock(F.mendEta(G.ship, f.id));
@@ -2362,6 +2364,41 @@
         }
       }
     }
+    engineersMend(dt);
+  }
+  /* THE ENGINEERS GO AND SEE TO IT (faults.js crewWork, 2026-12-31), and say
+   * so: once when they get to it, once when it is done. If you are on that
+   * deck you see them walk to it and stand at it. */
+  function engineersMend(dt) {
+    var F = global.Faults, SS = global.ShipSystems, s = G.ship, w = G.walk;
+    if (!F.crewWork || !(s.faults && s.faults.length) || !(s.crew && s.crew.length)) { if (s) s.crewJobs = null; return; }
+    var here = global.Crew && global.Crew.present ? global.Crew.present(s) : s.crew;
+    var did = F.crewWork(s, here, dt, w && w.mend);
+    var plan = did.started.length || did.done.length ? ownPlan() : null, finished = {};
+    did.done.forEach(function (d) { finished[d.fault] = true; });
+    did.started.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (f && !finished[d.fault]) say(d.crew.name + ' has found the ' + SS.BY_ID[f.sys].name.toLowerCase() + ' fault in ' + F.where(f, plan) + ' and is on it', 5);
+    });
+    did.done.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (!f) return;
+      var name = SS.BY_ID[f.sys].name, pct = Math.round(SS.health(s, f.sys) * 100);
+      say(d.crew.name + ' has patched the ' + name.toLowerCase() + ' fault in ' + F.where(f, plan) + '  \u2014  ' + name.toLowerCase() + ' at ' + pct + '%', 6);
+      if (global.Journal) global.Journal.add(G, 'travel', d.crew.name + ' patched a ' + name.toLowerCase() + ' fault: ' + name.toLowerCase() + ' back to ' + pct + '%');
+    });
+    if (did.done.length) systemsChanged(null);
+    if (!s.crewJobs || !onOwnDeck(w) || !npcScene || npcScene.kind !== 'ship' || !global.Npc.approach) return;
+    npcScene.people.forEach(function (p) {
+      var c = p.crew, j = c && s.crewJobs[String(c.id || c.name)], f = j && F.byId(s, j.fault);
+      if (!f || (npcScene.deck && String(npcScene.deck) !== String(f.deck))) return;
+      /* Asked again a little before the last asking runs out, so they stay at
+       * it as long as the work does and go back to their post after. */
+      if (p._mendAt === f.id && npcClock < p._mendTill) return;
+      var into = { x0: [-1, 0], x1: [1, 0], z0: [0, -1], z1: [0, 1] }[f.wall] || [0, 1];
+      global.Npc.approach(npcScene, p, { x: f.x, z: f.z }, npcClock, 14, { x: f.x + into[0], z: f.z + into[1] });
+      p._mendAt = f.id; p._mendTill = npcClock + 12;
+    });
   }
 
   /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------

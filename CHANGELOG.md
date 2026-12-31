@@ -40,6 +40,21 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-31, engineers see to the faults)
+
+- **An engineer aboard finds damage and mends it without being told.** Each
+  takes a fault nobody else is on, life support first and then the worst,
+  says which room it is in, and says when it is patched. Two engineers do two
+  at once. If you are on that deck you see them walk over and stand at it.
+- **A better one is quicker,** both to notice (65 seconds at the lowest
+  rating, 25 at the highest) and to mend: a steady hand works at about your
+  own pace, the best half as fast again. They use no parts.
+- They stop where your own hands stop, at 30% of the fault, and a yard does
+  the rest. A fault you are working on stays yours. Anybody out on the hull or
+  left behind mends nothing.
+- **Saves:** unaffected. Who is at which fault is not saved; after a load
+  they notice it again.
+
 ### Added (2026-12-31, ships blow up)
 
 - **A ship that dies comes apart.** Her own hull, in her own plating and
