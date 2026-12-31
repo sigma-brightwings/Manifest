@@ -1,0 +1,175 @@
+/* linkbuoy.test.js - the FTL link buoy, stage 1: the rules (2026-12-29).
+ *
+ *     node test/linkbuoy.test.js
+ *
+ * Every claimed system has one buoy, generated, and nothing else in the
+ * system moves for it. The booted game is asked in linkbuoyplay.test.js. */
+'use strict';
+global.window = global.window || global;
+require('../src/vec3.js');
+require('../src/rng.js');
+require('../src/kepler.js');
+require('../src/economy.js');
+var Gen = require('../src/generate.js');
+var Galaxy = require('../src/galaxy.js');
+require('../src/rings.js');
+var Sim = require('../src/sim.js');
+require('../src/rumours.js');
+var Cs = require('../src/comsats.js');
+require('../src/tradeanalyser.js');
+var Ms = require('../src/missions.js');
+var Mil = require('../src/milsats.js');
+var Sv = require('../src/survey.js');
+var F = require('../tools/universe-fingerprint.js');
+var fs = require('fs'), path = require('path');
+var RNG = global.RNG, V = global.V, DAY = 86400, DEG = Math.PI / 180;
+
+var pass = 0, fail = 0;
+function check(n, c, d) {
+  if (c) { pass++; console.log('  ok   ' + n + (d ? '   ' + d : '')); }
+  else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
+}
+
+function opts(gal, st, extra) { var o = {}, b = Galaxy.systemOpts(gal, st); for (var k in b) o[k] = b[k]; for (var e in (extra || {})) o[e] = extra[e]; return o; }
+function build(gal, st, extra) { var s = Gen.generateSystem(st.seed, opts(gal, st, extra)); s.starId = st.id; return s; }
+function planetOf(b) { while (b && b.kind !== 'planet') b = b.parentBody; return b; }
+function mark(sys) { return sys.buoy ? JSON.stringify([sys.buoy.id, sys.buoy.orbit]) : 'none'; }
+/* The contract's rule as it stood before this stage (src/missions.js:1111-1112), with
+ * Combat.fleetPort written out; it had no not-classified test. */
+function oldMain(sys) {
+  var civ = (sys.ports || []).filter(function (p) { return p.market && !p.dug && !p.playerStation && !p.fleet && p.market.role !== 'carrier'; });
+  return civ.filter(function (p) { return p.market.role === 'highport'; })[0] || civ[0] || null;
+}
+/* The whole object, cycles cut at the first visit, caches left out. */
+function canon(root) {
+  var seen = new Map();
+  function w(x, at) {
+    if (x === null || typeof x !== 'object') return typeof x === 'function' ? undefined : (typeof x === 'number' && !isFinite(x) ? String(x) : x);
+    if (seen.has(x)) return { $ref: seen.get(x) };
+    seen.set(x, at);
+    if (Array.isArray(x) || ArrayBuffer.isView(x)) { var a = []; for (var i = 0; i < x.length; i++) a.push(w(x[i], at + '/' + i)); return a; }
+    var o = {}; Object.keys(x).sort().forEach(function (k) { if (k === '_cache' || k === '_traffic' || k === '_ships' || k === '_relays' || k === '_relaysStar' || k === '_plats' || k === '_platsStar') return; var v = w(x[k], at + '/' + k); if (v !== undefined) o[k] = v; });
+    return o;
+  }
+  return JSON.stringify(w(root, ''));
+}
+function strip(sys) { var b = sys.buoy, h = b.parentBody; h.children.splice(h.children.indexOf(b), 1); sys.bodies.splice(sys.bodies.indexOf(b), 1); delete sys.byId[b.id]; delete sys.buoy; return b; }
+
+console.log('--- one buoy in every claimed system ---');
+var L = Gen.LINK_BUOY;
+check('the numbers are the design\'s', L.A_RADII === 14 && L.HILL_FRAC === 0.4 && L.MIN_RADII === 3 && L.RADIUS_KM === 0.03 && L.INC_MAX_DEG === 5);
+/* claimed stars, lowest orbit in host radii, the systems where the contract's port moves,
+ * and the stars whose buoy has another host under noBlackSites and under noResorts. */
+var MEASURED = { kawartha: [221, 7.96, '', '', ''], ontario: [216, 5.87, 'Belolm', 'Belolm', 'Draost'], manifest: [222, 6.43, '', '', ''] };
+var kaw = null, kawSys = {}, gals = {}, nearest = Infinity, nearestAt = '';
+Object.keys(MEASURED).forEach(function (seed) {
+  var gal = gals[seed] = Galaxy.build(seed), n = 0, bad = [], fallback = 0, lowest = Infinity, unclaimedWith = 0;
+  var portMoved = [], revealMoved = [], gameDoorMoved = [], noSites = [], noResorts = [], offRule = [], sites = 0;
+  if (seed === 'kawartha') kaw = gal;
+  gal.stars.forEach(function (st) {
+    var sys = build(gal, st), b = sys.buoy;
+    if (seed === 'kawartha') kawSys[st.id] = sys;
+    if (!st.factionId) { if (b || sys.bodies.some(function (x) { return x.buoy; })) unclaimedWith++; return; }
+    n++;
+    var main = Gen.mainPort(sys), host = b && b.parentBody;
+    if (!main) fallback++;
+    var ok = b && sys.bodies.filter(function (x) { return x.buoy; }).length === 1 &&
+      b.id === host.id + 'lb' && sys.byId[b.id] === b && sys.bodies[sys.bodies.length - 1] === b &&
+      host.kind === 'planet' && host.children.indexOf(b) >= 0 && (!main || planetOf(main) === host) &&
+      sys.ports.indexOf(b) < 0 && (sys.pads || []).indexOf(b) < 0 && !/^b\d+$/.test(b.id) &&
+      b.name === 'Link buoy' && b.kind === 'station' && b.type === 'station' && b.typeName === 'FTL link buoy' &&
+      b.buoy === true && b.docking === false && b.market === null && b.faction === st.factionId &&
+      b.radius === 0.03 && b.mass === 0 && b.mu === 0 && Array.isArray(b.children) && b.children.length === 0 &&
+      b.depth === (host.depth || 0) + 1 && b.color === L.COLOR &&
+      b.orbit.parent === host.id && b.orbit.e === 0 && b.orbit.argp === 0 &&
+      b.orbit.inc >= 0 && b.orbit.inc <= 5 * DEG && b.orbit.period > 0 && isFinite(b.orbit.period);
+    if (!ok) { bad.push(st.name); return; }
+    var P = host.parentBody || sys.byId[host.orbit.parent] || sys.root;
+    var hill = Gen.hillRadius(host.mass, P.mass, host.orbit.a, host.orbit.e);
+    var want = 14 * host.radius; if (want > 0.4 * hill) want = Math.max(3 * host.radius, 0.4 * hill);
+    if (Math.abs(b.orbit.a - want) > 1e-9 * want) bad.push(st.name + ' orbit');
+    lowest = Math.min(lowest, b.orbit.a / host.radius);
+    host.children.forEach(function (c) { if (c !== b && c.kind === 'station' && !c.surface && c.orbit) { var gap = Math.abs(c.orbit.a - b.orbit.a) - (c.radius || 0); if (gap < nearest) { nearest = gap; nearestAt = seed + ' ' + st.name + ' ' + c.name; } } });
+    if (oldMain(sys) !== main) portMoved.push(st.name);
+    /* Review Focus 1: the doors. */
+    var here = mark(sys);
+    if (st.blackSite) { sites++; var rv = {}; rv[st.blackSite.id] = true; if (mark(build(gal, st, { reveal: rv })) !== here) revealMoved.push(st.name); }
+    if (n % 9 === 0 && (mark(build(gal, st, { noFab: true })) !== here || mark(build(gal, st, { noLanes: true, noWorkers: true, noEscorts: true })) !== here)) gameDoorMoved.push(st.name);
+    if (st.blackSite || st.restricted || n % 9 === 0 || st.name === MEASURED[seed][4]) {
+      [[{ noBlackSites: true }, noSites], [{ noResorts: true }, noResorts]].forEach(function (d) {
+        var s = build(gal, st, d[0]), m = Gen.mainPort(s);
+        if (!s.buoy || (m && planetOf(m) !== s.buoy.parentBody)) offRule.push(st.name);
+        if (mark(s) !== here) d[1].push(st.name);
+      });
+    }
+  });
+  check(seed + ': ' + MEASURED[seed][0] + ' claimed stars, each with exactly one buoy as specified', n === MEASURED[seed][0] && bad.length === 0, n + ' claimed; bad: ' + bad.slice(0, 5).join(', '));
+  check(seed + ': no unclaimed system has one', unclaimedWith === 0, String(unclaimedWith));
+  check(seed + ': the innermost-planet fallback is never taken', fallback === 0, String(fallback));
+  check(seed + ': the lowest stands ' + MEASURED[seed][1] + ' radii up, never under 3', Math.abs(lowest - MEASURED[seed][1]) < 0.01 && lowest >= 3, lowest.toFixed(3));
+  check(seed + ': the main port is the port the contract named before, but for ' + (MEASURED[seed][2] || 'none'), portMoved.join(',') === MEASURED[seed][2], portMoved.join(','));
+  check(seed + ': finding a system\'s black site does not move its buoy (' + sites + ' sites)', sites > 10 && revealMoved.length === 0, revealMoved.join(', '));
+  check(seed + ': nor does building without the fab, or without lanes, workers and escorts', gameDoorMoved.length === 0, gameDoorMoved.join(', '));
+  check(seed + ': under noBlackSites and noResorts the buoy still stands over that build\'s own main port', offRule.length === 0, offRule.join(', '));
+  check(seed + ': and its host differs from the game\'s only where measured (' + (MEASURED[seed][3] || 'none') + '; ' + (MEASURED[seed][4] || 'none') + ')', noSites.join(',') === MEASURED[seed][3] && noResorts.join(',') === MEASURED[seed][4], noSites.join(',') + ' ; ' + noResorts.join(','));
+});
+check('no buoy shares an orbit with a station of its world: the nearest is tens of kilometres clear', nearest > 50, nearest.toFixed(1) + ' km, ' + nearestAt);
+/* Wars.summaries builds with its own options and no restriction, so Belolm's buoy would stand
+ * over another world there. It reads nothing of a buoy, so it builds without one. */
+check('the wars build every star without a buoy', /noFab: true, noBuoy: true \}/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'wars.js'), 'utf8')));
+
+console.log('\n--- its own stream, its own switch ---');
+var home = kaw.home, hs = kawSys[home.id], hb = hs.buoy;
+var r = new RNG(home.seed).fork('linkbuoy'), m0 = r.angle(), inc = r.range(0, 5) * DEG, lan = r.angle();
+check('three draws from linkbuoy, in the order m0, inc, lan', hb.orbit.m0 === m0 && hb.orbit.inc === inc && hb.orbit.lan === lan);
+check('the same on a second build', JSON.stringify(build(kaw, home).buoy.orbit) === JSON.stringify(hb.orbit));
+check('noBuoy leaves it out, and no key behind', !('buoy' in build(kaw, home, { noBuoy: true })));
+check('a bare generateSystem(seed) has none', !Gen.generateSystem(home.seed).bodies.some(function (x) { return x.buoy; }));
+var mag = kaw.stars.filter(function (s) { return Gen.starPreview(s.seed).exotic === 'mag'; })[0];
+check('a magnetar handed a faction still has none', !!mag && !Gen.generateSystem(mag.seed, { faction: kaw.factions[0], allFactions: kaw.factions }).bodies.some(function (x) { return x.buoy; }));
+check('it keeps its orbit: on its radius at three dates', [0, 3.3 * DAY, 4000 * DAY].every(function (t) {
+  return Math.abs(V.dist(Sim.bodyPosition(hb, hs, t), Sim.bodyPosition(hb.parentBody, hs, t)) / hb.orbit.a - 1) < 1e-9; }));
+
+console.log('\n--- nothing else moves ---');
+var differ = [], relayDiff = 0, platDiff = 0, shipDiff = 0, oreDiff = 0, compared = 0;
+kaw.stars.forEach(function (st) {
+  var A = build(kaw, st, { noBuoy: true }), B = build(kaw, st);
+  var rA = JSON.stringify(Cs.relaysFor(A, st.id)), rB = JSON.stringify(Cs.relaysFor(B, st.id)); if (rA !== rB) relayDiff++;
+  var pA = JSON.stringify(Mil.platformsFor(A, st, kaw)), pB = JSON.stringify(Mil.platformsFor(B, st, kaw)); if (pA !== pB) platDiff++;
+  if (st.factionId && compared % 4 === 0) {
+    var ids = function (s) { return JSON.stringify(Sim.shipsAll(s, 3 * DAY).map(function (x) { return [x.id, x.pos.x, x.pos.y, x.pos.z]; })); };
+    if (ids(A) !== ids(B)) shipDiff++;
+    var host = B.buoy.parentBody; if (JSON.stringify(Sv.deposits(A.byId[host.id], A)) !== JSON.stringify(Sv.deposits(host, B))) oreDiff++;
+  }
+  if (B.buoy) strip(B);
+  if (canon(A) !== canon(B)) differ.push(st.name);
+  compared++;
+});
+check('all 512 kawartha systems, whole, are the same with the buoy taken back out', compared === 512 && differ.length === 0, differ.slice(0, 5).join(', '));
+check('the relay sats are the same', relayDiff === 0, String(relayDiff));
+check('the defence platforms are the same', platDiff === 0, String(platDiff));
+check('every hull is where it was', shipDiff === 0, String(shipDiff));
+check('the host world\'s survey is the same', oreDiff === 0, String(oreDiff));
+
+console.log('\n--- what a career stands on ---');
+var pin = JSON.parse(fs.readFileSync(path.join(__dirname, 'universe-pin.json'), 'utf8'));
+var now = F.fingerprint(), res = F.compare(pin.print, now), dealt = F.compare(pin.print, F.fingerprint(true)).moved;
+/* The pin test's own rule (test/universe-pin.test.js:38-46): a yard grown where it stands
+ * differs from the pin in one print or the other, never in both. A real move is in both. */
+var movedBoth = res.moved.filter(function (k) { return dealt.indexOf(k) >= 0; });
+var sampled = 0, wrong = [];
+F.SEEDS.forEach(function (seed) {
+  var gal = gals[seed] || Galaxy.build(seed);
+  Object.keys(now[seed].systems).forEach(function (sid) {
+    var st = gal.stars.filter(function (s) { return s.id === sid; })[0], keys = Object.keys(now[seed].systems[sid]);
+    var b = keys.filter(function (k) { return /^b:.*lb$/.test(k); }).length, other = keys.filter(function (k) { return /lb$/.test(k) && !/^b:/.test(k); }).length;
+    var claimed = !!(st && st.factionId) && Gen.starPreview(st.seed).exotic !== 'mag';
+    if (claimed) sampled++;
+    if (b !== (claimed ? 1 : 0) || other !== 0) wrong.push(seed + '/' + sid);
+  });
+});
+check('in the print every sampled claimed system has exactly one b: line for its buoy, no other system has one, and none is a p: line', sampled === 30 && wrong.length === 0, sampled + ' sampled; wrong: ' + wrong.join(', '));
+check('nothing in the pin has moved, and nothing has gone', movedBoth.length === 0 && res.removed.length === 0, movedBoth.slice(0, 4).join(', ') + ' ' + res.removed.slice(0, 4).join(', '));
+
+console.log('\n' + pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);
