@@ -53,6 +53,11 @@ before they update.
 - A terminal has no floating town: its city is the one ashore.
 - The wars are fought as they were. The terminals are left out of what a
   system brings to a war, as the microchip fabs are.
+- A terminal is never a system's main port, and none stands off a berth a
+  restricted system keeps off the sheets. The FTL link buoy hangs over the
+  main port's world and its fuel is contracted to that port; a terminal
+  taken for the main port sent the fuel to a rig on another world (6 of
+  kawartha's 221 claimed systems, found when the two met).
 
 **Saves:** carry on. No port that existed has moved or changed, and no ship's
 timetable has changed; the terminals and their ferries are added after
