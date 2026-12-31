@@ -1144,5 +1144,74 @@ console.log('--- the bridge bulkhead is drawn once (2026-12-16) ---');
         bare.length ? bare.slice(0, 6).join('; ') + (bare.length > 6 ? ' ... ' + bare.length : '') : counts.join(', '));
 })();
 
+console.log('--- a fault\'s mark on the wall (faults.js, 2026-12-30) ---');
+/* Damage with a place has to be SEEN at that place, or the walk-round is a
+ * hunt for a floating label. This holds where the mark is; what it looks
+ * like was looked at (tests are blind to that). */
+(function () {
+  var Faults = require('../src/faults.js'), SS = global.ShipSystems || require('../src/systems.js');
+  function seeded(n) { var a = n >>> 0 || 1; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  var KINDS = ['strike', 'hit', 'wear', 'breach'];
+  var offWall = 0, outside = 0, placed = 0, noMark = 0, badY = 0;
+  ['talon', 'dart', 'fighter', 'crawler', 'carrier'].forEach(function (hullId, hi) {
+    var d = R.shipInterior({ hullId: hullId }), plan = d.plan, rnd = seeded(41 + hi);
+    SS.SYSTEMS.forEach(function (sys, si) {
+      for (var k = 0; k < 4; k++) {
+        var at = Faults.place(plan, sys.id, rnd);
+        var f = { id: sys.id + '-' + k, sys: sys.id, loss: 0.2, loss0: 0.2, kind: KINDS[(si + k) % 4], found: true, room: at.room, deck: at.deck, x: at.x, z: at.z, wall: at.wall };
+        var m = SD.faultMarkAt(plan, f, false);
+        placed++;
+        if (!m || !m.mesh || !m.mesh.v.length) { noMark++; continue; }
+        var room = plan.rooms.filter(function (r) { return r.id === f.room && String(r.deck) === String(f.deck); })[0];
+        var wallAt = room[f.wall], axis = f.wall.charAt(0) === 'x' ? 0 : 2;
+        m.mesh.v.forEach(function (v) {
+          var x = v[0] + m.off[0], y = v[1] + m.off[1], z = v[2] + m.off[2], along = axis === 0 ? x : z;
+          if (Math.abs(along - wallAt) > 0.05 + 1e-9) offWall++;
+          if (x < room.x0 - 1e-6 || x > room.x1 + 1e-6 || z < room.z0 - 1e-6 || z > room.z1 + 1e-6) outside++;
+          if (y < m.floorY - 1e-6 || y > m.floorY + (room.y1 - room.y0) + 1e-6) badY++;
+        });
+      }
+    });
+  });
+  check('every placed fault has a mark', noMark === 0 && placed === 100, noMark + ' of ' + placed);
+  check('every vertex within 5 cm of its wall', offWall === 0, offWall);
+  check('and inside its room\'s box', outside === 0, outside);
+  check('between that room\'s floor and its ceiling', badY === 0, badY);
+
+  var shapes = KINDS.map(function (k) { var m = SD.faultMark(k, 'x0', 1, false); return m.v.length + ':' + m.c.join(','); });
+  check('each kind is a shape of its own', shapes.filter(function (x, i) { return shapes.indexOf(x) === i; }).length === 4, shapes.map(function (x) { return x.split(':')[0]; }).join(' '));
+  check('a patched one is different again, and the same whatever it was', (function () {
+    var p = KINDS.map(function (k) { var m = SD.faultMark(k, 'x0', 1, true); return m.v.length + ':' + m.c.join(','); });
+    return p.every(function (x) { return x === p[0]; }) && shapes.indexOf(p[0]) < 0;
+  })());
+  check('the same mark asked for twice is the same mesh (one upload, not one a fault)', SD.faultMark('hit', 'z1', 1, false) === SD.faultMark('hit', 'z1', 1, false));
+  check('something on it glows, so it is seen from the door', KINDS.every(function (k) { return SD.faultMark(k, 'x0', 1, false).c.some(function (c) { return c.charAt(0) === '!'; }); }));
+  check('an unplaced fault has none', SD.faultMarkAt(R.shipInterior({ hullId: 'dart' }).plan, { sys: 'drive', room: null, deck: null, x: 0, z: 0, kind: 'hit' }, false) === null);
+  check('nor one whose room this ship has not got', SD.faultMarkAt(R.shipInterior({ hullId: 'dart' }).plan, { sys: 'drive', room: 'no-such-room', deck: 'main', x: 0, z: 0, wall: 'x0', kind: 'hit' }, false) === null);
+
+  /* What the room draw is handed: nothing for a ship with no faults. */
+  var whole = { hullId: 'dart' }, hurt = { hullId: 'dart', faults: [] };
+  var dd = R.shipInterior(hurt).plan, at2 = Faults.place(dd, 'drive', seeded(9));
+  hurt.faults.push({ id: 'drive-1', sys: 'drive', loss: 0.2, loss0: 0.2, kind: 'strike', found: true, room: at2.room, deck: at2.deck, x: at2.x, z: at2.z, wall: at2.wall });
+  hurt.faults.push({ id: 'drive-2', sys: 'drive', loss: 0.2, loss0: 0.2, kind: 'wear', found: false, room: at2.room, deck: at2.deck, x: at2.x, z: at2.z, wall: at2.wall });
+  check('a ship with no faults adds nothing to the draw', R.faultParts(whole).length === 0 && R.faultParts({ hullId: 'dart', faults: [] }).length === 0);
+  check('one found fault, one part', R.faultParts(hurt).length === 1, R.faultParts(hurt).length);
+
+  /* Without the card (the flat view, walk.js draw) it is still there to
+   * be seen: a small bright box at the same spot. */
+  function fills(withFault) {
+    var n = 0, ctx = { fillRect: function () {}, beginPath: function () {}, moveTo: function () {}, lineTo: function () {}, closePath: function () {}, stroke: function () {},
+      fill: function () { n++; }, save: function () {}, restore: function () {}, fillText: function () {}, measureText: function () { return { width: 10 }; }, strokeRect: function () {}, arc: function () {}, setLineDash: function () {}, strokeText: function () {} };
+    var view = dd.decks ? dd.decks[at2.deck] : dd, keep = view.items;
+    var nrm = { x0: [1, 0], x1: [-1, 0], z0: [0, 1], z1: [0, -1] }[at2.wall];
+    if (withFault) view.items = keep.concat([{ kind: 'fault', fault: 'drive-1', x: at2.x, z: at2.z, deck: at2.deck, label: 'x', tag: 'Fault' }]);
+    Walk.draw(ctx, { plan: view, x: at2.x + nrm[0] * 0.9, z: at2.z + nrm[1] * 0.9, yaw: Math.atan2(-nrm[0], -nrm[1]), pitch: 0, eye: 1.6 }, 800, 600);
+    view.items = keep;
+    return n;
+  }
+  var bare = fills(false), marked = fills(true);
+  check('the flat view draws a fault too', marked > bare, bare + ' fills without, ' + marked + ' with');
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
