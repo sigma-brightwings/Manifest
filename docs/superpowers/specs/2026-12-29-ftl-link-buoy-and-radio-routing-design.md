@@ -2325,7 +2325,9 @@ code carry that date because it is the date of the decision they explain.
 The stage was built on 2026-12-31, on this branch after `master` had been
 merged into it (2026-12-30 and 31), from the plan
 `docs/superpowers/plans/2026-12-29-ftl-link-buoy-stage-1-the-buoy.md`, its
-Tasks 1 to 7. Task 8, recording the universe pin, is held and was not run.
+Tasks 1 to 7. Task 8, recording the universe pin, was held through the build
+and was run on 2026-12-31, after the owner had been shown the buoy and said
+the pin was to be recorded (item 1 below).
 
 Two of the owner's decisions of 2026-12-29 bear on this stage, restated
 here: every star system that merits building up is to have its own FTL
@@ -2347,6 +2349,18 @@ stage 1 ("Decisions this plan made"). Each as it was actually built:
    the file of 2026-11-23. The buoys are held by `test/linkbuoy.test.js`
    instead: a count in the fresh print, and a whole comparison of all 512
    kawartha systems with and without the buoy.
+   *Recorded 2026-12-31, on the owner's word, after she was shown the buoy
+   in Electron.* `node tools/pin-universe.js` pinned 3,731 things at epoch 6
+   (3,283 before). All 3,283 keys of the old pin are in the new one with
+   the same hash, except the 17 navy yards grown where they stand, which
+   now hold the grown hash. The 448 new keys are 30 link buoys and 418
+   things that were already there and not yet pinned: 124 stars, 271 in 10
+   systems the old pin never held, and 24 ports and planets in systems it
+   did hold. Nothing moved and nothing went. `test/universe-pin.test.js`
+   now lists nothing added and nothing grown, and from here a buoy that
+   moves or goes fails it. `LINK_BUOY`'s orbit figures, the name, the type
+   and the host rule are therefore no longer free to change without a
+   save version bump.
 2. **The look was not taken.** The stage ends with a probe,
    `tools/probe-linkbuoy.js`, and the request under "The look, asked of the
    owner" below.
@@ -2480,7 +2494,8 @@ clean.
 - **The pin was not recorded** (section 1 says stage 1 records it once).
   It is older than the design knew and recording it freezes 418 things that
   are not this work's. It waits for the owner's look and her word (the
-  plan's Task 8).
+  plan's Task 8). *Recorded 2026-12-31 on her word; see item 1 under "What
+  was built".*
 - **The stage does not end with a look in Electron with the GPU disabled**
   (section 1, "What you see"). The Constraints forbid a browser to an agent
   session, so it ends with the probe and the request below.
