@@ -2064,7 +2064,10 @@
     hullHit: hullHit,
     /* A system knocked down in a fight (combat.js damagePlayer): a hit
      * drive pushes less, and the pip board has to fit a hit reactor. */
-    systemHit: function (hit) { systemsChanged(hit); }
+    systemHit: function (hit) { systemsChanged(hit); },
+    /* And where aboard it is (faults.js, 2026-12-30): combat's own line
+     * about the hit ends with the room, so it asks before it speaks. */
+    faultWhere: function (hit) { return faultWhere(hit, 'hit'); }
   };
 
   /* ---- the ship's systems, her air, and the power board (systems.js) -----
@@ -2125,7 +2128,7 @@
         say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
             (grain.id === 'lifesupport' && SS.emergency(s)
               ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') +
-            '  ·  no shield up to stop it', 8);
+            '  ·  no shield up to stop it' + faultWhere(grain, 'strike'), 8);
         if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
                                                 ' down to ' + Math.round(grain.to * 100) + '%');
         systemsChanged(grain);
@@ -2156,6 +2159,146 @@
       HOOKS.sound('warn');
     }
     if (wasEmerg && !SS.emergency(s)) say('Life support holding  —  the emergency is over, and so is your excuse to land unannounced', 6);
+    stepFaults(dt);
+  }
+
+  /* ---- where that damage is, aboard (faults.js, 2026-12-30) --------------
+   * The owner wanted a crossing to carry something to look after: hallways
+   * to walk and inspect for problems. Every loss of system health on YOUR
+   * ship is a fault at a spot on a deck. The rules are faults.js's; this is
+   * the wiring: the reconcile each frame, the room on the end of the line
+   * that reports a hit, the fault as a thing on the deck you can walk up
+   * to, and E to mend it.
+   *
+   * Only your own ship. A ship you have boarded keeps a health per system
+   * and nothing else, so her deck shows none of this (and never yours). */
+  function ownPlan() {
+    /* Render keeps the room it built (shipInterior caches on the cockpit
+     * spec), so this is a lookup unless her hold, turret or paint changed. */
+    var d = global.Render && Render.shipInterior && G.ship ? Render.shipInterior(G.ship) : null;
+    return d ? d.plan : null;
+  }
+  /* Is the deck under the walker her own ship's? Not the ground outside
+   * her, not a station, not somebody else's hull. */
+  function onOwnDeck(w) { return !!(w && w.ship && !G.aboard && !w.outside && !w.habitat && w.plan && !w.plan.float); }
+  /* The fault a hit has just made, in words for the end of its line: ''
+   * when there is nowhere to say. Reconciles NOW, with the kind, so the
+   * fault exists by the time the line is said; the frame's own reconcile
+   * then finds nothing left to do. */
+  function faultWhere(hit, kind) {
+    var F = global.Faults;
+    if (!F || !G.ship || !hit) return '';
+    var plan = ownPlan(), r = F.sync(G.ship, plan, { kind: kind });
+    for (var i = 0; i < r.added.length; i++) {
+      if (r.added[i].sys === hit.id && r.added[i].room !== null) return '  ·  damage in ' + F.where(r.added[i], plan);
+    }
+    return '';
+  }
+  /* What the plan-fetching reconcile last saw, so it is done on an event
+   * and not every frame: Render.shipInterior is a cache lookup, but the
+   * place-check walks every fault against every room, and a carrier has
+   * 220 rooms. The frame's own reconcile, with no plan, is arithmetic
+   * (measured in faultwalk.test.js: well under a microsecond a fault). */
+  var faultSeen = { ship: null, hull: null, plan: null };
+  function mendClock(sec) {
+    sec = Math.max(1, Math.ceil(sec));
+    return sec < 90 ? sec + ' s' : Math.floor(sec / 60) + ' m ' + (sec % 60 < 10 ? '0' : '') + (sec % 60) + ' s';
+  }
+  function faultLabel(f, mending) {
+    var F = global.Faults, SS = global.ShipSystems, name = SS.BY_ID[f.sys].name;
+    var why = F.mendRefusal(G.ship, f.id);
+    if (why) return name + ' fault  —  ' + why;
+    var left = Math.max(1, Math.round((f.loss - F.REMAIN * f.loss0) * 100));
+    return (mending ? 'Mending ' + name.toLowerCase() + '  ·  ' + left + '% to go'
+                    : 'Mend ' + name.toLowerCase() + ' fault  ·  ' + left + '% to put back') +
+           '  ·  ' + mendClock(F.mendEta(G.ship, f.id));
+  }
+  /* Keep the deck being walked in step with the faults on it. They are
+   * ordinary things-to-use in the plan's own list, so walk.js faces them,
+   * labels them and prompts for them with no code of its own; a signature
+   * says when the list has to change, and the labels are rewritten in
+   * place because they count down. Called before Walk.step, so the thing
+   * in front of you this frame is from this frame's list. */
+  function walkFaults() {
+    var w = G.walk, F = global.Faults;
+    if (!w || !w.plan || !w.plan.items || !F) return;
+    var plan = w.plan, mine = onOwnDeck(w) && G.ship, want = [], sig = '', i;
+    if (mine) {
+      var whole = plan.ship || plan, deck = whole.decks ? String(plan.deck) : null, all = G.ship.faults || [];
+      for (i = 0; i < all.length; i++) {
+        var f = all[i];
+        if (f.room === null || !f.found || (deck !== null && String(f.deck) !== deck)) continue;
+        want.push(f); sig += f.id + '@' + f.x.toFixed(2) + ',' + f.z.toFixed(2) + ';';
+      }
+    }
+    if (!sig && !plan._faultSig) return;                 // none wanted, none there: the usual frame
+    if (sig !== plan._faultSig) {
+      for (i = plan.items.length - 1; i >= 0; i--) if (plan.items[i].kind === 'fault') plan.items.splice(i, 1);
+      for (i = 0; i < want.length; i++) {
+        plan.items.push({ kind: 'fault', fault: want[i].id, x: want[i].x, z: want[i].z, deck: want[i].deck, label: '', tag: 'Fault' });
+      }
+      plan._faultSig = sig;
+      if (w.near && w.near.kind === 'fault') w.near = null;   // it may be one just taken out of the list
+    }
+    for (i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i];
+      if (it.kind !== 'fault') continue;
+      var ft = F.byId(G.ship, it.fault);
+      if (!ft) continue;
+      it.label = faultLabel(ft, w.mend === ft.id);
+      it.tag = F.mendRefusal(G.ship, ft.id) ? 'Patched' : 'Fault';
+    }
+  }
+  /* E at a fault (walkUse). Once to pick up the tools, and the work goes on
+   * while you stand at it; E again, a step away or a look elsewhere puts
+   * them down. Not a key held for a minute and a half: the median fault is
+   * 87 s of work (faults.js HAND_RATE), and the hand is better spent
+   * deciding whether to stay. */
+  function faultUse(it) {
+    var w = G.walk, F = global.Faults, SS = global.ShipSystems;
+    if (!w || !F || !SS || !onOwnDeck(w)) return;
+    var f = F.byId(G.ship, it.fault), why = F.mendRefusal(G.ship, it.fault);
+    if (why) { say((f ? SS.BY_ID[f.sys].name + ' fault' : 'That fault') + '  —  ' + why, 5); return; }
+    w.mend = w.mend === it.fault ? null : it.fault;
+    HOOKS.sound('click');
+    if (!w.mend) systemsChanged(null);
+  }
+  function stepFaults(dt) {
+    var F = global.Faults, SS = global.ShipSystems, s = G.ship, w = G.walk;
+    if (!F || !SS || !s) return;
+    var r = F.sync(s, null), list = s.faults || [], i;
+    if (r.cleared.length && w && w.mend && r.cleared.indexOf(w.mend) >= 0) w.mend = null;
+    if (list.length) {
+      var unplaced = false;
+      for (i = 0; i < list.length; i++) if (list[i].room === null) { unplaced = true; break; }
+      var walked = onOwnDeck(w) ? (w.plan.ship || w.plan) : null;
+      if (unplaced || faultSeen.ship !== s || faultSeen.hull !== s.hullId || (walked && faultSeen.plan !== walked)) {
+        var plan = walked || ownPlan();
+        if (plan) F.sync(s, plan);
+        faultSeen.ship = s; faultSeen.hull = s.hullId; faultSeen.plan = plan;
+      }
+    }
+    /* THE MEND IN HAND. Game time, as the console's patch is, so it keeps
+     * pace with the clock the damage arrives on. */
+    if (w && w.mend) {
+      var at = w.near;
+      if (!onOwnDeck(w) || !at || at.kind !== 'fault' || at.fault !== w.mend) {
+        w.mend = null; systemsChanged(null);              // walked off, looked away, sat down
+      } else {
+        var m = F.mend(s, w.mend, dt);
+        if (!m.ok || m.done) {
+          var f = F.byId(s, w.mend);
+          w.mend = null;
+          systemsChanged(null);                           // a mended drive pushes harder (sim.js refreshShip)
+          if (m.done && f) {
+            var name = SS.BY_ID[f.sys].name, pct = Math.round(SS.health(s, f.sys) * 100);
+            say(name + ' fault patched  —  ' + name.toLowerCase() + ' at ' + pct + '%  ·  a yard does the rest of it', 6);
+            if (global.Journal) global.Journal.add(G, 'travel', 'Patched a ' + name.toLowerCase() + ' fault by hand: ' + name.toLowerCase() + ' back to ' + pct + '%');
+            HOOKS.sound('click');
+          }
+        }
+      }
+    }
   }
 
   /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------
@@ -2343,7 +2486,7 @@
       var hit = out.hits[h];
       say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
           (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
-            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : ''), 6);
+            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') + faultWhere(hit, 'wear'), 6);
       systemsChanged(hit);
     }
     if (out.crossed) {
@@ -2831,10 +2974,59 @@
     }
   }
 
+  /* The console's fault rows (faults.js, 2026-12-30), per system: at most
+   * three lines under each, the largest first, and when there are more
+   * than three the third line counts the rest. A fight can leave a dozen
+   * small holes in one system, and a dozen lines would push the power
+   * board off the panel. `budget` is how many lines the window has room
+   * for in all; short of it, each system keeps only its largest with the
+   * count on the same line, and with no room at all there are none (the
+   * health column still says she is hurt). Hidden faults are not listed:
+   * the console knows what somebody has found. */
+  var LS_FAULT_H = 15, LS_FAULT_PER = 3;
+  var FAULT_KIND = { strike: 'Strike', hit: 'Hit', wear: 'Burn-out', breach: 'Breach' };
+  function lsFaultRows(s, budget) {
+    var F = global.Faults, SS = global.ShipSystems, out = {};
+    if (!F || !SS || !s || !(budget > 0)) return out;
+    var plan = ownPlan(), total = 0, by = {}, i, id;
+    for (i = 0; i < SS.SYSTEMS.length; i++) {
+      id = SS.SYSTEMS[i].id;
+      var l = F.list(s, id).filter(function (f) { return f.found; }).sort(function (a, b) { return b.loss - a.loss; });
+      if (!l.length) continue;
+      by[id] = l; total += Math.min(l.length, LS_FAULT_PER);
+    }
+    var tight = total > budget, n = 0;
+    for (id in by) n++;
+    if (tight && n > budget) return out;
+    function row(f, more) {
+      var why = F.mendRefusal(s, f.id);
+      return { text: '└ ' + (FAULT_KIND[f.kind] || 'Fault') + ' in ' + F.where(f, plan) + '  ·  ' + Math.max(1, Math.round(f.loss * 100)) + '%' +
+                     (more ? '  ·  and ' + more + ' more' : ''),
+               right: why ? 'patched  ·  yard' : 'by hand ' + mendClock(F.mendEta(s, f.id)), dim: !!why };
+    }
+    for (id in by) {
+      var fl = by[id], rows = [];
+      if (tight) rows.push(row(fl[0], fl.length - 1));
+      else if (fl.length <= LS_FAULT_PER) for (i = 0; i < fl.length; i++) rows.push(row(fl[i], 0));
+      else {
+        for (i = 0; i < LS_FAULT_PER - 1; i++) rows.push(row(fl[i], 0));
+        var rest = 0; for (i = LS_FAULT_PER - 1; i < fl.length; i++) rest += fl[i].loss;
+        rows.push({ text: '└ and ' + (fl.length - LS_FAULT_PER + 1) + ' more  ·  ' + Math.max(1, Math.round(rest * 100)) + '% between them', right: '', dim: true });
+      }
+      out[id] = rows;
+    }
+    return out;
+  }
+
   function drawLsConsole(ctx, w, h) {
     var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
     if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { if (G.station) closeStation(); closeLsConsole(); return; }
     var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
+    /* WHERE THE DAMAGE IS (faults.js, 2026-12-30): rows under each hurt
+     * system, and the panel grows by them, as far as the window lets it. */
+    var fRows = lsFaultRows(s, Math.floor((h - 40 - ph) / LS_FAULT_H)), fCount = 0;
+    for (var fk in fRows) fCount += fRows[fk].length;
+    ph += fCount * LS_FAULT_H;
     ph = Math.min(ph, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
     panel(ctx, px, py, pw, ph, true);
@@ -2889,9 +3081,11 @@
     ctx.fillText('FIELD PATCH (TO ' + Math.round(SS.FIELD_CAP * 100) + '%)', px + pw - 20, y);
     ctx.textAlign = 'left';
     y += 8;
-    var rowH = 26;
+    var rowH = 26, ry = y - rowH, fAbove = 0;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
-      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id), ry = y + i * rowH;
+      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id);
+      ry += rowH + fAbove * LS_FAULT_H;                  // below the last system and its faults
+      fAbove = (fRows[sd.id] || []).length;
       var on = m.sel === i;
       if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
       (function (idx) { hot(px + 10, ry, pw - 20, rowH - 2, function () { G.lsConsole.sel = idx; }, null); })(i);
@@ -2928,8 +3122,19 @@
         ctx.fillText(hh >= 0.999 ? 'whole' : 'yard only', rx, ry + 17);
       }
       ctx.textAlign = 'left';
+      /* Her faults, under her: where each is, how much of her it is, and
+       * what a pair of hands would take over it. Not buttons: a fault is
+       * mended where it is, which is the reason to go and look. */
+      var fr = fRows[sd.id] || [];
+      for (var fi = 0; fi < fr.length; fi++) {
+        var fy = ry + rowH + fi * LS_FAULT_H + 9;
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = fr[fi].dim ? '#6f84a3' : '#9fb6d4';
+        ctx.fillText(clipText(fr[fi].text, Math.floor((pw - 40 - 150) / 6.7)), x0 + 22, fy);
+        if (fr[fi].right) { ctx.textAlign = 'right'; ctx.fillText(fr[fi].right, px + pw - 20, fy); ctx.textAlign = 'left'; }
+      }
     }
-    y += SS.SYSTEMS.length * rowH + 12;
+    y = ry + rowH + fAbove * LS_FAULT_H + 12;
 
     /* THE POWER BOARD. */
     var p = SS.pips(s), avail = SS.pipsAvailable(s);
@@ -10710,6 +10915,7 @@
             if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
           } else {
             G.walk.g = footG();
+            walkFaults();                         // her faults are things on this deck (faults.js)
             global.Walk.step(G.walk, G.keys, dtReal);
             delete G.walk.over;            // bellyHead says it again below, where there is one
             /* A low hatch walked into upright (walk.js needCrouch): a wall
@@ -22581,6 +22787,9 @@
         return;
       }
     }
+    /* A fault on your own deck (faults.js): E takes up the tools, or puts
+     * them down. Never on a repeat, or a held key would toggle it. */
+    if (it.kind === 'fault') { if (!held) faultUse(it); return; }
     if (it.kind === 'npc') {
       if (global.Dialogue) { openTalk(it.npc); return; }
       if (global.Npc) say(global.Npc.talk(it.npc) + (it.npc.forHire ? '   —   terms are on the crew board' : ''), 7);

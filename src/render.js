@@ -24867,6 +24867,29 @@
    * back would stand between you and the rear screens. Door leaves are
    * moved by however far each door's `open` has eased (shipdeck.js). */
   var GLOW_STEPS = 16;
+  /* HER FAULTS, ON HER WALLS (faults.js, 2026-12-30). A part for each fault
+   * somebody has found: one of a handful of shared meshes (shipdeck.js
+   * faultMark) and where it goes. Only the player's ship carries faults,
+   * so for every other hull this is one test of an absent list; and a
+   * fault remembers its part until it moves, is patched, or her room is
+   * rebuilt, so a frame is a few comparisons a fault. */
+  function faultParts(ship) {
+    var base = (ship && ship._base) || ship, list = base && base.faults;
+    if (!list || !list.length) return [];
+    var SD = global.ShipDeck, F = global.Faults, d = shipInterior(ship), out = [];
+    if (!SD || !SD.faultMarkAt || !d) return out;
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      if (!f || !f.found || f.room === null) continue;
+      var patched = !!(F && F.mendRefusal(base, f.id));
+      var k = f._mark;
+      if (!k || k.plan !== d.plan || k.patched !== patched || k.x !== f.x || k.z !== f.z || k.room !== f.room) {
+        k = f._mark = { plan: d.plan, patched: patched, x: f.x, z: f.z, room: f.room, part: SD.faultMarkAt(d.plan, f, patched) };
+      }
+      if (k.part) out.push({ mesh: k.part.mesh, off: k.part.off });
+    }
+    return out;
+  }
   function queueCockpitRoom(cam, ship, opts) {
     opts = opts || {};
     var d = shipInterior(ship), SD = global.ShipDeck;
@@ -24889,6 +24912,7 @@
      * far down it is, in the same metres as the room. */
     var AL = global.Airlock, base = ship._base || ship;
     parts.push({ mesh: (AL && base.airlock ? AL.lampGreen(base) : false) ? d.meshes.lampOk : d.meshes.lampNo });
+    faultParts(ship).forEach(function (fp) { parts.push(fp); });
     /* HER REACTORS' GLOW (2026-11-23): the water and core behind the glass,
      * at the power she is making now (shipdeck.js reactorPower: idle at a
      * berth, up with the drive, an afterglow after a scram). In GLOW_STEPS
@@ -25375,7 +25399,7 @@
     APERTURE: APERTURE,
     addHull: addHull, cockpitSpec: cockpitSpec, canopySegments: canopySegments,
     cockpitGeometry: cockpitGeometry, shipInterior: shipInterior,
-    queueCockpitRoom: queueCockpitRoom, cockpitGpu: cockpitGpu,
+    queueCockpitRoom: queueCockpitRoom, cockpitGpu: cockpitGpu, faultParts: faultParts,
     greebleRegions: greebleRegions, greebleSurface: greebleSurface,
     /* A switch for comparing the GPU room with the 2D cockpit it replaced. */
     setCockpitRoom: function (on) { COCKPIT_ROOM_ON = !!on; },
