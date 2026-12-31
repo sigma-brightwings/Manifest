@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-31, a way into the station that goes somewhere)
+
+- **The shed on the landing pad is gone.** On foot in a berth at a station
+  in orbit, the concourse was reached through a small shed standing by
+  itself on the pad, with a corridor behind its door far too big for it.
+  Each berth now has one of two ways in, measured off the station itself.
+- **A covered walkway**, where the station has a flat wall in reach beside
+  the pad. The pad's kerb is open for it, it is roofed and lit with the
+  bay in view down both sides, and it ends at the berth's door against that
+  wall. They run from 9 to 46 metres where measured. The lift panel is still
+  beside the door, for the quick way to the cargo hall.
+- **A lift**, everywhere else. The berth's door opens on a lift car, and
+  stepping in takes you to the berth lifts' lobby by the cargo hall. From
+  the corridor the same door is the lift down to that berth.
+- The ship's crew and the port's hands use the walkways too.
+- **Not changed:** the heavy berths with no air in them, which are crossed
+  by a boarding tube as before, sea platforms, and the 2D fallback
+  renderer, which still opens straight on to the bay.
+- **Saves:** unaffected. Nothing here is saved.
+
+Most berths have the lift: in eight home systems, 17 of 74 stations had at
+least one walkway. Some of a station's corridors are longer where its berths
+have walkways. Looked at in the running game at five stations.
+
 ### Changed (2026-12-31, thrusters on her hull, and lamps that light it)
 
 - **Her thrusters fire from her.** The jets of a sideways push, of
