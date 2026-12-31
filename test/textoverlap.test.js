@@ -301,6 +301,41 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     Pod.remove(G, pod); global.Fleet.remove(G, rec.id); G.panel = 0;
   }
 })();
+/* THE FTL LINK BUOY, ON THE COMMS PAGE (2026-12-29, link buoy stage 1).
+ * Every claimed system has one, and it has a row of its own on the comms
+ * list, named for the star, whose line says whether it is lit, dark (and
+ * the day its tender is due: the longest of the three) or destroyed. Each
+ * is drawn at both sizes, and the sentence has to be there whole. The
+ * DESTROYED state is set by hand: nothing in play writes it until stage 5
+ * gives a buoy a hull, and the legacy mark the RELAY strip already reads
+ * (G.relaysGone) is the only door to it. The buoy has one option, which
+ * says there is no desk, and none of a stranger's hull. */
+(function () {
+  var Cs = global.Comsats, DAY = 86400, t0 = G.t, gone0 = G.relaysGone, ml = null;
+  for (var j = 0; j < 60 && !ml; j++) ml = Cs.lapse(G.here.id, Cs.UPLINK, j);
+  try {
+    [[ml.from - DAY, 'FTL link buoy  \u00b7  LIT', 'lit'], [ml.from + DAY, 'FTL link buoy  \u00b7  DARK - on reserve, no desk; tender due day 565', 'dark'],
+     [ml.from - DAY, 'FTL link buoy  \u00b7  DESTROYED', 'destroyed']].forEach(function (c) {
+      G.t = c[0]; var want = c[1], state = c[2];
+      /* Nothing in play writes this until stage 5: the legacy mark is set by hand. */
+      if (state === 'destroyed') { G.relaysGone = {}; G.relaysGone[G.here.id] = true; } else G.relaysGone = gone0;
+      [[1280, 720], [760, 640]].forEach(function (d) {
+        var sz = d.join('x');
+        size(d[0], d[1]); G.panel = 0; H.frame(16); H.key('F4'); H.frame(16);
+        var list = Sc.commsContacts(), at = -1;
+        list.forEach(function (k, n) { if (k.kind === 'buoy') at = n; });
+        G.commsSel = at; H.frame(16);
+        var all = (H.texts || []).join(' ').replace(/\s+/g, ' ');
+        ok(sz + ': the buoy is on the comms list as Mirven link buoy', at >= 0 && list[at].name === 'Mirven link buoy');
+        ok(sz + ': its line is drawn in full', all.indexOf(want.replace(/\s+/g, ' ')) >= 0, (H.texts || []).filter(function (t) { return /link buoy/i.test(t); }).join(' / '));
+        ok(sz + ': not cut with an ellipsis', !(H.texts || []).some(function (t) { return /link buoy.*\u2026$/.test(t); }));
+        ok(sz + ': one row, no desk, and none of a stranger\'s', (H.texts || []).some(function (t) { return /No desk on a link buoy/.test(t); }) && !(H.texts || []).some(function (t) { return /docking permission|Piracy|Request market/.test(t); }));
+        ok(sz + ': no station row named Link buoy beside it', list.filter(function (k) { return k.obj && k.obj.buoy; }).length === 1);
+        page(sz + ' comms, the link buoy ' + state);
+      });
+    });
+  } finally { G.t = t0; G.relaysGone = gone0; G.panel = 0; }
+})();
 /* THE ROLL OF THE LOST, AND THE SHIP THAT DID IT (2026-12-28, Follow me
  * stage 2). The people killed when a pod of yours is destroyed are a roll
  * on the Fleet tab, under your ships, in both forms of the tab; one of

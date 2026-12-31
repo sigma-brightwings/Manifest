@@ -1163,12 +1163,15 @@
     var CsC = global.Comsats;
     if (CsC && ((G.ship.comsats || 0) > 0 || CsC.sats(G).length)) {
       var rch = CsC.reachHere(G, G.galaxy, G.here);
-      /* This system's uplink dark: the chain is broken here. */
+      /* This system's uplink dark: the chain is broken here. Since
+       * 2026-12-29 the uplink is a body, the FTL link buoy, and the words
+       * name it and say which chain (the price chain): they were "uplink
+       * here DARK - chain broken". */
       var upD = G.here && G.here.factionId && CsC.uplinkDark(G, G.here.id, G.t);
       out.push({ kind: 'mysat', obj: null, name: 'Your com-sats', range: 0,
                  who: (G.ship.comsats || 0) + ' aboard, ' + CsC.sats(G).length + ' in orbit' +
                       (rch ? (rch.on ? '  ·  LIVE, ' + rch.n + ' stars' : rch.dark ? '  ·  DARK - out of fuel' : '  ·  off your network here') : '') +
-                      (upD ? '  ·  uplink here DARK - chain broken' : ''),
+                      (upD ? '  ·  link buoy here DARK - price chain broken' : ''),
                  color: '#7dffb0' });
     }
 
@@ -1210,6 +1213,24 @@
     for (i = 0; i < G.sys.bodies.length; i++) {
       var b = G.sys.bodies[i];
       if (b.kind !== 'station') continue;
+      /* THE FTL LINK BUOY (2026-12-29, comsats.js buoyRow). A station-kind
+       * body that is not a port: it gets a row of its own kind, named for
+       * the star, that says lit, dark or destroyed, and never a station's
+       * row, whose options would ask it for a berth and a market. So it is
+       * taken here, ahead of everything a port is asked, and the loop
+       * moves on whether or not a row came of it. */
+      if (b.buoy) {
+        var CsB = global.Comsats;
+        var rowB = (G.here && G.sys.buoy && CsB) ? CsB.buoyRow(G, G.here, G.t) : null;
+        if (rowB) {
+          var facB = (G.sys.factionById && G.sys.factionById[rowB.flag]) ||
+                     (G.galaxy && G.galaxy.factionById && G.galaxy.factionById[rowB.flag]);
+          out.push({ kind: 'buoy', obj: G.sys.buoy, name: rowB.name,
+                     range: V.dist(Sim.bodyPosition(G.sys.buoy, G.sys, G.t), G.ship.pos),
+                     who: rowB.who, state: rowB.state, color: (facB && facB.color) || '#9fd8ff' });
+        }
+        continue;
+      }
       if (!shown(b)) continue;
       var range = V.dist(Sim.bodyPosition(b, G.sys, G.t), G.ship.pos);
       var fac = G.sys.factionById && G.sys.factionById[b.faction];
@@ -2510,6 +2531,14 @@
           say(hr.ok ? wingRec.name + ' holds, ' + hr.at : 'No: ' + hr.why, 6);
         }
       });
+      return opts;
+    }
+    /* THE FTL LINK BUOY (2026-12-29). An unhandled kind falls through to
+     * the rows for a stranger's hull, which would have you demand cargo of
+     * a mast. It has no desk and nobody aboard, so it has one row, which
+     * says so and repeats what the contacts list says of it. */
+    if (c.kind === 'buoy') {
+      opts.push({ label: 'No desk on a link buoy', enabled: false, note: c.who, fn: function () {} });
       return opts;
     }
     /* THE POD OF A SHIP OF YOURS (shippod.js, 2026-12-28). For the same

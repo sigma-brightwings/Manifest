@@ -204,5 +204,38 @@ var inner = bare.bodies.filter(function (b) { return b.kind === 'planet' && b.or
 check('there the buoy stands over the innermost planet', !!fb && fb.parentBody === inner);
 check('and no fuel contract is posted', !Ms.boardAt(bare.ports[0], bare, kaw, kaw.home, firstLapse(kaw.home).from + DAY, {}).some(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; }));
 
+
+var Ic = require('../src/icons.js');
+console.log('\n--- lit, dark, and what it says ---');
+check('lit', Cs.buoyWho('up') === 'FTL link buoy  \u00b7  LIT');
+check('dark, with the tender\'s day', Cs.buoyWho('down', 565) === 'FTL link buoy  \u00b7  DARK - on reserve, no desk; tender due day 565');
+check('destroyed, with the day in thousands', Cs.buoyWho('gone', 1203) === 'FTL link buoy  \u00b7  DESTROYED - a replacement is due day 1,203');
+check('destroyed, with no day known', Cs.buoyWho('gone') === 'FTL link buoy  \u00b7  DESTROYED');
+var mir = kaw.home, ml = firstLapse(mir);
+check('the start is s0, Mirven, dark from day 499 to day 565', mir.id === 's0' && mir.name === 'Mirven' && Math.ceil(ml.from / DAY) === 499 && Math.ceil(ml.to / DAY) === 565);
+check('named from the galaxy\'s star', Cs.buoyName(mir) === 'Mirven link buoy');
+check('flagged by the star', Cs.buoyFlag(mir) === mir.factionId);
+/* Review Focus 4. */
+check('a second before the lapse it is lit', Cs.buoyState({}, mir, ml.from - 1) === 'up' && Cs.buoyRow({}, mir, ml.from - 1).who === 'FTL link buoy  \u00b7  LIT');
+check('on the lapse it is dark, tender due day 565', Cs.buoyRow({}, mir, ml.from).who === 'FTL link buoy  \u00b7  DARK - on reserve, no desk; tender due day 565');
+check('a second before the tender it is still dark', Cs.buoyState({}, mir, ml.to - 1) === 'down');
+check('at the tender it is lit', Cs.buoyState({}, mir, ml.to) === 'up');
+var fixed = {}; Cs.fixLapse(fixed, ml, ml.from + DAY);
+check('fuel ends the lapse the day it lands', Cs.buoyState(fixed, mir, ml.from + 2 * DAY) === 'up');
+var sat = { comsats: [{ star: mir.id, body: 'b1', at: ml.from, fuelTo: ml.to + 300 * DAY }], t: ml.from + DAY };
+check('her own live com-sat keeps the star a node and leaves the buoy dark', Cs.nodeStar(sat, mir) === true && Cs.buoyState(sat, mir, sat.t) === 'down');
+check('the legacy gone mark reads as destroyed, as the RELAY strip has it', Cs.buoyState({ relaysGone: { s0: true } }, mir, 0) === 'gone' && Cs.nodeState({ relaysGone: { s0: true } }, mir) === 'gone' && Cs.buoyRow({ relaysGone: { s0: true } }, mir, 0).who === 'FTL link buoy  \u00b7  DESTROYED');
+var empty = kaw.stars.filter(function (s) { return !s.factionId; })[0];
+check('an unclaimed star has no buoy to speak of, com-sat or no', Cs.buoyState({ comsats: [{ star: empty.id, body: 'b1', at: 0 }], t: DAY }, empty, DAY) === null && Cs.buoyRow({}, empty, DAY) === null && Cs.buoyRow({}, null, DAY) === null);
+check('nodeStar and the 8 ly link are as they were', Cs.RELAY_LY === 8 && Cs.nodeStar({ t: ml.from + DAY }, mir) === false && Cs.nodeStar({ t: 0 }, mir) === true);
+
+console.log('\n--- its mark ---');
+check('a buoy has its own mark, in the nav list and on COMMS', Ic.kindOf({ kind: 'body', obj: hb }, hs) === 'buoy' && Ic.kindOf({ kind: 'buoy', obj: hb }, hs) === 'buoy');
+check('and on COMMS the mark is its state', Ic.kindOf({ kind: 'buoy', obj: hb, state: 'up' }, hs) === 'buoy' && Ic.kindOf({ kind: 'buoy', obj: hb, state: 'down' }, hs) === 'buoy-down' && Ic.kindOf({ kind: 'buoy', obj: hb, state: 'gone' }, hs) === 'buoy-gone');
+var drawn = ['buoy', 'buoy-down', 'buoy-gone'].map(function (k) {
+  var n = 0, c = { globalAlpha: 1, lineWidth: 1, save: function () {}, restore: function () {}, beginPath: function () { n++; }, closePath: function () {}, moveTo: function () {}, lineTo: function () {}, arc: function () {}, quadraticCurveTo: function () {}, fill: function () {}, stroke: function () {}, fillRect: function () { n++; }, strokeRect: function () { n++; }, translate: function () {}, rotate: function () {}, setLineDash: function () {}, fillText: function () { n = NaN; } };
+  Ic.draw(c, k, 10, 10, 5, '#9fd8ff'); return n; });
+check('all three draw, in strokes and not in text', drawn.every(function (n) { return n > 0; }), drawn.join(' '));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

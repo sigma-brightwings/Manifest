@@ -9471,6 +9471,10 @@
   function hailSelected(contact) {
     if (!contact) { say('Nobody selected', 2); return; }
     if (contact.kind === 'authority') { hailAuthority(contact.obj); return; }
+    /* THE FTL LINK BUOY (2026-12-29). Nobody is aboard to answer, and "No
+     * channel open" below would be untrue of the one thing in the system
+     * that is all channel: a hail reads back what it is and how it stands. */
+    if (contact.kind === 'buoy') { say(contact.name + '  \u2014  ' + contact.who, 5); return; }
     if (contact.kind !== 'station') {
       say('No channel open to ' + contact.name, 3);
       return;
@@ -25681,7 +25685,9 @@
       ctx.fillText(Cs.relaysFor(G.sys, star).length ? 'NO RELAY IN SIGHT - behind a world, or they are dark'
                                                      : 'NO NETWORK in this system', 28, y1);
     }
-    /* THIS SYSTEM: its worlds' relays and its uplink. */
+    /* THIS SYSTEM: its worlds' relays and its uplink. The uplink is the
+     * FTL link buoy since 2026-12-29 and the line names it so: it read
+     * "UPLINK DARK" and "uplink lit". */
     var worlds = {}, dark = [];
     Cs.relaysFor(G.sys, star).forEach(function (r) { worlds[r.body] = r.bodyName; });
     Object.keys(worlds).forEach(function (b) { if (Cs.worldDark(G, star, b, t)) dark.push(worlds[b]); });
@@ -25690,7 +25696,7 @@
     ctx.fillStyle = dark.length || upDark ? '#ffd36b' : MFD_DIM;
     ctx.fillText(clipText(nW ? (nW - dark.length) + ' of ' + nW + ' worlds lit' +
                  (dark.length ? '  ·  dark over ' + dark.join(', ') : '') +
-                 (upDark ? '  ·  UPLINK DARK' : G.here.factionId ? '  ·  uplink lit' : '')
+                 (upDark ? '  ·  LINK BUOY DARK' : G.here.factionId ? '  ·  link buoy lit' : '')
                : 'no relays here', 70), 12, y1 + 16);
     /* THE CHAIN. */
     var mine = Cs.sats(G).filter(function (s) { return s.star !== star; });
