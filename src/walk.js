@@ -2067,6 +2067,10 @@
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
       if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
       if (it.kind === 'deckway') deckwayQuads(it, r, quads);
+      /* A fault aboard (faults.js, 2026-12-30): the flat view has no wall
+       * mark (shipdeck.js faultMark is the card's), so a small box at the
+       * same spot, hot until hands have patched it and grey after. */
+      if (it.kind === 'fault') boxQuads([it.x - 0.09, it.z - 0.09, it.x + 0.09, it.z + 0.09], 0.92, 1.1, it.tag === 'Patched' ? '#7d8792' : '#ff7a2e', quads);
     });
     if (plan.dress) Object.keys(show).forEach(function (id) {
       var dq = plan.dress[id];

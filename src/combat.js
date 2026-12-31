@@ -6191,7 +6191,10 @@
         if (sysHit && hooks && hooks.say) {
           hooks.say(sysHit.name.toUpperCase() + ' HIT — ' + Math.round(sysHit.to * 100) + '%' +
                     (sysHit.id === 'lifesupport' && global.ShipSystems.emergency(s)
-                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : ''), 6);
+                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : '') +
+                    /* And which room it is in (faults.js, 2026-12-30): the
+                     * game knows the deck, so the game is asked. */
+                    (hooks.faultWhere ? hooks.faultWhere(sysHit) : ''), 6);
         }
         if (sysHit && hooks && hooks.systemHit) hooks.systemHit(sysHit);
       }
@@ -11741,6 +11744,7 @@
     s.hullHp = to.hullMax;         // a new hull arrives whole
     s.scars = []; s.scarSeq = 0;   // and unmarked; the old one's scars went with her (Fleet.record)
     s.sys = {}; s.repairJob = null;    // and so do her systems (systems.js)
+    s.faults = []; s.faultSeq = 0;     // and the faults that were in them (faults.js)
     s.fit = moved.fit;             // the gear came across, replanned
     remapGroups(s, moved.moved);   // and so did which trigger it answers to
     /* AND THE HULL'S OWN STANDARD GEAR. A scoop is fitted to every hull
@@ -12050,6 +12054,10 @@
      * Pips go back to balanced - a new seat, a new board. */
     s.sys = rec.sys ? JSON.parse(JSON.stringify(rec.sys)) : {};
     s.repairJob = null; s.air = 1; s.pips = null; s.paxHypoxia = 0;
+    /* And where that damage is (faults.js, 2026-12-30): hers, not the
+     * ship's you stepped out of. A record from before then has none, and
+     * the next frame finds each damaged system one. */
+    if (global.Faults) global.Faults.unpack(s, rec.faults); else { s.faults = []; s.faultSeq = 0; }
     s.fit = {};
     for (var fk in (rec.fit || {})) s.fit[fk] = rec.fit[fk];
     ensureSlipCore(s);             // parked before the slipspace bay existed: her size's drive
@@ -12141,6 +12149,7 @@
     ship.hullMax = h.hullMax; ship.hullHp = h.hullMax;
     ship.scars = []; ship.scarSeq = 0;                    // and her plating unmarked (scars.js)
     ship.sys = {}; ship.repairJob = null; ship.air = 1;   // a new hull's systems (systems.js)
+    ship.faults = []; ship.faultSeq = 0;                  // and no faults in them (faults.js)
     /* And then the same kit a ship leaves the yard with — hand-written here
      * until it fell out of step with the yard and took piracy with it. See
      * STARTING_FIT. syncLegacy writes gun/turret/shield/heatshield from the
