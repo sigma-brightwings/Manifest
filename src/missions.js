@@ -1104,23 +1104,41 @@
     });
     /* THE SYSTEM'S UPLINK (comsats.js): while it is dark the chain between
      * stars breaks here, in two. Its fuel goes to the system's main port -
-     * the highport if there is one - and joins the chain again. */
+     * the highport if there is one - and joins the chain again.
+     *
+     * 2026-12-29, the link buoy: the uplink is now a body, the star's FTL
+     * link buoy (generate.js, attachLinkBuoy), and the offer says so: it
+     * names the buoy by its star, because a board can list work for more
+     * than one system, and it says which chain breaks (the price chain).
+     * The rule that picks the main port lives in the generator since that
+     * date (Gen.mainPort) and is only read here, so the buoy and its
+     * contract cannot name different worlds: the buoy stands over the
+     * planet of the very port this load is delivered to.
+     * What was wrong before, and for whom: the rule kept here had no test
+     * for a classified port, so a black site with a market that came first
+     * in sys.ports could be named as the place to bring a civil fuel load.
+     * Found at Belolm on seed ontario, where the contract named a
+     * classified naval berth (Terminus Downport): a player who took the
+     * job was sent to a port the chart does not admit to. It now goes to
+     * Lowgate Landing there. The fleet's port was told by Combat.fleetPort;
+     * the generator's rule tells it from the same two facts (p.fleet, the
+     * carrier role) without asking Combat, so this no longer reads it.
+     * With no main port (none measured in a generated system) no contract
+     * is posted, as before. */
     var U = Cs.lapsePosted(G, here.id, Cs.UPLINK, t);
     if (U && here.factionId) {
-      var Cb = global.Combat;
-      var civ = (sys.ports || []).filter(function (p) { return p.market && !p.dug && !p.playerStation && !(Cb && Cb.fleetPort && Cb.fleetPort(p)); });
-      var main = civ.filter(function (p) { return p.market.role === 'highport'; })[0] || civ[0];
+      var main = global.Gen && global.Gen.mainPort ? global.Gen.mainPort(sys) : null;
       if (main) {
         var ut = Cs.RTG_LOAD_T, udark = t >= U.from;
         offers.push({
           id: 'rt|' + U.key, type: 'haul', cid: 'rtgfuel', tonnes: ut, bring: true,
           from: port.id, fromName: port.name, toPortId: main.id, toName: main.name,
           faction: main.faction || port.faction || null,
-          relayLapse: { key: U.key, from: U.from, to: U.to, body: Cs.UPLINK, bodyName: 'the ' + here.name + ' uplink' },
+          relayLapse: { key: U.key, from: U.from, to: U.to, body: Cs.UPLINK, bodyName: 'the ' + here.name + ' link buoy' },
           pay: Math.round(ut * Eco.BY_ID.rtgfuel.base * RELAY_PAY_PER_T * 1.5),
           deadline: U.to,
-          core: ut + 't RTG fuel for the system uplink, to ' + main.name +
-                (udark ? ' - the chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days')
+          core: ut + 't RTG fuel for the ' + here.name + ' link buoy, to ' + main.name +
+                (udark ? ' - the price chain is BROKEN here' : ' - it fails in ' + Math.max(1, Math.ceil((U.from - t) / 86400)) + ' days')
         });
         ctxs.push({ fromPort: port, toPort: main, sys: sys });
       }

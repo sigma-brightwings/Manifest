@@ -171,5 +171,38 @@ F.SEEDS.forEach(function (seed) {
 check('in the print every sampled claimed system has exactly one b: line for its buoy, no other system has one, and none is a p: line', sampled === 30 && wrong.length === 0, sampled + ' sampled; wrong: ' + wrong.join(', '));
 check('nothing in the pin has moved, and nothing has gone', movedBoth.length === 0 && res.removed.length === 0, movedBoth.slice(0, 4).join(', ') + ' ' + res.removed.slice(0, 4).join(', '));
 
+console.log('\n--- the fuel contract ---');
+function uplinkOffer(gal, st, sys, t) {
+  var port = sys.ports.filter(function (p) { return p.market && !p.classified; })[0];
+  return Ms.boardAt(port, sys, gal, st, t, {}).filter(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; })[0];
+}
+function firstLapse(st) { for (var j = 0; j < 60; j++) { var x = Cs.lapse(st.id, Cs.UPLINK, j); if (x) return x; } return null; }
+var ont = gals.ontario, bel = ont.stars.filter(function (s) { return s.name === 'Belolm'; })[0], bs = build(ont, bel), bl = firstLapse(bel);
+var early = uplinkOffer(ont, bel, bs, bl.from - 5 * DAY), late = uplinkOffer(ont, bel, bs, bl.from + DAY);
+check('Belolm: the contract no longer names the classified naval berth', !!early && !bs.byId[early.toPortId].classified && early.toName === 'Lowgate Landing', early && early.toName);
+check('and its port is on the buoy\'s planet', planetOf(bs.byId[early.toPortId]) === bs.buoy.parentBody);
+check('ahead of the lapse it says so', early.core === '4t RTG fuel for the Belolm link buoy, to Lowgate Landing - it fails in 5 days', early.core);
+check('in the lapse it says the price chain is broken', late.core === '4t RTG fuel for the Belolm link buoy, to Lowgate Landing - the price chain is BROKEN here', late.core);
+check('the lapse it fixes is the same one, named for the buoy', early.id === 'rt|' + bl.key && early.relayLapse.bodyName === 'the Belolm link buoy' && early.tonnes === Cs.RTG_LOAD_T);
+/* Review Focus 5. */
+var odd = { moon: 0, hold: 0, wrong: [] };
+kaw.stars.forEach(function (st) {
+  if (!st.factionId) return;
+  var sys = kawSys[st.id], main = Gen.mainPort(sys), lp = firstLapse(st);
+  var onMoon = main.parentBody.kind === 'moon', hold = !sys.ports.some(function (p) { return p.livery === 'civ'; });
+  if (!onMoon && !hold) return;
+  if (onMoon) odd.moon++; if (hold) odd.hold++;
+  var o = lp && uplinkOffer(kaw, st, sys, lp.from + DAY);
+  if (!o || o.toPortId !== main.id || planetOf(sys.byId[o.toPortId]) !== sys.buoy.parentBody) odd.wrong.push(st.name);
+});
+check('a main port on a moon, and a hold with no civilian livery: contract and buoy share a planet', odd.moon > 0 && odd.hold > 0 && odd.wrong.length === 0, JSON.stringify(odd).slice(0, 160));
+var bare = build(kaw, kaw.home, { noBuoy: true });
+bare.ports.forEach(function (p) { if (p.market) p.classified = { kind: 'works', unlisted: true }; });
+check('a system whose every market is classified has no main port', Gen.mainPort(bare) === null);
+var fb = Gen.attachLinkBuoy(bare, new RNG(kaw.home.seed), opts(kaw, kaw.home));
+var inner = bare.bodies.filter(function (b) { return b.kind === 'planet' && b.orbit; }).sort(function (a, b) { return a.orbit.a - b.orbit.a; })[0];
+check('there the buoy stands over the innermost planet', !!fb && fb.parentBody === inner);
+check('and no fuel contract is posted', !Ms.boardAt(bare.ports[0], bare, kaw, kaw.home, firstLapse(kaw.home).from + DAY, {}).some(function (o) { return o.relayLapse && o.relayLapse.body === Cs.UPLINK; }));
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
