@@ -1092,8 +1092,10 @@ console.log('\n13. a damaged save is mended or dropped, and never stops the fram
   check('(the career loads docked at the home port)', !!G.ship.docked && G.ship.docked === docked);
   check('only a real person is restored to a port\'s list', G.ashore.length === 1 && G.ashore[0].person.name === 'Wren engineer', G.ashore.length + ' kept');
   check('with a person\'s fields and nothing else', G.ashore[0].person.junk === undefined && G.ashore[0].person.role === 'engineer');
+  /* The crew hall is a tab of the yard's window (2026-12-31); it was the
+   * lower half of the F5 status tab. */
   function crewPage() {
-    T.fleetTab(); G.shipTab = 'status'; G.yardTab = 'crew';
+    G.closeYard(); G.panel = 0; G.openYard('crew');
     return play(4);
   }
   var hallN = Crew.forHire(G.sys.byId[docked], G.t).length;
@@ -1105,7 +1107,8 @@ console.log('\n13. a damaged save is mended or dropped, and never stops the fram
         hall.length + ' against ' + hallN);
   var errsC2 = crewPage();
   check('and the crew page draws with them on G', errsC2.length === 0, errsC2[0]);
-  G.panel = 0;
+  check('(and it was the yard\'s CREW tab that drew)', !!G.yard && G.yardTab === 'crew');
+  G.closeYard(); G.panel = 0;
 
   /* The roll. */
   load(function (d) { d.lost = [null, 'x', 4, { role: 'pilot' }, { name: { a: 1 }, ship: 'S' }, { name: 'Ada', role: 5, ship: null, by: { x: 1 }, t: 'then', junk: [1, 2, 3] },
@@ -1199,7 +1202,8 @@ console.log('\n15. every way onto a crew is in the ledger');
   G.ship.credits = 500000; G.ship.crew = [];
   /* With H.boxes on, the frame keeps where each line of text was drawn
    * (headless-boot.js), which is where the click goes. */
-  T.fleetTab(); G.shipTab = 'status'; G.yardTab = 'crew'; H.frame(16);
+  /* (2026-12-31: the hall's desk is the yard's window, on CREW.) */
+  G.closeYard(); G.panel = 0; G.openYard('crew'); H.frame(16);
   var boxes0 = H.boxes; H.boxes = true; H.frame(16); H.boxes = boxes0;
   var first = Crew.forHire(here, G.t)[0];
   var box = (H.textBoxes || []).filter(function (b) { return String(b.s).indexOf(first.name + '  \u2014  ') >= 0; })[0];
@@ -1215,7 +1219,7 @@ console.log('\n15. every way onto a crew is in the ledger');
     check('and her line says the days and that port', !!hiredAt && Crew.servedWords(hiredAt, G.t + 7 * 86400) === '7 days aboard, signed on at ' + here.name,
           hiredAt ? Crew.servedWords(hiredAt, G.t + 7 * 86400) : 'not signed');
   }
-  G.panel = 0;
+  G.closeYard(); G.panel = 0;
   /* A hand of another of your ships, living on a rock outpost of yours:
    * outposts.js moves her onto the books of the ship you fly. */
   var Op = global.Outposts;

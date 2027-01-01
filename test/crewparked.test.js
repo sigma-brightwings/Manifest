@@ -85,12 +85,16 @@ Crew.payOff(G, 'c|tam', her);
 check('paid off her books, they look for work again', her.crew.length === 2 && !G.handsTaken['c|tam']);
 
 console.log('--- the yard ---');
-G.panel = 4; G.shipTab = 'status';
-function spot(re) { return G.hotspots.filter(function (h) { return re.test(h.hint || ''); })[0]; }
-function press(re) { var h = spot(re); if (!h || !h.fn) return false; h.fn(); H.frame(16); return true; }
-function page(tab) { G.yardTab = tab; G.yardScroll = 0; H.frame(16); H.texts = []; H.frame(16); return H.texts.join('\n'); }
-/* A row can be below the fold: scroll until it is drawn. */
-function find(re) { for (var i = 0; i < 40; i++) { if (spot(re)) return true; G.yardScroll = i; H.frame(16); } return !!spot(re); }
+/* The yard is a window of its own (B, 2027-01-01), and its rows are asked
+ * for by name; `press` is what Enter and a click both come to. */
+G.panel = 0;
+function spot(re) {
+  var r = global.Screens.yardRows().filter(function (q) { return !q.disabled && re.test(q.label + '  ' + (q.sub || '')); })[0];
+  return r ? { hint: r.label + '  ' + (r.sub || ''), fn: r.fn } : null;
+}
+function press(re) { var h = spot(re); if (!h) return false; h.fn(); H.frame(16); return true; }
+function page(tab) { G.closeYard(); G.openYard(tab); H.frame(16); H.texts = []; H.frame(16); return H.texts.join('\n'); }
+function find(re) { return !!spot(re); }
 her.crew = []; G.crewFor = null;
 page('fleet');
 check('FLEET has a row to crew her', find(/HIRE CREW FOR HER/));

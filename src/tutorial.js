@@ -745,7 +745,7 @@
             ? 'One choice first: the yard will take the Talon in against a ship built for the work you want, ' +
               'and what you made today goes on top. Or keep her. Either way the ' + CAPTAIN.ship + ' is yours as well. '
             : 'Dock and I\'ll have the ' + CAPTAIN.ship + ' brought round. ') +
-          'Jumps are F6 and F8, the yard is F5, and H lists every key there is. Fly safe, Captain.';
+          'Jumps are F6 and F8, the yard is B at any dock, and H lists every key there is. Fly safe, Captain.';
       },
       goal: function (G, tut) {
         return tut.pickAtEnd ? 'CLOSE to end the lessons and choose your ship' : 'CLOSE to end the lessons';
@@ -788,11 +788,11 @@
          * (Crew.needsCrew), and the yard says so the moment you take her. */
         return (tut.delivered ? 'Paid, and on time. ' : '') + 'The ' + CAPTAIN.ship + ' is on the clamp beside you at ' +
           tut.givenAt + ', berth paid for a month. She pulls a little on a hard burn. Always has. Don\'t let ' +
-          'anybody at a yard tell you that\'s a fault. Step aboard her: F5, and on the yard\'s row of tabs, FLEET, ' +
+          'anybody at a yard tell you that\'s a fault. Step aboard her: B opens the yard, and on its row of tabs, FLEET, ' +
           'TAKE COMMAND. She wants hands, and I\'ll show you where they come from. It\'s your name on the manifest now.';
       },
       goal: function (G, tut) {
-        return tut.given ? 'F5 → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep  ·  or LATER'
+        return tut.given ? 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep  ·  or LATER'
              : G.startPending ? (G.ship.docked ? 'choose your ship  ·  Esc → Choose your ship'
                                                : 'Dock anywhere to choose your ship')
              : 'dock at any port';
@@ -841,12 +841,12 @@
         var aboardHer = G.ship.bornId === PATIENCE_BORN;
         return (aboardHer ? 'She\'s yours. ' : '') +
           'A ship this size is too much for one pair of hands, and a ship you\'re not aboard goes nowhere without a pilot. ' +
-          'Hands sign on at a yard: F5, and CREW on the yard\'s row. A fee up front, then a wage for every day they\'re aboard, ' +
+          'Hands sign on at a yard: B, and CREW on its row of tabs. A fee up front, then a wage for every day they\'re aboard, ' +
           'working or not. With two ships on one clamp, the top of that page asks which of them you\'re hiring for. ' +
           (pil ? pil.name + ' flew the ' + CAPTAIN.ship + ' for me and would stay on with her: the top of the list. '
                : 'Take a pilot: a pilot can helm her when you\'re somewhere else. ');
       },
-      goal: function () { return 'F5 → the yard\'s CREW tab → click a pilot to sign them'; },
+      goal: function () { return 'B → the yard\'s CREW tab → click a pilot to sign them'; },
       progress: function (G, tut, env) {
         var here = dockedAt(G, env);
         if (!here) return 'dock at a port: the hall is in the yard';
@@ -883,7 +883,7 @@
       },
       goal: function (G, tut, env) {
         var other = otherHere(G, env);
-        return 'F5 → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep' + (other ? '  (the ' + other.name + ')' : '');
+        return 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep' + (other ? '  (the ' + other.name + ')' : '');
       },
       progress: function (G, tut, env) {
         if (!helmOf(G.ship)) return 'no pilot aboard this ship';
@@ -903,7 +903,10 @@
          * step across; the ship's own, on the top row, is every ship you
          * own and what she is doing. He has just sent you to the first, so
          * he says which this is. */
-        return 'Now the orders. F5 again, but the ship\'s own FLEET tab this time: the top row, and Tab steps along it. ' +
+        /* (2026-12-31: the yard is a window of its own, opened with B, so
+         * the two FLEET tabs are no longer on one page and "F5 again" was
+         * no longer true. He still says which FLEET he means.) */
+        return 'Now the orders. Not the yard this time: F5, the ship\'s own page, and FLEET on its top row. Tab steps along it. ' +
           'Every ship you own is on it, with where she is and what she\'s doing. Pick ' + name + ' and tell her Follow me. ' +
           'If she can\'t, the tab says why before you ask: nobody to helm her, berthing owed, too far off.';
       },
