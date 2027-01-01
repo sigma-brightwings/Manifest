@@ -162,6 +162,21 @@ ROLES.forEach(function (r) {
   ok(Object.keys(rows).every(function (c) { return isFinite(rows[c].cap) && rows[c].cap > 0; }), 'and every shelf it adds is a number');
 })();
 
+/* ---- a sea terminal, built after the works ----------------------------------- */
+(function () {
+  var g = Galaxy.build('kawartha'), seen = 0, deaf = [];
+  g.stars.filter(function (x) { return x.factionId; }).slice(0, 60).forEach(function (st) {
+    var sys = Gen.generateSystem(st.seed, Galaxy.systemOpts(g, st));
+    if (!sys.ports.some(function (p) { return p.forceRole === 'partsworks'; })) return;
+    sys.ports.forEach(function (p) {
+      var r = p.seaTerminal && p.market.rows.shipparts;
+      if (!r || !r.importer) return;
+      seen++; if (!r.nearSupply) deaf.push(p.name);
+    });
+  });
+  ok(seen > 5 && !deaf.length, 'a sea terminal pays the near price for what a works in its system makes (' + seen + ')');
+})();
+
 /* ---- at a warship yard ----------------------------------------------------- */
 (function () {
   /* Belolm on seed ontario: a yard whose naval berths are all off the chart. */

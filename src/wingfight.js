@@ -697,7 +697,10 @@
          * from yours and from the attacker's; a miss is drawn as a miss. */
         if (C.shotFx) {
           (G.beams = G.beams || []).push(C.shotFx(V.clone(spec.live.pos), V.clone(target.live.pos), target.live,
-            spec.color || '#ffd27f', item.variety || 'pulse', now, !hit, { src: spec.live, t: t }));
+            spec.color || '#ffd27f', item.variety || 'pulse', now, !hit,
+            /* her gun's own look, and as spent on arrival as its damage (shotlook.js) */
+            { src: spec.live, t: t, look: global.ShotLook ? global.ShotLook.id(item) : '',
+              falloff: item.falloff || 0, reach: item.range > 0 ? Math.min(1, d / item.range) : 0 }));
         }
         WingFight.lastShot = { id: rec.id, key: key, n: n, d: d, chance: chance, hit: hit, dmg: dmg };
         if (hit) {
@@ -866,7 +869,8 @@
       var elite = sp.kind === 'police' && sp.faction === 'outlaw';
       (G.beams = G.beams || []).push(C.shotFx(V.clone(sp.live.pos), V.clone(target.live.pos), target.live,
         elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
-        C.npcShotVariety ? C.npcShotVariety(sp, gun) : gun.variety || 'pulse', now, !hit, { src: sp.live, t: t }));
+        C.npcShotVariety ? C.npcShotVariety(sp, gun) : gun.variety || 'pulse', now, !hit,
+        { src: sp.live, t: t, look: C.npcShotLook ? C.npcShotLook(sp, gun) : '' }));
     }
     WingFight.lastPodShot = { by: sp.id, at: target.id, gun: gun.name, d: d, chance: chance, label: label, hit: hit };
     if (hit) C.damageNpc(sys, G, target, gun.dmg, t, hooks, gun, V.clone(sp.live.pos), sp);

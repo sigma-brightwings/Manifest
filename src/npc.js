@@ -229,6 +229,13 @@
       if (!hops) return [to];
       hops.forEach(function (h) { pts = pts.concat(doorPoints(plan, h.door, h.room)); });
     }
+    /* A station's berth with a covered walkway (walk.js wayMouth): in and out
+     * of it by the walkway, not across the open bay from its door. */
+    var mouth = global.Walk && global.Walk.wayMouth;
+    if (mouth && ra && rb && ra.id !== rb.id) {
+      if (ra.bay && ra.bay.way) pts.unshift(mouth(ra));
+      if (rb.bay && rb.bay.way) pts.push(mouth(rb));
+    }
     pts.push({ x: to.x, z: to.z });
     /* Round any counter between consecutive points. */
     var out = [], at = { x: from.x, z: from.z };

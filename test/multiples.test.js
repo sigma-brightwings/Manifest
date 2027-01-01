@@ -81,7 +81,10 @@ systems.slice(0, 40).forEach(function (x) {
    * and any resort at all (b<n>rs, worlds worth visiting slice 3), whose
    * timetable is built after hers and so may call at her ports.
    * resorts.test.js holds every older route still. */
-  var NEWPORT = /^ps\|(b0c|b\d+rs)/;
+  /* Nor a sea terminal's (b<n>sea, 2026-12-29), built after everything:
+   * its ferries may call at her moon's ports too. seaterminal.test.js
+   * holds every older route still. */
+  var NEWPORT = /^ps\|(b0c|b\d+rs|b\w+sea)/;
   var rt = function (s) { return JSON.stringify((s.traffic || []).filter(function (q) { return !NEWPORT.test(String(q.id)); })
     .map(function (q) { return [q.id, q.from, q.to, r(q.period), r(q.t0)]; })); };
   if (rt(bare) !== rt(x.sys)) moved++;

@@ -42,7 +42,10 @@ var rows = stars.map(function (st) {
   /* The microchip fab is built after the resorts and trades with them, so
    * its own ships do change when one opens; it is left out of both, and so
    * are the four works (2026-12-26). */
-  var opts = Object.assign({}, Galaxy.systemOpts(gal, st), { noFab: true, noWorks: true });
+  /* Nor the sea terminals (2026-12-29), likewise: a terminal's ferries run
+   * to every port on its world, a resort included, and a resort on a coast
+   * has a terminal of its own. seaterminal.test.js holds them. */
+  var opts = Object.assign({}, Galaxy.systemOpts(gal, st), { noFab: true, noWorks: true, noSeaTerminals: true });
   return { st: st, opts: opts, a: Gen.generateSystem(st.seed, opts),
            b: Gen.generateSystem(st.seed, Object.assign({}, opts, { noResorts: true })) };
 });

@@ -178,8 +178,11 @@
      * (2026-12-29): the wars read ore rows of ports with markets and
      * nothing of a buoy, and built with these options and no restriction
      * one star's buoy (Belolm, seed ontario) would stand over another
-     * world than the game's. */
-    var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noFab: true, noWorks: true, noBuoy: true } : { empty: true, allFactions: gal.factions });
+     * world than the game's. Nor its sea terminals (2026-12-29), for the
+     * fab's reason: each is a port with a market, and with them counted
+     * eight of ten galaxies fought different wars (wars.test, "war for
+     * war"). */
+    var s = Gen.generateSystem(st.seed, fac ? { faction: fac, allFactions: gal.factions, noSeaTerminals: true, noFab: true, noWorks: true, noBuoy: true } : { empty: true, allFactions: gal.factions });
     var ore = 0, makes = {};
     (s.ports || []).forEach(function (p) {
       var rows = p.market && p.market.rows;

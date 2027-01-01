@@ -1442,7 +1442,7 @@
         (G.beams = G.beams || []).push(global.Combat && global.Combat.shotFx
           ? global.Combat.shotFx(V.clone(mount), V.clone(sp.live.pos), sp.live, BATTERY.color, 'pulse', now, false,
                                  /* the mount rides with the fight's frame, not absolute space */
-                                 { t: t, fromVel: sp.live.vel })
+                                 { t: t, fromVel: sp.live.vel, look: 'battery' })
           : { from: V.clone(mount), to: V.clone(sp.live.pos), target: sp.live, color: BATTERY.color, until: now + 0.09 });
         var sk = st.id + '|' + sp.id;
         if (!said[sk]) {
@@ -1454,7 +1454,7 @@
         shots++;
       }
     });
-    if (shots && hooks && hooks.sound) hooks.sound('turret');
+    if (shots && hooks && hooks.sound) hooks.sound('shot', { look: 'battery', variety: 'pulse' });
     return shots;
   }
 

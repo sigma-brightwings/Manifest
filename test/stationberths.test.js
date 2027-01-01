@@ -136,7 +136,7 @@ var checked = 0;
     /* The dressing is in the model's units (station radii); the deck
      * is in metres. A stand lies either way round to her nose. */
     var km = (port.radius || 1) * 1000, big = st && Math.max(st.a, st.b) * km, small = st && Math.min(st.a, st.b) * km;
-    return !(st && P.x > 10 && P.z > 10 && Math.max(P.x, P.z) <= big && Math.min(P.x, P.z) <= small && br.bay.gate > 0 && br.bay.gate < Math.max(P.x, P.z));
+    return !(st && P.x > 10 && P.z > 10 && Math.max(P.x, P.z) <= big && Math.min(P.x, P.z) <= small && br.bay.gate > 0 && (br.bay.way ? br.bay.gate > P.x : br.bay.gate < Math.max(P.x, P.z)));
   });
   ok(noPlate.length === 0 && plated === cap, tag + plated + ' of ' + cap + ' bays are the plate of the station\'s own stand, inside its kerb, with room on it for the lock');
   ok(plan.bays.every(function (br) {
@@ -175,7 +175,8 @@ var checked = 0;
   var far = plan.bays.filter(function (br) { return br !== mb; })[0];
   ok(!far || far.door.shut, tag + 'and nobody else\'s opens with it');
   var panes = Walk.doorPanes(plan);
-  ok(vac ? !(panes && panes.f.length) : panes && panes.f.length > 0, tag + (vac ? 'so there is no pane to see it through' : 'the open doorway is a pane the bay is seen through from the corridor'));
+  var lifted = mb.bay.link === 'lift';
+  ok(vac || lifted ? !(panes && panes.f.length) : panes && panes.f.length > 0, tag + (vac ? 'so there is no pane to see it through' : lifted ? 'it opens on a lift\'s car, so the bay is not seen through it from the corridor' : 'the open doorway is a pane the bay is seen through from the corridor'));
   G.walk.x = 0; G.walk.z = dz + 12;
   for (i = 0; i < 40; i++) Walk.updateDoors(plan, G.walk, 0.05, {});
   ok(d.shut && d.open === 0, tag + 'it shuts behind you');
@@ -236,6 +237,39 @@ var checked = 0;
   }
 });
 ok(checked >= 2, 'checked at ' + checked + ' modelled stations');
+
+/* ---- THE WAY IN (2026-12-31): A COVERED WALKWAY, OR A LIFT -----------------
+ * The way to the concourse was a shed alone in the middle of the bay with
+ * the whole station behind its door. Astra's design: a walkway to the station
+ * and a lift, both. Every berth with air in it has one
+ * or the other; a walkway ends at the station's own wall, and its floor is
+ * the plate, the walkway and nothing beside it. */
+(function () {
+  H.start('var-1');
+  for (var i = 0; i < 3; i++) H.frame(16);
+  var port = portOf('spine-m'), plan = port && stepOut(port);
+  ok(!!(plan && plan.bays), 'var-1 has a spine to walk');
+  if (!plan || !plan.bays) return;
+  var air = plan.bays.filter(function (b) { return !b.bay.airless; }), ways = air.filter(function (b) { return b.bay.way; });
+  ok(air.every(function (b) { return b.bay.link === 'lift' || (b.bay.link === 'walkway' && b.bay.way); }) && ways.length > 0,
+     'every berth with air in it has a lift or a walkway (' + ways.length + ' walkways of ' + air.length + ')');
+  var bad = [];
+  ways.forEach(function (b) {
+    var T = b.park, sx = b.bay.gateDir[0], w = b.bay.way, G0 = b.bay.gate;
+    var at = function (u, v) { var q = Walk.hangarToStation(T, sx * u, w.z + v); return G.bayFloorOk(plan, b.index, q.x, q.z); };
+    var mid = (w.x + G0) / 2, d = Walk.hangarToStation(T, sx * G0, w.z);
+    if (!at(0, 0) || !at(w.x, 0) || !at(mid, 0) || !at(mid, 1.2) || !at(G0 - 1, 3)) bad.push(b.index + ' has a gap in its floor');
+    if (at(mid, w.half + 0.5) || at(mid, -w.half - 0.5) || at(w.x + 0.5, 5)) bad.push(b.index + ' has floor off its walkway');
+    if (Math.abs(d.x - b.door.at) > 0.01 || Math.abs(d.z - (b.door.z0 + b.door.z1) / 2) > 0.01) bad.push(b.index + ' does not end at its door');
+    if (!G.bayFloorOk(plan, b.index, b.liftItem.arrive.x, b.liftItem.arrive.z)) bad.push(b.index + ' lets the lift out over nothing');
+    /* The lock's back is at the wall: there is one within a metre of it. */
+    var st = Render.berthDressing('spine-m', b.index, port.radius).stand;
+    if (!st.way || Math.abs(st.way.wall - G0 - (Walk.GATE_D + 0.15)) > 0.01) bad.push(b.index + ' stops short of the wall');
+    var m = Walk.wayMouth(b);
+    if (!G.bayFloorOk(plan, b.index, m.x, m.z)) bad.push(b.index + ' turns the crew off the plate');
+  });
+  ok(!bad.length, 'each walkway is floor from the stand to its door against the wall, and only that' + (bad.length ? '  -  ' + bad.join(', ') : ''));
+}());
 
 /* ---- THE STAND OVER A LIFT (2026-12-23, Astra's playtest: a grey sheet
  * standing on edge across the ring station's lift car) ----------------------

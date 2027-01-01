@@ -248,6 +248,68 @@
     return { up: up, east: east, north: V.cross(east, up), entrance: ent };
   }
 
+  /* ---- WHERE A SEAPORT'S TOWN IS (2026-12-29) ----------------------------
+   * The floating town a sea platform stands off (generate.js seaCitySite),
+   * in the world. ONE DERIVATION: main.js draws the town on this frame and
+   * anything that goes there - a shuttle, a boat - steers for it, so the
+   * two cannot disagree about where the quay is.
+   *
+   * ON THE SEA, NOT ON THE PORT'S TANGENT PLANE. Four kilometres out the
+   * world has curved away under a flat frame by d*d/2R: 3.2 m on the
+   * smallest world that has a platform (2,512 km), which is the town
+   * hanging off the water on its columns with daylight under the pontoons.
+   * So the centre is carried round the sphere, and `up` is the vertical
+   * THERE.
+   *
+   * RIGID WITH THE RIG, NOT WITH THE SEABED. groundBasis's east is the
+   * system's z crossed with up, which on a tilted world is not the
+   * planet's own east: through a day the frame turns a little about the
+   * vertical against the geography under it (found by the traffic work,
+   * 2026-12-29). The rig is drawn on that frame and so is the town, so the
+   * two keep their bearing to each other exactly - which is what a pad's
+   * view and a ferry's lane need - and the pair turns together over open
+   * water with nothing fixed to show it. A town anchored by latitude and
+   * longitude instead would swing round the rig through the day.
+   *
+   * { pos, vel, up, toPort, left, r, quay, pad } - `pos` the town's centre
+   * at sea level; `toPort` level and toward the rig, which is the mesh's
+   * +x (Render.seaCityMesh) and the side its harbour is on; `left` its +y;
+   * `quay` the boat landing at the water and `pad` the shuttle deck's
+   * middle, both world positions. Null when the port has no town. */
+  function seaCityBasis(port, sys, t) {
+    var Gen = global.Gen;
+    var c = Gen && Gen.seaCity ? Gen.seaCity(port) : null;
+    /* A SEA TERMINAL's city is a port ashore (generate.js
+     * attachSeaTerminals), tens to hundreds of kilometres off and over the
+     * horizon: the same table, at the city, from where the city truly is
+     * now - a bearing in the terminal's own frame would not hold through a
+     * day (below). `far` says it is not in sight, `port` which it is; the
+     * quay and the pad are the city itself. */
+    var land = Gen && Gen.seaCityPort ? Gen.seaCityPort(sys, port) : null;
+    if (!c && land && port.seaPlatform && port.parentBody) {
+      var cb = groundBasis(land, sys, t), tb = groundBasis(port, sys, t);
+      if (!cb || !tb) return null;
+      var back = V.sub(tb.entrance.pos, cb.entrance.pos);
+      var lvl = V.norm(V.addScaled(back, cb.up, -V.dot(back, cb.up)));
+      return { pos: cb.entrance.pos, vel: V.clone(cb.entrance.vel), up: cb.up, toPort: lvl, left: V.cross(cb.up, lvl),
+               r: (land.radius || 0.2) * 3, quay: cb.entrance.pos, pad: cb.entrance.pos, far: true, port: land };
+    }
+    if (!c || !port.parentBody) return null;
+    var gb = groundBasis(port, sys, t);
+    if (!gb) return null;
+    var R = port.parentBody.radius;
+    var centre = V.addScaled(gb.entrance.pos, gb.up, -R);
+    function onSea(x, y, z) {
+      var d = V.norm(V.add(V.scale(gb.up, R), V.add(V.scale(gb.east, x), V.scale(gb.north, y))));
+      return { up: d, pos: V.addScaled(centre, d, R + (z || 0)) };
+    }
+    var at = onSea(c.x, c.y, 0);
+    var flat = V.add(V.scale(gb.east, -Math.cos(c.bearing)), V.scale(gb.north, -Math.sin(c.bearing)));
+    var toPort = V.norm(V.addScaled(flat, at.up, -V.dot(flat, at.up)));
+    return { pos: at.pos, vel: V.clone(gb.entrance.vel), up: at.up, toPort: toPort, left: V.cross(at.up, toPort),
+             r: c.r, quay: onSea(c.quay.x, c.quay.y, 0).pos, pad: onSea(c.pad.x, c.pad.y, c.padZ).pos };
+  }
+
   /* ---- the same thing for something in orbit -----------------------------
    * groundBasis stands on a planet. An orbital station has no ground, so its
    * local frame is built from its own orbit: the model's +z along the orbit
@@ -608,11 +670,24 @@
     var boxes = berthBoxes(port);
     /* A sea platform: a large pad for a large hull, otherwise the port's
      * own ordinary pad - hashed, as the shed's is, so it is the same pad
-     * every visit. */
+     * every visit.
+     *
+     * AND THE ORDINARY PAD IS A CLOSE ONE (2026-12-29, seaPlayerPad): the
+     * pads are no longer all one walk from the hub, and yours is one of
+     * the four on the short tubes. A large hull goes further out because
+     * a large dome has to stand further out (Gen.SEA_TUBE_KM).
+     *
+     * STILL BY MASS, and deliberately not by the size she is sold as
+     * (needsLargeBerth's isBigHull, which is a station's rule: no way
+     * through to the deeper berths for an L). A pad has no way through to
+     * be too big for, and measured, every L hull is 34 to 51 m long under
+     * a dome 100 m across - so sending a Peregrine to a large pad would
+     * have taken her walk from 183 m to 212 on the day the complaint was
+     * that it was too long. */
     if (port && port.seaPlatform && Gen && Gen.seaLarge) {
-      var smalls = seaSmallPads(), larges = seaLargePads();
+      var larges = seaLargePads();
       if ((ship && ship.dryMass || 0) > 260) return larges[portHash(port) % larges.length];
-      return smalls[portHash(port) % smalls.length];
+      return seaPlayerPad(port);
     }
     if (!boxes || !boxes.length) {
       var n0 = (Gen && Gen.BERTH_COUNT) || 6;
@@ -3051,7 +3126,7 @@
    * ship of yours coming in finds it free whenever the deck has room. */
   function padOrder(port, route) {
     var smalls = seaSmallPads(), larges = seaLargePads();
-    var playerPad = smalls[portHash(port) % smalls.length];
+    var playerPad = seaPlayerPad(port);
     var h = portHash({ id: String(route.id) + '@pad@' + port.id });
     function rot(list) {
       var o = [];
@@ -5096,6 +5171,22 @@
     var Gen = global.Gen, n = (Gen && Gen.SEA_PADS) || 8, out = [];
     for (var k = 0; k < n; k++) if (!Gen.seaLarge(k)) out.push(k);
     return out;
+  }
+  /* YOUR ORDINARY PAD AT THIS PLATFORM: one of the pads nearest the hub.
+   *
+   * Astra, 2026-12-29: "get the player as close to the hub as possible in
+   * terms of berth number, as allowed by hull size". The ordinary pads
+   * stand at two distances now (Gen.seaPad `tube`), so the hash that used
+   * to pick among all six picks among the ones on the shortest tube - the
+   * same pad every visit, as before, and a different one port to port.
+   * ONE function, because two things have to agree on it: assignBerth,
+   * which sends you there, and padOrder, which keeps the timetable's ships
+   * off it until the deck has nowhere else. */
+  function seaPlayerPad(port) {
+    var Gen = global.Gen, smalls = seaSmallPads(), best = Infinity, near = [], i;
+    for (i = 0; i < smalls.length; i++) best = Math.min(best, Gen.seaPad(smalls[i]).tube);
+    for (i = 0; i < smalls.length; i++) if (Gen.seaPad(smalls[i]).tube <= best + 1e-9) near.push(smalls[i]);
+    return near[portHash(port) % near.length];
   }
 
   function berthCapacity(port) {
@@ -13435,7 +13526,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, seaPlayerPad: seaPlayerPad, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,
@@ -13477,6 +13568,7 @@
     surfaceOffset: surfaceOffset,
     portEntrance: portEntrance,
     groundBasis: groundBasis,
+    seaCityBasis: seaCityBasis,
     stationBasis: stationBasis,
     portBasis: portBasis,
     insideShaft: insideShaft,

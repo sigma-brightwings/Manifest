@@ -5209,11 +5209,18 @@
   var BOLT_MUZZLE_LEN = 0.06;
   var BOLT_DISPERSION = 0.42;
 
-  function boltSpan(age, cross) {
+  /* `look` (2026-12-31, shotlook.js): { len, disp } - a gun's own packet.
+   * The two numbers above are the average charged bunch; a PHOTON bolt has
+   * no velocity spread to stretch it (disp 0: a dash of constant length, the
+   * one bolt that does not elongate), a proton's stretches harder than the
+   * average, a muon's hardly at all. Absent, the average, as before. */
+  function boltSpan(age, cross, look) {
     var c = cross > 0 ? cross : 0.2;
     var p = (age > 0 ? age : 0) / c;          // 1 = the moment of arrival
     var head = p < 1 ? p : 1;
-    var len = BOLT_MUZZLE_LEN + BOLT_DISPERSION * head;
+    var l0 = (look && look.len >= 0) ? look.len : BOLT_MUZZLE_LEN;
+    var dv = (look && look.disp >= 0) ? look.disp : BOLT_DISPERSION;
+    var len = l0 + dv * head;
     var tail = p - len;
     if (tail < 0) tail = 0;
     if (tail > head) tail = head;             // arrived and gone
@@ -5283,17 +5290,26 @@
    * asked for "a thicker, glowing beam", and the 3.6 px cap is what kept
    * every variety the same hairline at the ranges you actually see them. A
    * bolt keeps the old cap; the caller raises it for a beam only. */
-  function boltRibbon(cam, origin, seg, f0, f1, wScale, maxW) {
+  /* `spread` (2026-12-31, shotlook.js): how many times wider the shot is at
+   * the END OF ITS RUN than at the muzzle - a proton bunch pushing itself
+   * apart (combat.js PARTICLE). It scales with the fraction of the whole
+   * run, not of the piece being drawn, so a bolt fattens as it flies rather
+   * than being a wedge it carries along; and it multiplies the physical
+   * radius and the cap alike, or up close, where everything is capped, a
+   * spreading bolt would be the same bar as any other. */
+  function boltRibbon(cam, origin, seg, f0, f1, wScale, maxW, spread) {
     var n = BOLT_SEGS, out = [], i;
     var s = wScale > 0 ? wScale : 1;
-    var cap = maxW > 0 ? maxW : BOLT_MAX_W;
+    var cap0 = maxW > 0 ? maxW : BOLT_MAX_W;
+    var sp = spread > 1 ? spread - 1 : 0;
     for (i = 0; i <= n; i++) {
       var f = f0 + (f1 - f0) * (i / n);
       var p = cam.project({ x: origin.x + seg.x * f,
                             y: origin.y + seg.y * f,
                             z: origin.z + seg.z * f });
       if (!p) return null;
-      var w = BOLT_R * p.scale * s;
+      var grow = 1 + sp * (f < 0 ? 0 : f > 1 ? 1 : f);
+      var w = BOLT_R * p.scale * s * grow, cap = cap0 * grow;
       if (w < BOLT_MIN_W) w = BOLT_MIN_W;
       else if (w > cap) w = cap;
       out.push({ x: p.x, y: p.y, w: w, depth: p.depth });
@@ -6297,10 +6313,18 @@
       merge(m, box(0.0066, 0.0066, 0.0006), dx, dy, D + dh * f, 1, PAINT);
     });
     merge(m, box(0.0012, 0.0012, 0.0012), dx, dy, D + dh + 0.001, 1, '!#ff4a3a'); // air light
-    /* The crane on the opposite corner, boom out over the water. */
-    merge(m, box(0.003, 0.003, 0.008), -H * 0.70, H * 0.62, D + 0.008, 1, PAINT);
-    mergeAxes(m, box(0.028, 0.0012, 0.0012), [-H * 0.70 - 0.020, H * 0.62 + 0.012, D + 0.022],
-              [-0.82, 0.40, 0.41], [0.44, 0.9, 0], [-0.37, 0.18, 0.91], PAINT);
+    /* The crane on the west edge, boom out over the water beside the tube
+     * to pad 2.
+     *
+     * IT STOOD ON THE NORTH-WEST CORNER, boom out to the north-west, and
+     * that was free water while every dome was 120 m off. Pad 1 now stands
+     * 40 m off that corner (Gen.SEA_TUBE_KM) and its open petals swept
+     * straight through the boom. West is the one side with room: the pad
+     * out there is on a 90 m tube, and the boom ends 55 m short of its
+     * drum. seaplatform.test measures every open leaf against the hub. */
+    merge(m, box(0.003, 0.003, 0.008), -H * 0.80, H * 0.12, D + 0.008, 1, PAINT);
+    mergeAxes(m, box(0.024, 0.0012, 0.0012), [-H * 0.80 - 0.018, H * 0.12, D + 0.020],
+              [-0.912, 0, 0.410], [0, 1, 0], [0.410, 0, 0.912], PAINT);
     /* Deck lights at the hub's corners. */
     [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
       merge(m, box(0.0012, 0.0012, 0.0012), q[0] * H * 0.96, q[1] * H * 0.96, D + 0.0012, 1, '!#fff2c8');
@@ -6376,6 +6400,197 @@
       });
     });
     return (SEA_PLATFORM_MESH = m);
+  }
+
+  /* ---- THE TOWN A SEAPORT STANDS OFF (2026-12-29) ------------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well."
+   * No platform has a coast to stand off (generate.js seaCitySite has the
+   * measurement), so the town floats too: a cluster of semi-submersible
+   * decks four kilometres over the water, built the way the rig is and in
+   * its colours, so the two read as one place.
+   *
+   * WHAT HAS TO READ FROM A PAD FOUR KILOMETRES AWAY, which is where it
+   * will nearly always be seen from: a skyline. So the middle is tall -
+   * a tower of 120 to 170 m and a handful of blocks round it - where the
+   * rig's tallest thing is a 60 m derrick, and every storey band is lit,
+   * because at night the lights are all there is. The outer decks are low
+   * and wide (domes, tanks, housing, panels), which is what makes the
+   * middle look tall.
+   *
+   * IN KILOMETRES, like the rig, in the town's own frame: +z up off the
+   * sea, +x TOWARD THE PORT. The harbour is on that side - the quay the
+   * boats use is at (Gen.SEA_CITY.quay, 0) at the water - and the shuttle
+   * deck is over the middle at Gen.SEA_CITY.padZ, so what Gen.seaCity
+   * tells traffic and what is drawn are the same two places. Those two do
+   * not vary; everything else is laid out from the port's seed, sixteen
+   * towns in all (the mesh is a few thousand triangles and is kept, so the
+   * count is bounded rather than one per port in the galaxy).
+   *
+   * Scenery, as the rig's own structure is: nothing collides with it. */
+  var SEA_CITY_VARIANTS = 16;
+  var SEA_CITY_CACHE = {};
+  /* A dome of radius R and height `rise`, base at z = 0: stacked frusta. */
+  function seaCityDome(m, x, y, z, R, rise, col) {
+    var rings = 4;
+    for (var i = 0; i < rings; i++) {
+      var a0 = i / rings * Math.PI / 2, a1 = (i + 1) / rings * Math.PI / 2;
+      var z0 = rise * Math.sin(a0), z1 = rise * Math.sin(a1);
+      merge(m, tube(14, R * Math.cos(a0), Math.max(R * Math.cos(a1), R * 0.02), (z1 - z0) / 2, i === rings - 1),
+            x, y, z + (z0 + z1) / 2, 1, col);
+    }
+  }
+  function seaCityMesh(seed) {
+    var Gen = global.Gen, C = Gen && Gen.SEA_CITY;
+    var v = Math.max(0, Math.min(SEA_CITY_VARIANTS - 1, Math.floor((seed || 0) * SEA_CITY_VARIANTS)));
+    if (SEA_CITY_CACHE[v]) return SEA_CITY_CACHE[v];
+    var m = emptyMesh();
+    if (!C) return (SEA_CITY_CACHE[v] = m);
+    var rnd = seeded((v + 0.5) / SEA_CITY_VARIANTS);
+    var PONTOON = '#3c2f2a', STEEL = '#8d969e', DARK = '#4a5158', RUST = '#a5603a', DECK = '#5d646b',
+        PAINT = '#d9b23a', WHITE = '#dfe6ea', GLASS = '#8fc4d6', GREEN = '#6fae7c', PANEL = '#27384f';
+    var WARM = '!#ffd28f', COOL = '!#bfe2ff';
+    var D = 0.030;                       // the decks, above the sea: the rig's is 0.028
+    function column(x, y, half, top) {
+      var bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
+      merge(m, box(half, half, hz), x, y, bot + hz, 1, STEEL);
+      merge(m, box(half * 1.04, half * 1.04, 0.0025), x, y, 0.0005, 1, RUST);
+    }
+    /* A deck on four columns and two pontoons, turned `a`. */
+    function deck(x, y, hx, hy, a, top) {
+      var c = Math.cos(a), s = Math.sin(a), px = hx * 0.74, py = hy * 0.74;
+      [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
+        column(x + q[0] * px * c - q[1] * py * s, y + q[0] * px * s + q[1] * py * c, Math.min(hx, hy) * 0.11, top - 0.003);
+      });
+      [-1, 1].forEach(function (sd) {
+        mergeTurned(m, box(hx * 0.94, Math.min(hx, hy) * 0.13, SEA_PONTOON_HZ), x - s * sd * py, y + c * sd * py, SEA_PONTOON_Z, a, PONTOON);
+      });
+      mergeTurned(m, box(hx, hy, 0.003), x, y, top - 0.003, a, DECK);
+      mergeTurned(m, box(hx * 1.01, hy * 1.01, 0.0012), x, y, top - 0.0062, a, DARK);
+      /* lamps at its corners */
+      [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
+        merge(m, box(0.0014, 0.0014, 0.0014), x + q[0] * hx * 0.96 * c - q[1] * hy * 0.96 * s,
+              y + q[0] * hx * 0.96 * s + q[1] * hy * 0.96 * c, top + 0.0014, 1, '!#fff2c8');
+      });
+    }
+    /* A block of storeys with a lit band round every third of its height. */
+    function block(x, y, hx, hy, h, base, a, col, lit) {
+      mergeTurned(m, box(hx, hy, h / 2), x, y, base + h / 2, a, col);
+      var bands = Math.max(1, Math.round(h / 0.012));
+      for (var i = 0; i < bands; i++) {
+        mergeTurned(m, box(hx * 1.012, hy * 1.012, 0.0011), x, y, base + h * (i + 0.6) / bands, a, lit);
+      }
+    }
+    /* A covered bridge between two points at deck height, on one trestle. */
+    function bridge(x0, y0, x1, y1) {
+      var dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+      if (len < 0.004) return;
+      var c = dx / len, s = dy / len, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, tz = D + SEA_TUBE_R + 0.0006;
+      var dir = [c, s, 0], side = [-s, c, 0], upv = [0, 0, 1];
+      mergeAxes(m, tube(8, SEA_TUBE_R, SEA_TUBE_R, len / 2, false), [mx, my, tz], side, upv, dir, '#c4ccd2');
+      [-1, 1].forEach(function (sd) {
+        mergeAxes(m, box(0.0004, 0.0007, len / 2 * 0.96),
+                  [mx + side[0] * sd * SEA_TUBE_R * 0.98, my + side[1] * sd * SEA_TUBE_R * 0.98, tz + 0.0012],
+                  side, upv, dir, '!#d9b27a');
+      });
+      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [mx, my, D - 0.0018], side, upv, dir, DARK);
+      var top = D - 0.0012, bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
+      mergeTurned(m, box(0.0022, SEA_TUBE_R * 0.9, hz), mx, my, bot + hz, Math.atan2(s, c), STEEL);
+    }
+
+    /* THE MIDDLE: one wide deck, the shuttle deck on a podium over its
+     * centre, the tower and its neighbours round that. */
+    var MID = 0.105;
+    deck(0, 0, MID, MID, 0, D);
+    var padR = 0.030, padZ = C.padZ;
+    merge(m, box(0.040, 0.040, (padZ - 0.004 - D) / 2), 0, 0, D + (padZ - 0.004 - D) / 2, 1, WHITE);        // podium
+    merge(m, box(0.0405, 0.0405, 0.0012), 0, 0, D + (padZ - D) * 0.45, 1, COOL);
+    merge(m, tube(20, padR * 1.12, padR * 1.12, 0.002, true), 0, 0, padZ - 0.002, 1, DECK);                // the deck
+    merge(m, box(padR * 0.5, padR * 0.07, 0.00003), 0, 0, padZ + 0.00004, 1, PAINT);                       // its cross
+    merge(m, box(padR * 0.07, padR * 0.5, 0.00003), 0, 0, padZ + 0.00004, 1, PAINT);
+    for (var li = 0; li < 12; li++) {
+      var la = li / 12 * Math.PI * 2;
+      merge(m, box(0.0012, 0.0012, 0.0006), Math.cos(la) * padR, Math.sin(la) * padR, padZ + 0.0006, 1, '!#9fe3ff');
+    }
+    /* The tower stands on the side AWAY from the port, so the deck and the
+     * harbour are in front of it and the skyline is behind them. */
+    var th = 0.120 + rnd() * 0.050, tx = -0.066, ty = (rnd() - 0.5) * 0.06;
+    block(tx, ty, 0.020, 0.020, th * 0.72, D, 0, STEEL, COOL);
+    block(tx, ty, 0.013, 0.013, th * 0.28, D + th * 0.72, 0, WHITE, COOL);
+    merge(m, box(0.0008, 0.0008, 0.014), tx, ty, D + th + 0.014, 1, PAINT);                                  // mast
+    merge(m, box(0.0016, 0.0016, 0.0016), tx, ty, D + th + 0.029, 1, '!#ff4a3a');                            // air light
+    var spots = [[-0.07, -0.07], [-0.02, 0.075], [0.07, 0.07], [0.072, -0.068], [-0.075, 0.07], [0.0, -0.078]];
+    spots.forEach(function (sp, i) {
+      if (Math.hypot(sp[0] - tx, sp[1] - ty) < 0.045) return;
+      var h = 0.022 + rnd() * 0.050;
+      block(sp[0], sp[1], 0.014 + rnd() * 0.008, 0.012 + rnd() * 0.008, h, D, 0, i & 1 ? WHITE : STEEL, i % 3 ? WARM : COOL);
+    });
+
+    /* THE OUTER DECKS, on a ring, none in the sector the harbour takes. */
+    var n = 5 + Math.floor(rnd() * 3), gap = 0.62;               // radians either side of +x kept clear
+    var kinds = ['habitat', 'tanks', 'housing', 'green', 'solar', 'housing', 'habitat'];
+    var k0 = Math.floor(rnd() * kinds.length);
+    for (var i = 0; i < n; i++) {
+      var a = gap + (i + 0.5) / n * (2 * Math.PI - 2 * gap) + (rnd() - 0.5) * 0.12;
+      var half = 0.052 + rnd() * 0.018, ring = 0.245 + rnd() * 0.045;
+      var x = Math.cos(a) * ring, y = Math.sin(a) * ring, kind = kinds[(k0 + i) % kinds.length];
+      deck(x, y, half, half, a, D);
+      bridge(Math.cos(a) * MID * 1.02, Math.sin(a) * MID * 1.02, Math.cos(a) * (ring - half), Math.sin(a) * (ring - half));
+      if (kind === 'habitat') {
+        seaCityDome(m, x, y, D, half * 0.78, half * 0.50, GLASS);
+        merge(m, tube(14, half * 0.80, half * 0.80, 0.0012, false), x, y, D + 0.0014, 1, WARM);
+      } else if (kind === 'green') {
+        seaCityDome(m, x, y, D, half * 0.80, half * 0.34, GREEN);
+        merge(m, tube(14, half * 0.82, half * 0.82, 0.0010, false), x, y, D + 0.0012, 1, '!#c8ffb0');
+      } else if (kind === 'tanks') {
+        [[-0.4, -0.4], [0.4, -0.4], [0, 0.42]].forEach(function (q) {
+          merge(m, tube(12, half * 0.30, half * 0.30, 0.011, true), x + q[0] * half, y + q[1] * half, D + 0.011, 1, WHITE);
+          merge(m, tube(12, half * 0.305, half * 0.305, 0.0008, false), x + q[0] * half, y + q[1] * half, D + 0.016, 1, RUST);
+        });
+        merge(m, box(0.0012, 0.0012, 0.012), x, y, D + 0.012, 1, PAINT);
+        merge(m, box(0.0014, 0.0014, 0.0014), x, y, D + 0.025, 1, '!#ff4a3a');
+      } else if (kind === 'solar') {
+        for (var r = -2; r <= 2; r++) {
+          mergeAxes(m, box(half * 0.80, half * 0.13, 0.0005), [x, y + r * half * 0.36, D + 0.004],
+                    [1, 0, 0], [0, 0.94, 0.34], [0, -0.34, 0.94], PANEL);
+        }
+      } else {
+        [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].forEach(function (q, j) {
+          block(x + q[0] * half, y + q[1] * half, half * 0.30, half * 0.26, 0.012 + rnd() * 0.022, D, a, j & 1 ? WHITE : STEEL, WARM);
+        });
+      }
+    }
+
+    /* THE HARBOUR, toward the port: a low quay at the water for the boats,
+     * two breakwater arms out from it making a basin, sheds and a crane,
+     * and a ramp down to it from the middle. */
+    var Q = C.quay, qz = 0.004;                                    // the quay's deck, 4 m over the water
+    merge(m, box(0.050, 0.085, 0.0035), Q - 0.050, 0, qz - 0.0035, 1, DECK);
+    [[-0.085, -0.07], [-0.085, 0.07], [-0.015, -0.07], [-0.015, 0.07]].forEach(function (q) {
+      merge(m, box(0.005, 0.005, (qz + SEA_COL_DOWN) / 2), Q + q[0], q[1], (qz - SEA_COL_DOWN) / 2, 1, STEEL);
+    });
+    merge(m, box(0.0015, 0.085, 0.0010), Q - 0.0015, 0, qz + 0.0010, 1, PAINT);                             // the quay's edge
+    [-1, 1].forEach(function (sd) {
+      /* an arm each side, angled in, awash like the pontoons */
+      mergeTurned(m, box(0.060, 0.006, 0.0045), Q + 0.012, sd * 0.118, 0.0005, -sd * 0.42, PONTOON);
+      merge(m, box(0.0016, 0.0016, 0.004), Q + 0.066, sd * 0.094, 0.008, 1, sd > 0 ? '!#57ff8a' : '!#ff4a3a');  // harbour lights
+      block(Q - 0.060, sd * 0.050, 0.022, 0.022, 0.012, qz, 0, sd > 0 ? RUST : STEEL, WARM);                 // sheds
+    });
+    merge(m, box(0.003, 0.003, 0.012), Q - 0.012, 0.074, qz + 0.012, 1, PAINT);                             // crane
+    mergeAxes(m, box(0.026, 0.0012, 0.0012), [Q + 0.006, 0.070, qz + 0.026],
+              [0.90, -0.14, 0.41], [0.15, 0.99, 0], [-0.41, 0.06, 0.91], PAINT);
+    /* the ramp from the middle deck down to the quay */
+    var r0 = MID, r1 = Q - 0.100, rl = Math.hypot(r1 - r0, D - qz);
+    mergeAxes(m, box(rl / 2, 0.008, 0.0012), [(r0 + r1) / 2, 0, (D + qz) / 2 - 0.0012],
+              [(r1 - r0) / rl, 0, (qz - D) / rl], [0, 1, 0], [(D - qz) / rl, 0, (r1 - r0) / rl], DARK);
+    return (SEA_CITY_CACHE[v] = m);
+  }
+  /* Drawn by main.js with the rig, on Sim.seaCityBasis's frame. */
+  function drawSeaCity(ctx, cam, basis, seed, sunDir, tint) {
+    if (!basis) return false;
+    var fr = { pos: basis.pos, right: basis.toPort, up: basis.left, fwd: basis.up };
+    paintPart(ctx, cam, fr, seaCityMesh(seed), SEA_MESH_SCALE, sunDir, tint);
+    return true;
   }
 
   /* ONE PETAL, in its hinge's frame: x along the hinge (the drum's
@@ -9721,6 +9936,148 @@
     }
   }
 
+  /* ---- BUSY WATER: the boats and aircraft round a sea platform ----------
+   *
+   * Astra, 2026-12-29: "surrounding the seaport terminals, there should be
+   * surface traffic in the form of aircraft/shuttles and sea surface
+   * traffic." The tenders above, at sea level. WHERE each one is and when
+   * is seatraffic.js (on rails, seeded, visual only, kept off the rig and
+   * out of the air over its pads - the reasons are at the top of that
+   * file); this is only what they look like.
+   *
+   * Unit length, +z forward, +y up, and A BOAT'S y = 0 IS ITS WATERLINE:
+   * the sea writes its own depth (gl.js SEA_GLSL), so a hull drawn with
+   * some draught under it is cut off at the water by the swell itself, and
+   * rides visibly lower in a crest than in a trough without being moved.
+   * The wake is a slab of foam standing a metre proud of the still water
+   * for the same reason - laid ON the surface it would be under every
+   * crest. Each mesh is built for one nominal length (the middle of its
+   * kind's range in seatraffic.js), which is what "a metre" is scaled by.
+   *
+   * Lamps are emissive ('!'): red to port, green to starboard, white at
+   * the masthead or tail, and lit cabin windows down a ferry's side, so
+   * the traffic is there at night as lights on the water. */
+  var SEA_CRAFT_MESH = {};
+  var SEA_FOAM = '#dfeef2';
+  function seaCraftMesh(kind) {
+    if (SEA_CRAFT_MESH[kind]) return SEA_CRAFT_MESH[kind];
+    var m = emptyMesh(); m.c = [];
+    /* A wake: two foam slabs opening aft from the stern, `top` above the
+     * waterline (unit lengths), `len` long and `half` wide at its end. */
+    function wake(z0, len, half, top) {
+      var hy = 0.5 * (top + 0.02), w = half * 0.3;
+      [-1, 1].forEach(function (sd) {
+        /* Close under the quarter at the stern, `half` out at the far end. */
+        addBox(m, [sd * half * 0.6, top - hy, z0 - len / 2], [w, 0, 0], [0, hy, 0], [-sd * half * 0.4, 0, len / 2], SEA_FOAM);
+      });
+    }
+    /* A hull: a box amidships and a sheared pair closing to the stem. */
+    function hull(half, y0, y1, zStern, zShoulder, zStem, col) {
+      var hy = (y1 - y0) / 2, cy = (y0 + y1) / 2;
+      addBox(m, [0, cy, (zStern + zShoulder) / 2], [half, 0, 0], [0, hy, 0], [0, 0, (zShoulder - zStern) / 2], col);
+      var bl = (zStem - zShoulder) / 2;
+      addBox(m, [half / 2, cy, zShoulder + bl], [half / 2, 0, 0], [0, hy, 0], [-half / 2, 0, bl], col);
+      addBox(m, [-half / 2, cy, zShoulder + bl], [half / 2, 0, 0], [0, hy, 0], [half / 2, 0, bl], col);
+    }
+    function lamps(half, y, z, mastY, mastZ) {
+      addBox(m, [-half, y, z], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#ff3b30');
+      addBox(m, [half, y, z], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#38ff6a');
+      addBox(m, [0, mastY, mastZ], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#fff6dc');
+    }
+    if (kind === 'launch') {
+      /* 14 m: a pilot boat, orange house on a grey hull. */
+      hull(0.14, -0.07, 0.11, -0.5, 0.18, 0.5, '#59626e');
+      addBox(m, [0, 0.19, -0.02], [0.105, 0, 0], [0, 0.08, 0], [0, 0, 0.16], '#e2622b');
+      addBox(m, [0, 0.21, 0.145], [0.095, 0, 0], [0, 0.035, 0], [0, 0, 0.012], '#1d2630');
+      addBox(m, [0, 0.33, -0.08], [0.012, 0, 0], [0, 0.06, 0], [0, 0, 0.012], '#c9ced6');
+      lamps(0.11, 0.25, 0.05, 0.40, -0.08);
+      wake(-0.5, 0.9, 0.2, 0.07);
+    } else if (kind === 'ferry') {
+      /* 48 m: blue hull, two white decks, lit windows, a red funnel. */
+      hull(0.115, -0.03, 0.05, -0.5, 0.3, 0.5, '#2c4a6e');
+      addBox(m, [0, 0.085, -0.06], [0.105, 0, 0], [0, 0.035, 0], [0, 0, 0.36], '#eef0ee');
+      addBox(m, [0, 0.15, -0.1], [0.09, 0, 0], [0, 0.03, 0], [0, 0, 0.27], '#eef0ee');
+      addBox(m, [0, 0.205, 0.1], [0.07, 0, 0], [0, 0.025, 0], [0, 0, 0.06], '#eef0ee');
+      addBox(m, [0, 0.21, 0.162], [0.064, 0, 0], [0, 0.012, 0], [0, 0, 0.004], '#1d2630');
+      addBox(m, [0, 0.225, -0.2], [0.035, 0, 0], [0, 0.05, 0], [0, 0, 0.045], '#c8442e');
+      /* Window bands, both sides, both decks. */
+      [-1, 1].forEach(function (sd) {
+        addBox(m, [sd * 0.106, 0.09, -0.06], [0.002, 0, 0], [0, 0.009, 0], [0, 0, 0.33], '!#ffd88a');
+        addBox(m, [sd * 0.091, 0.153, -0.1], [0.002, 0, 0], [0, 0.008, 0], [0, 0, 0.24], '!#ffd88a');
+      });
+      lamps(0.108, 0.13, 0.2, 0.29, 0.1);
+      wake(-0.5, 0.6, 0.15, 0.022);
+    } else if (kind === 'freighter') {
+      /* 115 m: a rust-red box boat, house aft, cans in rows on the deck. */
+      hull(0.07, -0.03, 0.035, -0.5, 0.38, 0.5, '#7a2f2a');
+      addBox(m, [0, 0.04, 0.0], [0.066, 0, 0], [0, 0.005, 0], [0, 0, 0.47], '#4a4f57');
+      var cols = CAN_COLOURS;
+      for (var bay = 0; bay < 6; bay++) {
+        var bz = -0.24 + bay * 0.105;
+        for (var row = -1; row <= 1; row++) {
+          var tall = 1 + ((bay * 7 + (row + 1) * 3) % 3);
+          addBox(m, [row * 0.043, 0.045 + tall * 0.011, bz], [0.019, 0, 0], [0, tall * 0.011, 0], [0, 0, 0.046],
+                 cols[(bay * 5 + (row + 1) * 2) % cols.length]);
+        }
+      }
+      addBox(m, [0, 0.095, -0.41], [0.062, 0, 0], [0, 0.05, 0], [0, 0, 0.045], '#eef0ee');
+      addBox(m, [0, 0.128, -0.363], [0.058, 0, 0], [0, 0.008, 0], [0, 0, 0.003], '!#ffd88a');
+      addBox(m, [0, 0.17, -0.44], [0.02, 0, 0], [0, 0.028, 0], [0, 0, 0.02], '#2b3440');
+      addBox(m, [0, 0.075, 0.44], [0.006, 0, 0], [0, 0.035, 0], [0, 0, 0.006], '#c9ced6');
+      lamps(0.064, 0.15, -0.38, 0.115, 0.44);
+      wake(-0.5, 0.45, 0.09, 0.011);
+    } else if (kind === 'flyer') {
+      /* 16 m: a high-wing aircraft, twin pods, a T tail. */
+      addBox(m, [0, 0, 0.02], [0.055, 0, 0], [0, 0.06, 0], [0, 0, 0.4], '#e9ecef');
+      addBox(m, [0, 0.005, 0.46], [0.035, 0, 0], [0, 0.04, 0], [0, 0, 0.05], '#e9ecef');
+      addBox(m, [0, 0.035, 0.385], [0.05, 0, 0], [0, 0.022, 0], [0, 0, 0.03], '#1d2630');
+      addBox(m, [0, 0.07, 0.03], [0.5, 0, 0], [0, 0.011, 0], [0, 0, 0.075], '#d5dade');
+      addBox(m, [0.2, 0.035, 0.05], [0.03, 0, 0], [0, 0.03, 0], [0, 0, 0.1], '#4a515c');
+      addBox(m, [-0.2, 0.035, 0.05], [0.03, 0, 0], [0, 0.03, 0], [0, 0, 0.1], '#4a515c');
+      addBox(m, [0.2, 0.035, -0.06], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.012], '!#7ed3ff');
+      addBox(m, [-0.2, 0.035, -0.06], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.012], '!#7ed3ff');
+      addBox(m, [0, 0.03, -0.44], [0.03, 0, 0], [0, 0.035, 0], [0, 0, 0.07], '#e9ecef');
+      addBox(m, [0, 0.13, -0.45], [0.01, 0, 0], [0, 0.07, 0], [0, 0, 0.05], '#2f6ca8');
+      addBox(m, [0, 0.2, -0.46], [0.17, 0, 0], [0, 0.008, 0], [0, 0, 0.04], '#d5dade');
+      addBox(m, [-0.5, 0.07, 0.03], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#ff3b30');
+      addBox(m, [0.5, 0.07, 0.03], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#38ff6a');
+      addBox(m, [0, 0.215, -0.5], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#fff6dc');
+    } else {
+      /* 24 m: the dock's work shuttle with air under it - the same boxy
+       * hull and cab, stub wings, and lift cells glowing on the belly. */
+      addBox(m, [0, 0, 0], [0.2, 0, 0], [0, 0.14, 0], [0, 0, 0.5], '#aab2bd');
+      addBox(m, [0, 0.11, 0.36], [0.15, 0, 0], [0, 0.065, 0], [0, 0, 0.13], '#2b3440');
+      addBox(m, [0, 0.02, -0.05], [0.42, 0, 0], [0, 0.02, 0], [0, 0, 0.16], '#8d949f');
+      addBox(m, [0, 0.0, -0.52], [0.17, 0, 0], [0, 0.11, 0], [0, 0, 0.05], '#4a515c');
+      addBox(m, [0, 0.0, -0.585], [0.11, 0, 0], [0, 0.07, 0], [0, 0, 0.02], '!#ff9a3c');
+      addBox(m, [0.3, -0.005, -0.05], [0.07, 0, 0], [0, 0.006, 0], [0, 0, 0.09], '!#7ed3ff');
+      addBox(m, [-0.3, -0.005, -0.05], [0.07, 0, 0], [0, 0.006, 0], [0, 0, 0.09], '!#7ed3ff');
+      addBox(m, [-0.42, 0.02, -0.05], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#ff3b30');
+      addBox(m, [0.42, 0.02, -0.05], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#38ff6a');
+      addBox(m, [0, 0.16, -0.45], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#fff6dc');
+    }
+    SEA_CRAFT_MESH[kind] = m;
+    return m;
+  }
+
+  /* Past this many of its own lengths a craft is under a pixel at any
+   * field of view the game uses, and is not queued. */
+  var SEA_CRAFT_SEEN = 3000;
+  function drawSeaTraffic(ctx, cam, port, sys, sunDir, t) {
+    var ST = global.SeaTraffic;
+    if (!gpuWorld() || !ST) return 0;        // a 2D canvas has enough to draw
+    var pl = ST.plan(port);
+    if (!pl) return 0;
+    var n = 0;
+    for (var i = 0; i < pl.craft.length; i++) {
+      var c = pl.craft[i], st = ST.stateAt(port, sys, c, t);
+      if (!st || V.dist(st.pos, cam.eye) > c.size * SEA_CRAFT_SEEN) continue;
+      global.GLWorld.queueMesh(cam, st, seaCraftMesh(c.kind), c.size, sunDir);
+      n++;
+    }
+    return n;
+  }
+
   /* ---- OUTWORKS: the structures round a dock --------------------------
    *
    * Astra: "the station right now looks nice, but we can have more — just
@@ -13031,7 +13388,109 @@
         delete UNPLACED[key];
       } else { UNPLACED[key] = true; all = false; }
     }
-    if (all) LAID[role + rk] = true;
+    if (all) {
+      LAID[role + rk] = true;
+      WAYS[role + rk] = waysOf(port, n);
+    }
+  }
+  /* THE WAYS SHIPS ARE TAKEN THROUGH THIS STATION, for the stands to keep
+   * out of (2026-12-28). Astra: "look for any pad geometry which protrudes
+   * into the hallways between elevator and berths / berths and main
+   * airlock ... the transfer corridors for ships."
+   *
+   * A stand is not in the station's triangles, so nothing that keeps a
+   * ride off the walls (Sim.railClears, outlineHits) has ever asked about
+   * one, and since every berth was given its stand (2026-12-21) there is
+   * one beside most ways through. Measured over 23 station designs, every
+   * berth's ride both ways, each hull that is sent there, against every
+   * other berth's stand sampled to the metre: the plates and kerbs are
+   * clear everywhere, and what is hit is the 20 m lamp masts at the
+   * corners - a medium spine's heavy stand by the wide hulls bound for
+   * berths 4 and 6, a small yard's by an L hull lining up next door, a
+   * navy cylinder's on the way out.
+   *
+   * So the ways are walked once, when every berth's is known, and kept as
+   * points: where the rail is, how wide the widest hull sent along it is,
+   * and how tall. A mast or a number board that would stand in one is
+   * left off its stand (inWay, berthDressing). The stand's own way is not
+   * counted against it: it was laid out round the hull that comes to it.
+   *
+   * COSTED: once a station, in the frame its last berth's way becomes known,
+   * 9 to 73 ms over ten designs with the routes already worked out (which
+   * is what `all` waits for), on two busy cloud cores. Not per frame. */
+  var WAYS = {}, WAY_DT = 0.5;
+  var WAY_HULL = [{ half: 0.0205, tall: 0.020, long: 0.035 }, { half: 0.036, tall: 0.069, long: 0.082 }];   // km, halves but for `tall`: the widest hull sent to an ordinary berth, and to a heavy one
+  var WAY_SPARE = 0.004;                                                           // km of air between a wingtip and a mast
+  function waysOf(port, n) {
+    var S = global.Sim, G2 = global.Gen, out = [];
+    if (!S || !S.railPoint || !S.arrivalPath || !S.legsFor || !S.arrivalTotal || !G2 || !G2.berthOffset) return out;
+    var r = port.radius || 1;
+    for (var b = 0; b < n; b++) {
+      var path = S.arrivalPath(port, b), LEGS = path ? S.legsFor(port, b) : null;
+      if (!path || !LEGS || path.length < LEGS.length) continue;
+      var tot = S.arrivalTotal(port, b), H = WAY_HULL[G2.berthOffset(port, b).large ? 1 : 0], last = null, pts = [];
+      for (var t = 0; t <= tot; t += WAY_DT) {
+        var q = S.railPoint(port, path, LEGS, t).loc;
+        /* Where she waits is one point, not one a tick. */
+        if (last && Math.abs(q.x - last.x) + Math.abs(q.y - last.y) + Math.abs(q.z - last.z) < 0.001 / r) continue;
+        last = q;
+        pts.push([q.x, q.y, q.z, (H.half + WAY_SPARE) / r, H.tall / r, b, (H.half + WAY_SPARE) / r]);
+      }
+      /* WHERE SHE TURNS SHE SWEEPS HER LENGTH, not her beam: a navy
+       * cylinder's berth 3, going out, put a wingtip through the head of
+       * the next stand's mast as she came round, 39 m off a rail her beam
+       * clears by 15. So within half her length of a corner, and of either
+       * end, where she is turned to face the way she will go, the reach
+       * for an upright (w[6]) is her half diagonal. */
+      var run = [0], turn = [], n2 = pts.length, sweep = Math.sqrt(H.half * H.half + H.long * H.long);
+      for (var i = 1; i < n2; i++) {
+        run[i] = run[i - 1] + Math.sqrt(Math.pow(pts[i][0] - pts[i - 1][0], 2) + Math.pow(pts[i][1] - pts[i - 1][1], 2) + Math.pow(pts[i][2] - pts[i - 1][2], 2)) * r;
+      }
+      for (i = 0; i < n2; i++) {
+        var p0 = pts[Math.max(0, i - 2)], p1 = pts[i], p2 = pts[Math.min(n2 - 1, i + 2)];
+        var ax = p1[0] - p0[0], ay = p1[1] - p0[1], bx2 = p2[0] - p1[0], by2 = p2[1] - p1[1];
+        var al = Math.sqrt(ax * ax + ay * ay), bl = Math.sqrt(bx2 * bx2 + by2 * by2);
+        if (i === 0 || i === n2 - 1 || (al > 0 && bl > 0 && (ax * bx2 + ay * by2) / (al * bl) < 0.985)) turn.push(run[i]);
+      }
+      for (i = 0; i < n2; i++) {
+        for (var k = 0; k < turn.length; k++) {
+          if (Math.abs(turn[k] - run[i]) < H.long) { pts[i][6] = (sweep + WAY_SPARE) / r; break; }
+        }
+        out.push(pts[i]);
+      }
+    }
+    return out;
+  }
+  /* The plate's edge, walked: is any of it under a ship bound elsewhere. */
+  function plateInWay(ways, mine, o, f, r, u, padA, padB, top, step) {
+    var na = Math.max(2, Math.ceil(2 * padA / step)), nb = Math.max(2, Math.ceil(2 * padB / step));
+    for (var i = 0; i <= na; i++) {
+      var a = -padA + 2 * padA * i / na;
+      if (inWay(ways, mine, o, f, r, u, a, padB, top, 0, true) || inWay(ways, mine, o, f, r, u, a, -padB, top, 0, true)) return true;
+    }
+    for (var j = 0; j <= nb; j++) {
+      var b = -padB + 2 * padB * j / nb;
+      if (inWay(ways, mine, o, f, r, u, padA, b, top, 0, true) || inWay(ways, mine, o, f, r, u, -padA, b, top, 0, true)) return true;
+    }
+    return false;
+  }
+  /* Is this upright of berth `mine`'s stand - at `a` along and `b` across
+   * from `o`, from the stand up to `top`, `wide` to either side - in the
+   * way of a ship bound for another berth. `flat`: it is the plate, low and
+   * wide, which she is over the corner of only by her beam. */
+  function inWay(ways, mine, o, f, r, u, a, b, top, wide, flat) {
+    if (!ways) return false;
+    var px = o[0] + f[0] * a + r[0] * b, py = o[1] + f[1] * a + r[1] * b, pz = o[2] + f[2] * a + r[2] * b;
+    for (var i = 0; i < ways.length; i++) {
+      var w = ways[i];
+      if (w[5] === mine) continue;
+      var dx = w[0] - px, dy = w[1] - py, dz = w[2] - pz, up = dx * u[0] + dy * u[1] + dz * u[2];
+      /* Her keel is at the rail; she is `tall` over it. */
+      if (up > top || up + w[4] < 0) continue;
+      var side2 = dx * dx + dy * dy + dz * dz - up * up, reach = (flat ? w[3] : w[6]) + wide;
+      if (side2 < reach * reach) return true;
+    }
+    return false;
   }
   /* Whether other berths are reached through this one's bay. */
   function throughBay(port, i, n) {
@@ -13041,6 +13500,66 @@
       if (rt && rt.entry === i) return true;
     }
     return false;
+  }
+  /* ---- THE WAY OFF THE STAND (2026-12-31) --------------------------------
+   * On foot in a berth, the way to the concourse was a small shed alone in
+   * the middle of the bay with the whole station behind its door. Astra's
+   * design: a covered walkway to the station and a lift, both.
+   *
+   * MEASURED FIRST (doctrine 6). The shed was put there because there is no
+   * wall ASTERN of most berths. There is one on the beam: 54 m off the park
+   * point at a ring, 75 to 78 at a spine, 80 to 125 at a cylinder, 150 at a
+   * skimmer. So a berth whose wall is close, and flat enough to build
+   * against, has a walkway to it; any other has a lift (walk.js bayFitQuads).
+   * That wall is beside her forward half: astern of the middle most bays are
+   * open to the station's own hollow. So it leaves the stand wherever along
+   * the beam is the least to walk from her stern.
+   *
+   * This is the measure of it, here because both halves need it: the stand
+   * opens its kerb for the walkway and main.js standFit lays it.
+   * { side: +1 along the stand's r, -1 the other way; at: metres along f;
+   *   wall: metres from the stand's middle to the nearest of the wall;
+   *   deep: how much further its furthest is }, or null. */
+  var WAY_HALF_M = 1.7;        // m: half the walkway's width
+  var WAY_APRON_M = 4.2;       // m: its middle, at least this far in from the plate's ends
+  var WAY_FWD_M = 20;          // m: no further forward than this; past it the lift is the shorter way
+  var WAY_MIN_M = 9, WAY_MAX_M = 50;   // m of clear run from the kerb to the wall
+  var WAY_DEEP_M = 3;          // m: how uneven a wall may be to be built against
+  function standWay(role, k, o, f, r, top, halfA, padB, kerbW, U) {
+    if (Math.abs(f[2]) > 0.05) return null;
+    var end = halfA / U - WAY_APRON_M, from = (padB + kerbW) / U + 0.2, run = WAY_MAX_M + WAY_DEEP_M + 1, list = [];
+    function cast(side, a, h) {
+      var P = function (b) { return [o[0] + (f[0] * a + r[0] * side * b) * U, o[1] + (f[1] * a + r[1] * side * b) * U, top + h * U]; };
+      var hit = portSegmentHit(role, P(from), P(from + run));
+      return hit ? from + hit.t * run : Infinity;
+    }
+    function span(ds) {
+      var near = Math.min.apply(null, ds), far = Math.max.apply(null, ds);
+      return near - from >= WAY_MIN_M && near - from <= WAY_MAX_M && far - near <= WAY_DEEP_M ? { wall: near, deep: far - near } : null;
+    }
+    /* One line of casts down each beam, then the whole face of the lock at
+     * the place with the least walk from her stern, or the next least. */
+    [-1, 1].forEach(function (side) {
+      var line = [], n = Math.floor((end + 6) / 2);
+      for (var i = -n; i <= n; i++) line.push(cast(side, i * 2, 2));
+      for (var c = 3; c < line.length - 3; c++) {
+        var a = (c - n) * 2, sp = a >= -end && a <= WAY_FWD_M ? span(line.slice(c - 3, c + 4)) : null;
+        if (sp) list.push({ side: side, at: a, walk: a + sp.wall });
+      }
+    });
+    list.sort(function (p, q) { return p.walk - q.walk || p.side - q.side; });
+    for (var t = 0; t < list.length && t < 10; t++) {
+      var ds = [];
+      [-6, -4, -1.7, 0, 1.7, 4, 6].forEach(function (da) {
+        [0.4, 2, 3.4, 4.8].forEach(function (h) { ds.push(cast(list[t].side, list[t].at + da, h)); });
+      });
+      var ok = span(ds), clear = true;
+      /* And nothing out from the wall where the berth's sign stands on the
+       * lock's roof, which is wider than the lock. */
+      [-7, -3.5, 0, 3.5, 7].forEach(function (da) { [6.5, 9].forEach(function (h) { if (ok && cast(list[t].side, list[t].at + da, h) < ok.wall - 3.5) clear = false; }); });
+      if (ok && clear) return { side: list[t].side, at: list[t].at, wall: ok.wall, deep: ok.deep };
+    }
+    return null;
   }
   /* A flat piece of the station's own wall to hang a bay's gallery, boards
    * and lift shafts on, `half` of it either side of the middle, or null. Cast
@@ -13084,7 +13603,10 @@
      * 2026-12-24), so is its stand. In the key, because the answer is not
      * there until somebody has asked for this station's (standsOf). */
     var by = LAID[role + '#' + berth + '#' + radiusKm.toFixed(4)] || null;
-    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '');
+    /* And the ways through the station, once they are known (waysOf): a
+     * stand built before then has all its masts, and is built again. */
+    var ways = WAYS[role + radiusKm.toFixed(4)] || null;
+    var key = role + '#' + berth + '#' + radiusKm.toFixed(4) + (by ? '#aside' : '') + (ways ? '#ways' : '');
     if (DRESS[key] !== undefined) return DRESS[key];
 
     var lib = libPort(role);
@@ -13222,6 +13744,19 @@
         padB = Math.min(padB, thr / 2 - 0.25 * L);
       }
     }
+    /* AND NO WIDER THAN THE WAY PAST IT LEAVES (2026-12-28, waysOf). At a
+     * small yard the heavy berth's hull, lining up next door, was through
+     * the corner of this plate for eight seconds each way: a plate 70 m
+     * across beside a way 72 m wide. It gives up width first, then length,
+     * to not less than six tenths: the hulls that come to it are 41 m
+     * across at most. */
+    if (ways) {
+      var trims = 0;
+      while (trims < 20 && plateInWay(ways, berth, o, f, r, u, padA, padB, 0.12 * L, 0.1 * L)) {
+        if (trims < 10) padB *= 0.95; else padA *= 0.95;
+        trims++;
+      }
+    }
     /* The pad sits ON the deck, not in it: half its thickness up, plus a
      * skin, or it z-fights the plate it is bolted to at every distance. */
     var padC = padT + 0.004 * L;
@@ -13250,8 +13785,15 @@
     var kerbH = 0.05 * L, kerbW = 0.05 * L;
     pushBox(m, o, f, r, u,  padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
     pushBox(m, o, f, r, u, -padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
-    pushBox(m, o, f, r, u, 0,  padB, barC + kerbH, padA, kerbW, kerbH, KERB);
-    pushBox(m, o, f, r, u, 0, -padB, barC + kerbH, padA, kerbW, kerbH, KERB);
+    /* Where a covered walkway leaves the stand (standWay), its kerb is open
+     * the width of it: the kerb is two and a half metres tall. */
+    var way = padOf || steep ? null : standWay(role, k, o, f, r, deck + lift + padC + padT, padA - kerbW, padB, kerbW, M2U / 1000);
+    for (var ks = -1; ks <= 1; ks += 2) {
+      if (!way || way.side !== ks) { pushBox(m, o, f, r, u, 0, ks * padB, barC + kerbH, padA, kerbW, kerbH, KERB); continue; }
+      var g0 = (way.at - WAY_HALF_M - 0.15) * M2U / 1000, g1 = (way.at + WAY_HALF_M + 0.15) * M2U / 1000;   // metres, in the model's units
+      pushBox(m, o, f, r, u, (g0 - padA) / 2, ks * padB, barC + kerbH, (g0 + padA) / 2, kerbW, kerbH, KERB);
+      pushBox(m, o, f, r, u, (g1 + padA) / 2, ks * padB, barC + kerbH, (padA - g1) / 2, kerbW, kerbH, KERB);
+    }
     /* THE STAND, FOR WHOEVER WALKS ON IT (2026-12-21, main.js bayFit): its
      * middle, its two level axes and its half-extents in the model's own
      * units, the kerb's half-width, how tall the kerb stands over the
@@ -13259,12 +13801,13 @@
      * (standTopKm is this same sum). On foot the berth is this plate
      * inside this kerb; nothing about it is measured a second time. */
     m.stand = { o: [o[0], o[1], o[2] + padC + padT], f: f, r: r, a: padA, b: padB, kerb: kerbW,
-                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf };
+                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf, way: way };
 
     /* Hazard bars along the kerbs, which is what tells you which way round
      * the stand is before you can read anything on it. */
     for (var s = -1; s <= 1; s += 2) {
       for (var j = 0; j < 9; j++) {
+        if (way && way.side === s && Math.abs((j - 4) * (padA / 4.6) - way.at * M2U / 1000) < padA / 11 + WAY_HALF_M * M2U / 1000) continue;
         pushBox(m, o, f, r, u,
                 (j - 4) * (padA / 4.6), s * padB, barC + kerbH * 2.02,
                 padA / 11, kerbW, kerbH * 0.35, j % 2 ? DARK : MARK);
@@ -13296,13 +13839,17 @@
     /* On a level pad, inside its edge: the hazard rim and lamps are the
      * pad's own, round the plinth. */
     var mastLim = padOf ? padOf.half - 0.04 * L : Infinity;
+    m.masts = 0;
     for (var ma = -1; ma <= 1; ma += 2) {
       for (var mb2 = -1; mb2 <= 1; mb2 += 2) {
         var aa = ma * Math.min(padA + 0.12 * L, mastLim), bb = mb2 * Math.min(padB + 0.12 * L, mastLim);
+        /* Not where a ship bound for another berth goes by (waysOf). */
+        if (inWay(ways, berth, o, f, r, u, aa, bb, mastH + barC + 0.08 * L, 0.075 * L)) continue;
         pushBox(m, o, f, r, u, aa, bb, mastH * 0.5 + barC,
                 0.028 * L, 0.028 * L, mastH * 0.5, POST);
         pushBox(m, o, f, r, u, aa, bb, mastH + barC,
                 0.075 * L, 0.075 * L, 0.04 * L, HEAD);
+        m.masts++;
       }
     }
 
@@ -13317,13 +13864,18 @@
      * about what this berth is called. */
     var bayNo = String(berth + 1);
     var sgA = -Math.min(padA + 0.45 * L, mastLim);
-    pushBox(m, o, f, r, u, sgA, 0, 0.35 * L + barC, 0.025 * L, 0.025 * L, 0.35 * L, POST);
-    pushBox(m, o, f, r, u, sgA, 0, 0.75 * L + barC, 0.02 * L, 0.30 * L, 0.13 * L, SIGN);
-    var boardCell = 0.035 * L;
-    pushText(m, o, f, r, u, sgA - 0.03 * L,
-             -glyphWidth(bayNo, boardCell) / 2,
-             0.75 * L + barC - GLYPH_H * boardCell / 2,
-             bayNo, boardCell, DARK);
+    /* Nor the board, where it would stand in another berth's way: the
+     * number is on the berth's doors and on the sign over its lock too. */
+    if (!inWay(ways, berth, o, f, r, u, sgA, 0, 0.9 * L + barC, 0.30 * L)) {
+      m.board = true;
+      pushBox(m, o, f, r, u, sgA, 0, 0.35 * L + barC, 0.025 * L, 0.025 * L, 0.35 * L, POST);
+      pushBox(m, o, f, r, u, sgA, 0, 0.75 * L + barC, 0.02 * L, 0.30 * L, 0.13 * L, SIGN);
+      var boardCell = 0.035 * L;
+      pushText(m, o, f, r, u, sgA - 0.03 * L,
+               -glyphWidth(bayNo, boardCell) / 2,
+               0.75 * L + barC - GLYPH_H * boardCell / 2,
+               bayNo, boardCell, DARK);
+    }
 
     /* ---- the bay is somewhere people work ---------------------------------
      * Astra: "we need more colored things, concourses, elevator shafts,
@@ -25518,9 +26070,9 @@
     HOLO_BRACKET: HOLO_BRACKET,
     drawHullModel: drawHullModel,
     drawStationModel: drawStationModel,
-    drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
+    drawSeaCity: drawSeaCity, seaCityMesh: seaCityMesh, drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
+    berthDressing: berthDressing, WAY_HALF_M: WAY_HALF_M, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
@@ -25608,7 +26160,7 @@
     sectionWall: sectionWall,
     sectionBowl: sectionBowl,
     drawStationTraffic: drawStationTraffic,
-    stationTenders: stationTenders,
+    stationTenders: stationTenders, drawSeaTraffic: drawSeaTraffic, seaCraftMesh: seaCraftMesh,
     cutGreebleMesh: cutGreebleMesh,
     /* What the last rebuild cost and made — for profiling, not for play. */
     cutStats: function () {

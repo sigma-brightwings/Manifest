@@ -1010,9 +1010,10 @@
     r.nearSupply = true;
   }
   /* The same, for one good whose only maker here was built after that pass
-   * had run (the microchip fab). */
-  function nearSupplyOf(sys, cid) {
-    ((sys && sys.ports) || []).forEach(function (p) {
+   * had run (the microchip fab). `only`: for that one port, when it is the
+   * port that came late and not the maker (a sea terminal). */
+  function nearSupplyOf(sys, cid, only) {
+    (only ? [only] : (sys && sys.ports) || []).forEach(function (p) {
       var r = p.market && p.market.rows[cid];
       if (r && r.importer && !r.nearSupply) softenNear(r, BY_ID[cid]);
     });
