@@ -40,6 +40,42 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, spare reactor power speeds a survey)
+
+- **A BOOST control on the planetary scanner**, beside the survey switch,
+  on Shift+F3, the SURVEY tab on F5 and the science station. It steps OFF,
+  HALF, ALL: that share of the reactor's spare power goes to the survey
+  instruments while they are switched on. **Shift+B** is its key on that
+  screen; B alone is still the BOTH layer.
+- **What it buys is faster coverage.** Boosted, an instrument also reads a
+  thin outer band beside its swath, out to the horizon at most, and each
+  cell of ground in that band has a chance of resolving. The chance is
+  proportional to the power sent: a megawatt sent for every megawatt the
+  instruments draw gives the most there is, 70%, and less is less in
+  proportion. Measured over six worlds, 70% maps a world in about a
+  quarter fewer orbits (27% on average; a low orbit gains about a tenth)
+  and never more than halves the time.
+- **Nothing about the ground changes.** Deposits, grades and tonnages are
+  what they were, and a boosted map reads exactly what an unboosted map of
+  the same ground reads. It is not a dice roll either: the same world
+  flown the same way gives the same map, under time warp as well.
+- **The button is the readout:** megawatts sent of megawatts spare and the
+  chance, or the reason it cannot boost (no instrument, no spare power,
+  the survey switched off). The Reactor row on F5 says how much of the
+  draw is the boost.
+- **The power sent is in use.** At ALL the reactor reads full, and the
+  field sweep's coil charges more slowly for it. The yard still judges a
+  fit without the boost, so leaving it on never blocks a purchase. It does
+  not slow the guns: the boost only ever takes what is spare.
+- **Which instruments:** the survey scanners and arrays, the magnetometer
+  and the weather sounder. The gravimeter keeps no map to speed up and is
+  not part of it, and neither is belt survey, which goes field by field.
+- **Fixed on the way:** on the scanner's map page in a window narrower
+  than about 1150 px, the line under the world's name was printed through
+  the second row of buttons. It is now cut short of them.
+- **Saves:** unaffected. The setting is saved with the ship; an older save
+  loads with the boost OFF. The save version is unchanged.
+
 ### Changed (2026-12-31, a way into the station that goes somewhere)
 
 - **The shed on the landing pad is gone.** On foot in a berth at a station

@@ -649,8 +649,9 @@ lasers, the dock clunk — and unmutes on your first keypress.
   gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
   she has a room for it: the last door along the passage, on the main deck.
   **E** at the console opens the planetary scanner in its own window;
-  **Shift+M** switches the survey on, **Enter** runs the field sweep, **Esc**
-  stands you up. On the Capital, and a Meridian with no turret, it is on
+  **Shift+M** switches the survey on, **Shift+B** steps the survey power
+  boost (off, half or all of the reactor's spare power to the instruments,
+  2027-01-01), **Enter** runs the field sweep, **Esc** stands you up. On the Capital, and a Meridian with no turret, it is on
   **Tab** at an engineering station. Least tested: how the new consoles run
   on the Crawler's own graphics card, since their screens are drawn by it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard

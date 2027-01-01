@@ -252,6 +252,38 @@ worlds. Each boosted cell: orbits, MW sent, chance, orbits saved.
 The fits are the hull's stock fit plus the instruments named, so the spare
 figures are what a player would see after buying them.
 
+## As built
+
+- **Rule:** `src/survey.js`, under THE POWER BOOST above `markAt`
+  (`boostChance`, `boostReach`, `boostTable`, `boostWords`). `markAt` takes
+  an optional last argument; without it the maps are pinned, cell for cell,
+  to digests taken from the code before the boost existed
+  (`test/surveyboost.test.js`).
+- **Power and the setting:** `src/combat.js`, THE SURVEY POWER BOOST above
+  `fitSummary` (`ship.surveyBoost`, `setSurveyBoost`, `cycleSurveyBoost`,
+  `surveyBoost`). `fitSummary` gained `powerSpare`, `powerBoost`,
+  `powerMap` and `boost`.
+- **Save:** `src/save.js`, one line each way beside the survey switch. Only
+  1 and 2 are taken from a file; anything else is OFF.
+- **Page:** one button on the scanner's bottom row (`drawSurveyBoost` in
+  `src/screens.js`), on Shift+F3, the F5 SURVEY tab and the science
+  station. Its label is the readout: megawatts sent of megawatts spare and
+  the chance, or the reason it cannot boost. Shift+B is its key on that
+  screen. In the 1440 px window the game opens in it sits on the switch's
+  row; narrower, it stacks above the switch. Looked at in headless Chrome
+  at 1440 x 900, 1280 x 720, 900 x 640 and 760 x 640, and held by
+  `test/textoverlap.test.js` at those sizes and 1100 x 640.
+- **Cost:** a boosted cap walks up to four times the cells of a plain one:
+  about 0.2 ms a frame for a scanner and a magnetometer at 1.3 radii, about
+  2 ms in the worst case (five arrays, widest swath, fresh ground), on the
+  cloud workspace. Not measured on the Crawler.
+- **Found on the way and fixed:** with a world on the scanner in a window
+  under about 1150 px, the line under the world's name was printed through
+  the second row of buttons. It is now drawn after that row and cut short
+  of it. At 900 px and below the row leaves it no room at all and it is not
+  drawn; that row running off the left edge of a narrow window is older
+  than this work and was left alone.
+
 ## Not in this design
 
 - Any change to deposits, grades, tonnage or what a survey sells for per
