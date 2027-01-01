@@ -161,9 +161,12 @@ every megawatt is worth the same to every instrument.
 - **Changing the setting mid-survey** does not revisit ground already
   flown. Ground passed at a lower chance keeps what it got until it is
   passed again.
-- **"Never more than halves the time"** is held on orbits to 90%, the
+- **"Never more than halves the time"** was judged on orbits to 90%, the
   figure that means a world is mapped. Orbits to 50% can more than halve,
   because the first pass of a boosted survey is nearly twice as wide.
+  *Corrected 2027-01-01 after review:* it holds on the sweep's 24 flights
+  and not on a wider sample. See "The wider check" under Measured, which
+  is a question for the owner.
 - **`Survey.step` takes an optional fifth argument** that states the
   chance outright, for the measuring tool and the tests. The game never
   passes it.
@@ -219,7 +222,8 @@ Orbits to 90% as a share of the unboosted figure, over all 24 rows:
 **CAP = 0.7.** The target was a clear gain at ALL on a well-powered survey
 ship, roughly a quarter to a half fewer orbits to 90%, and never more than
 halving the time. At 0.7 the mean saving is 27% and no flight in the sample
-is more than halved (the closest is 0.51). At 0.75 one flight is halved
+is more than halved (the closest is 0.51; a wider sample, below, found
+flights that are). At 0.75 one flight is halved
 exactly, and with no cap a high orbit maps a world in a quarter of the
 time. The low orbits gain least (about 10%), because at 1.05 R the swath
 and its band are both narrow against the ground the world turns by.
@@ -230,6 +234,68 @@ and less is less in proportion.
 
 This sample is six worlds. "Never more than halves" is what was measured on
 it, not a proof for every world and orbit.
+
+### The wider check (2027-01-01, after review)
+
+A reviewer flew worlds and orbits the sweep had not, and found flights
+more than halved at 0.7. The check is now part of the tool
+(`node tools/measure-surveyboost.cjs --wide`): three more galaxies at the
+sweep's orbits (polar and inclined 60 at 1.05, 1.3 and 2 R), and the
+sweep's own six worlds at 1.1, 1.2, 1.5 and 3 R and at 90, 75 and 45
+degrees. 3 R is the edge of a scanner's reach. 96 flights reach 90%.
+
+Orbits to 90% as a share of the unboosted figure:
+
+| Chance | Mean | Most saved | Flights more than halved |
+|---|---|---|---|
+| 0.5 | 0.80 | 0.53 | 0 of 96 |
+| 0.6 | 0.75 | 0.41 | 2 of 96 |
+| 0.7 | 0.67 | 0.28 | 10 of 96 |
+
+The ten at 0.7:
+
+| World (day), orbit | Unboosted | At 0.7 | Share |
+|---|---|---|---|
+| Tayshis III (24.6 h), inclined 75, 3 R | 3.91 | 1.08 | 0.28 |
+| Tayshis III (24.6 h), polar 3 R | 3.35 | 1.01 | 0.30 |
+| Aeleth I (9.9 h), polar 1.3 R | 5.45 | 2.06 | 0.38 |
+| Linethor V (19.5 h), polar 3 R | 2.54 | 0.98 | 0.39 |
+| Vedor VII (89.2 h), inclined 45, 3 R | 5.02 | 2.10 | 0.42 |
+| Linethor V (19.5 h), inclined 75, 3 R | 2.55 | 1.07 | 0.42 |
+| Ishran VI (16.5 h), polar 1.05 R | 12.05 | 5.10 | 0.42 |
+| Mirven V (74.5 h), inclined 45, 3 R | 4.17 | 1.95 | 0.47 |
+| Ishex V (69.6 h), inclined 45, 3 R | 4.06 | 1.93 | 0.48 |
+| Cyven II (39.9 h), inclined 45, 3 R | 2.73 | 1.35 | 0.49 |
+
+Eight are at 3 R, where the swath is so wide that a boosted ship maps a
+world in about one orbit. The other two are at ordinary heights over
+worlds with short days. The mean saving holds up (33% here, 27% on the
+sweep), so "a quarter to a half fewer orbits" is met on average
+everywhere measured. The upper bound is what fails.
+
+Why no cap fixes it cleanly: orbits-to-90% is not a smooth figure. Where
+the plain swaths of successive passes overlap badly, the band fills what
+they leave, and the count drops by more than the band's share of the
+ground. The bound therefore depends on the world and the orbit as well as
+on the chance.
+
+**A question for the owner.** The two halves of the target cannot both be
+had from this one number:
+
+- **CAP 0.7 (as built).** A quarter to a third fewer orbits on average.
+  About one flight in ten is more than halved, nearly all of them at the
+  far edge of the scanner's reach.
+- **CAP 0.5.** Nothing measured is more than halved (the closest is
+  0.53), but the average saving falls to about a fifth (17% on the sweep,
+  20% here), under the quarter the design asked for.
+- **Keep 0.7 and narrow the band on high orbits**, so the gain at 3 R is
+  held down without touching ordinary heights. This is a new rule, not
+  built and not measured, and it would not catch the two short-day cases.
+
+The build keeps 0.7, because the clear gain is what the feature is for,
+and the changelog now states what was measured instead of a bound.
+Changing to 0.5 is one number in `src/survey.js`; the real-ships table
+below would need flying again.
 
 ### Real ships
 

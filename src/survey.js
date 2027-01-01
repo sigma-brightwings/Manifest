@@ -1029,6 +1029,29 @@
    * Guild's shielded array on a Sump 22%, its band being narrower; a Talon
    * with the deep array has 1.2 MW to spare over 6 and gets 3%.
    *
+   * "NEVER MORE THAN HALVING" DID NOT SURVIVE A WIDER SAMPLE (2027-01-01,
+   * after review; the tool's --wide). The 24 flights above were the whole
+   * of the evidence and their margin was 0.01. Three more galaxies at the
+   * same orbits, and these six worlds at 1.1, 1.2, 1.5 and 3 radii and at
+   * 45 and 75 degrees - 96 flights that reach 90%:
+   *     chance   mean   most saved   more than halved
+   *     0.5      0.80   0.53          0 of 96
+   *     0.6      0.75   0.41          2 of 96
+   *     0.7      0.67   0.28         10 of 96
+   * The ten at 0.7 are eight at 3 radii, the edge of a scanner's reach
+   * (worst 3.9 orbits to 1.1), one over a world with a 9.9-hour day at the
+   * usual 1.3 radii (5.5 to 2.1) and one low pass over a 16.5-hour day
+   * (12.1 to 5.1). Orbits-to-90% is not a smooth figure: where the plain
+   * swaths of successive passes overlap badly, the band fills what they
+   * leave and the count drops by more than the band's share of the ground.
+   * So no cap on the chance alone makes it a bound, and the two halves of
+   * the target pull apart: 0.5 more than halves nothing measured and saves
+   * a fifth on average; 0.7 saves a quarter to a third and more than
+   * halves one flight in ten. THE CAP STAYS 0.7 here, because the clear
+   * gain was the point of the feature, and the claim made to players is
+   * now the measured one. Which half gives way is the owner's to say; it
+   * is put to her in the design note, and it is this one number.
+   *
    * WHAT THE RATIO DOES TO THE CHEAP SCANNER, said plainly because it runs
    * backwards to price: 0.8 MW of instrument on almost any hull has ten
    * times its own draw to spare, so it sits on the cap at HALF. The cap is

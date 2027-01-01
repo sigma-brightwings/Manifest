@@ -1,8 +1,9 @@
 /* measure-surveyboost.cjs - the survey power boost (2027-01-01).
  *
- *     node tools/measure-surveyboost.cjs            both tables (about 8 minutes)
+ *     node tools/measure-surveyboost.cjs            all three tables (about 12 minutes)
  *     node tools/measure-surveyboost.cjs --sweep    the chance sweep only
  *     node tools/measure-surveyboost.cjs --ships    the real ships only
+ *     node tools/measure-surveyboost.cjs --wide     the wider check only (about 4 minutes)
  *
  * Doctrine 6: measure before choosing a threshold. The boost's chance is
  * p = min(CAP, K x extra MW / instrument MW) (survey.js, THE POWER BOOST),
@@ -19,9 +20,20 @@
  *    ALL, through Combat's own power budget: what each is sending, the
  *    chance that comes to, and the orbits it saves.
  *
+ * 3. THE WIDER CHECK (2027-01-01, after review). The cap was chosen on the
+ *    sweep's 24 flights, where the most any flight saved at 0.7 was 49%. A
+ *    reviewer flew worlds and orbits the sweep had not and found flights
+ *    more than halved, so "never more than halves" was a fact about the
+ *    sample and not about the game. This section is that check kept: three
+ *    more galaxies at the sweep's orbits, and the sweep's own worlds at
+ *    radii and inclinations it did not fly, out to the edge of the
+ *    scanner's reach. It prints how many flights are more than halved at
+ *    each chance, so the claim made to players is one this tool can show.
+ *
  * The target the design set: ALL on a well-powered survey ship is a clear
  * gain - roughly a quarter to a half fewer orbits to 90% - and nothing ever
- * more than halves the time.
+ * more than halves the time. The first half holds everywhere measured; the
+ * second holds on the sweep and NOT on the wider check (section 3).
  */
 global.window = global.window || global;
 var path = require('path'), ROOT = path.join(__dirname, '..');
@@ -29,7 +41,8 @@ var path = require('path'), ROOT = path.join(__dirname, '..');
  'construction', 'weather', 'survey'].forEach(function (m) { require(path.join(ROOT, 'src', m + '.js')); });
 var Galaxy = require(path.join(ROOT, 'src', 'galaxy.js'));
 var V = global.V, Sim = global.Sim, C = global.Combat, Sv = global.Survey, Gen = global.Gen;
-var ARG = process.argv.slice(2), ONLY_SWEEP = ARG.indexOf('--sweep') >= 0, ONLY_SHIPS = ARG.indexOf('--ships') >= 0;
+var ARG = process.argv.slice(2), ONLY_SWEEP = ARG.indexOf('--sweep') >= 0, ONLY_SHIPS = ARG.indexOf('--ships') >= 0,
+    ONLY_WIDE = ARG.indexOf('--wide') >= 0, ONE = ONLY_SWEEP || ONLY_SHIPS || ONLY_WIDE;
 
 function shipOf(hullId, fits) {
   var sh = { hullId: hullId, cargo: {}, credits: 5000, fittings: [] };
@@ -49,17 +62,24 @@ function shipOf(hullId, fits) {
  * not what this measures): the first two of each galaxy, so a fast and a
  * slow day both turn up. */
 function turning(b) {
-  return b.kind === 'planet' && b.type === 'rocky' && b.rotation && b.rotation.period && b.rotation.period < 4 * 86400;
+  /* Math.abs since 2027-01-01: a retrograde day is a negative period, and
+   * without it a retrograde world passed however slowly it turned. The six
+   * worlds of the sweep are the same six either way. */
+  return b.kind === 'planet' && b.type === 'rocky' && b.rotation && b.rotation.period && Math.abs(b.rotation.period) < 4 * 86400;
 }
-var WORLDS = [];
-['kawartha', 'manifest', 'boost'].forEach(function (seed) {
-  var gal = Galaxy.build(seed), n = 0;
-  for (var s = 0; s < 80 && n < 2; s++) {
-    var sy = Gen.generateSystem(gal.stars[s].seed, Galaxy.systemOpts(gal, gal.stars[s]));
-    var w0 = sy.bodies.filter(turning)[0];
-    if (w0) { WORLDS.push({ sys: sy, w: w0, name: seed + '/' + w0.name }); n++; }
-  }
-});
+function worldsOf(seeds) {
+  var out = [];
+  seeds.forEach(function (seed) {
+    var gal = Galaxy.build(seed), n = 0;
+    for (var s = 0; s < 80 && n < 2; s++) {
+      var sy = Gen.generateSystem(gal.stars[s].seed, Galaxy.systemOpts(gal, gal.stars[s]));
+      var w0 = sy.bodies.filter(turning)[0];
+      if (w0) { out.push({ sys: sy, w: w0, name: seed + '/' + w0.name }); n++; }
+    }
+  });
+  return out;
+}
+var WORLDS = worldsOf(['kawartha', 'manifest', 'boost']);
 
 var PER = 120, MAX_ORBITS = 45;
 /* Fly until 90%, or until three orbits have added nothing, or MAX_ORBITS.
@@ -173,5 +193,54 @@ function ships() {
   console.log('   (each cell: orbits, MW sent, the chance, and the orbits saved against OFF)');
 }
 
-if (!ONLY_SHIPS) sweep();
-if (!ONLY_SWEEP) ships();
+/* ---- 3. THE WIDER CHECK ------------------------------------------------ */
+function wide() {
+  /* The reviewer's seeds, so the figures that overturned the claim are the
+   * figures printed here. 3 R is the edge of a scanner's reach (RANGE_R);
+   * 45 degrees at 1.1 and 1.2 R never reaches 90% unboosted and drops out. */
+  var SETS = [
+    { worlds: worldsOf(['oos-one', 'oos-two', 'review']), radii: [1.05, 1.3, 2], incls: [90, 60] },
+    { worlds: WORLDS, radii: [1.1, 1.2, 1.5, 3], incls: [90, 75, 45] }
+  ];
+  var WP = [0.5, 0.6, 0.7], rows = WP.map(function () { return []; });
+  console.log('\n3. THE WIDER CHECK - survey scanner, orbits to 90%: unboosted, then each chance as a share of it');
+  console.log('   ' + pad('', 40) + pad('off', 8) + WP.map(function (p) { return lpad('p=' + p, 8); }).join(''));
+  SETS.forEach(function (set) {
+    set.worlds.forEach(function (W) {
+      set.radii.forEach(function (rm) {
+        set.incls.forEach(function (inc) {
+          var base = fly(W, shipOf('heavytug', ['surveyscan']), inc, rm, 0);
+          var cells = WP.map(function (p, k) {
+            var f = fly(W, shipOf('heavytug', ['surveyscan']), inc, rm, p);
+            if (base.o90 === null || f.o90 === null) return lpad('-', 8);
+            rows[k].push({ v: f.o90 / base.o90, at: W.name + ' incl ' + inc + ' ' + rm + ' R', a: base.o90, b: f.o90,
+                           day: Math.abs(W.w.rotation.period) / 3600 });
+            return lpad((f.o90 / base.o90).toFixed(2), 8);
+          });
+          console.log('   ' + pad(W.name + ' (' + (W.w.rotation.period / 3600).toFixed(1) + ' h)', 30) + pad('incl ' + inc + ' ' + rm + ' R', 10) +
+                      pad(base.o90 === null ? 'never ' + Math.round(base.cov * 100) + '%' : lpad(base.o90.toFixed(1), 5), 8) + cells.join(''));
+        });
+      });
+    });
+  });
+  console.log('\n   ' + pad('chance', 8) + pad('rows', 6) + pad('mean', 8) + pad('most saved', 12) + pad('more than halved', 18) + 'where the most was saved');
+  WP.forEach(function (p, k) {
+    var a = rows[k]; if (!a.length) return;
+    var mean = a.reduce(function (s, x) { return s + x.v; }, 0) / a.length;
+    var lo = a.reduce(function (m, x) { return x.v < m.v ? x : m; });
+    var under = a.filter(function (x) { return x.v < 0.5; });
+    console.log('   ' + pad(p, 8) + pad(a.length, 6) + pad(mean.toFixed(2), 8) + pad(lo.v.toFixed(2), 12) + pad(under.length + ' of ' + a.length, 18) +
+                lo.at + ' (' + lo.a.toFixed(1) + ' -> ' + lo.b.toFixed(1) + ')');
+  });
+  var k7 = WP.indexOf(Sv.BOOST_CAP);
+  if (k7 >= 0) {
+    console.log('\n   MORE THAN HALVED AT THE CAP (' + Sv.BOOST_CAP + '):');
+    rows[k7].filter(function (x) { return x.v < 0.5; }).sort(function (x, y) { return x.v - y.v; }).forEach(function (x) {
+      console.log('   ' + pad(x.at, 40) + x.a.toFixed(2) + ' -> ' + x.b.toFixed(2) + '   share ' + x.v.toFixed(2) + '   day ' + x.day.toFixed(1) + ' h');
+    });
+  }
+}
+
+if (!ONE || ONLY_SWEEP) sweep();
+if (!ONE || ONLY_SHIPS) ships();
+if (!ONE || ONLY_WIDE) wide();

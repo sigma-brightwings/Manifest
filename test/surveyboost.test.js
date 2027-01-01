@@ -25,7 +25,11 @@
  *   - REFUSALS carry their reasons;
  *   - THE SAVE: round trip, an old save loads OFF, the version is still 6;
  *   - NOBODY ELSE: a ship with no setting, a fleet record, a stand-in
- *     Combat are all untouched.
+ *     Combat are all untouched;
+ *   - THE SETTING REACHES THE MAP (after review): a ship set to HALF or ALL
+ *     and flown through Survey.step with no chance stated - the game's own
+ *     path - maps what that chance maps, within the horizon, from the
+ *     world's own numbers, on the warped arc as well.
  */
 global.window = global.window || global;
 var path = require('path'), fs = require('fs'), crypto = require('crypto'), ROOT = path.join(__dirname, '..');
@@ -473,6 +477,114 @@ console.log('--- the player\'s ship only ---');
     var a = src.indexOf('THE POWER BOOST'), b = src.indexOf('function markAt');
     return a > 0 && b > a && !/Math\.random/.test(src.slice(a, b + 4000));
   })());
+})();
+
+/* ---- 10. THE SETTING REACHES THE MAP ---------------------------------- */
+/* Added 2027-01-01 after review. Everything above proves the setting, the
+ * power figures, the formula and the marking rule each on its own, and
+ * every boosted flight above STATES its chance (opts.boostP). None flew
+ * the way the game does: a ship with the setting on and Survey.step left to
+ * read it. A step that ignored the ship altogether passed all of the above.
+ * These go through the game's own path - no stated chance. */
+console.log('--- the ship\'s own setting, through Survey.step, as the game calls it ---');
+(function () {
+  var W = WORLDS[0];
+  function tug(lvl) {
+    var sh = running(shipOf('heavytug', ['surveyscan', 'magnetometer']));
+    if (lvl) { var r = setBoost(sh, lvl); if (!r.ok) throw new Error(r.why); }
+    return sh;
+  }
+  var shAll = tug(2), pShip = Sv.boostOf ? Sv.boostOf(shAll) : NaN;
+  var off = fly(W, tug(0), { incl: 90 }).rec, all = fly(W, shAll, { incl: 90 }).rec;
+  var stated = fly(W, tug(0), { incl: 90, boostP: pShip }).rec;
+  check('the ship at ALL has a chance to send', pShip > 0 && pShip <= CAP, String(pShip));
+  check('set to ALL and flown, it maps more than the same ship at OFF', all.cov > off.cov + 0.02 && digest(off) === PINS[W.name + '@90'],
+        Math.round(off.cov * 100) + '% off, ' + Math.round(all.cov * 100) + '% at ALL');
+  check('and maps exactly what that chance, stated, maps', digest(all) === digest(stated) && all.cells === stated.cells && all.cellsM === stated.cellsM, digest(all));
+  check('everything OFF mapped, ALL mapped', subset(unpack(off.cells), unpack(all.cells)) && subset(unpack(off.cellsM), unpack(all.cellsM)));
+  /* HALF on a ship under the cap is a smaller chance, and a map between. */
+  function tal(lvl) { var sh = running(shipOf('talon', ['deepsurvey'])); if (lvl) setBoost(sh, lvl); return sh; }
+  /* (A Talon's 1.2 MW over a 6 MW array is a few per cent: enough to see.) */
+  var t0 = fly(W, tal(0), { incl: 90 }).rec, t1 = fly(W, tal(1), { incl: 90 }).rec, t2 = fly(W, tal(2), { incl: 90 }).rec;
+  check('HALF maps between OFF and ALL, each inside the next', subset(unpack(t0.cells), unpack(t1.cells)) && subset(unpack(t1.cells), unpack(t2.cells)) &&
+        count(unpack(t0.cells)) < count(unpack(t1.cells)) && count(unpack(t1.cells)) < count(unpack(t2.cells)),
+        count(unpack(t0.cells)) + ' / ' + count(unpack(t1.cells)) + ' / ' + count(unpack(t2.cells)) + ' cells');
+  /* Switched off, the setting is sending nothing: the chance is of what is
+   * SENT, not of what the setting would send. */
+  var idle = shipOf('heavytug', ['surveyscan']); setBoost(idle, 2);
+  check('with the instruments off the ship\'s chance is none, whatever the setting', Sv.boostOf(idle) === 0 && boostOf(idle).would > 0,
+        'would send ' + boostOf(idle).would + ' MW');
+
+  /* ON THE ARC A WARPED FRAME WALKS: all three ore classes take the band,
+   * so they stay one map (at 120 steps an orbit the arc is one cap the
+   * frame before already marked, and proves nothing about itself). */
+  var deep = running(shipOf('cutter', ['deepsurvey', 'magnetometer'])); setBoost(deep, 2);
+  var dw = fly(W, deep, { incl: 75, orbits: 2, per: 4 }).rec;
+  var deep0 = running(shipOf('cutter', ['deepsurvey', 'magnetometer']));
+  var dw0 = fly(W, deep0, { incl: 75, orbits: 2, per: 4 }).rec;
+  check('warped at ALL, the three ore classes are still one map', dw.cells === dw.cellsF && dw.cellsF === dw.cells2 && dw.cov > dw0.cov + 0.02,
+        Math.round(dw0.cov * 100) + '% off, ' + Math.round(dw.cov * 100) + '% at ALL');
+  check('and the magnetometer\'s is boosted on the arc too', dw.covM > dw0.covM + 0.02);
+
+  /* THE HORIZON, IN THE GAME'S PATH. One frame, no arc: the Guild's array
+   * and the best sounder both read wider than half-way to the horizon, so
+   * twice their swath is past it. Nothing the frame marks may be. */
+  var ONE_FRAME = 1e-6;            // fly() rounds it to a single step at t = 0
+  function bodyDir(world, sys, sh) {
+    var fr = Sv.spinFrame(world, 0), bs = Sim.bodyState(world, sys, 0), d = V.norm(V.sub(sh.pos, bs.pos));
+    var x = V.dot(d, fr.e1), y = V.dot(d, fr.e2), z = V.dot(d, fr.n), c = Math.cos(-fr.turn), s = Math.sin(-fr.turn);
+    return { x: x * c - y * s, y: x * s + y * c, z: z };
+  }
+  function furthest(packed, d) {
+    var a = unpack(packed), far = 0, n = 0;
+    for (var i = 0; i < a.length; i++) if (a[i]) { n++; far = Math.max(far, angle(centre(i), d)); }
+    return { far: far, n: n };
+  }
+  var wet = null, gal = Galaxy.build('kawartha');
+  for (var s = 0; s < 120 && !wet; s++) {
+    var sy = Gen.generateSystem(gal.stars[s].seed, Galaxy.systemOpts(gal, gal.stars[s]));
+    var b0 = sy.bodies.filter(function (b) { return b.kind === 'planet' && Sv.metOn(b) && b.rotation && b.rotation.period < 3 * 86400; })[0];
+    if (b0) wet = { sys: sy, w: b0, name: b0.name };
+  }
+  var guild = running(shipOf('sump', ['shieldsurvey', 'metIII', 'reactor2'])); setBoost(guild, 2);
+  var one = fly(wet, guild, { incl: 90, orbits: ONE_FRAME }).rec, dB = bodyDir(wet.w, wet.sys, guild);
+  var hor = Math.acos(1 / 1.3), edge = hor + Sv.CELL_PAD + 1e-9;
+  var fO = furthest(one.cells, dB), fW = furthest(one.cellsW, dB);
+  var w4 = Sv.swathAt(wet.w.radius, 1.3 * wet.w.radius, 4);
+  check('one frame of the Guild\'s array at ALL marks its band', Sv.boostOf(guild) > 0 && fO.n > 0 && fO.far > w4 + Sv.CELL_PAD,
+        fO.n + ' cells, furthest ' + (fO.far * 57.2958).toFixed(1) + ' deg, swath ' + (w4 * 57.2958).toFixed(1));
+  check('and none of it is past the horizon', fO.far <= edge && 2 * w4 > hor,
+        'horizon ' + (hor * 57.2958).toFixed(1) + ' deg, twice the swath ' + (2 * w4 * 57.2958).toFixed(1));
+  check('nor is any of the sounder\'s', fW.n > 0 && fW.far <= edge, fW.n + ' cells, furthest ' + (fW.far * 57.2958).toFixed(1) + ' deg');
+
+  /* WHOSE NUMBERS. The table is the world's: another world of the same
+   * system, the same body id in another system, and another instrument
+   * family each have their own. */
+  var tagOf = Sv.boostTag || function () { return ''; };
+  var sysA = WORLDS[0].sys, sysB = WORLDS[1].sys, pl = sysA.bodies.filter(function (b) { return b.kind === 'planet'; });
+  var twin = sysB.bodies.filter(function (b) { return b.id === pl[0].id; })[0];
+  check('two worlds of one system have different tags', pl.length > 1 && tagOf(sysA, pl[0], 'ore') !== tagOf(sysA, pl[1], 'ore'),
+        tagOf(sysA, pl[0], 'ore') + ' | ' + tagOf(sysA, pl[1], 'ore'));
+  check('the same body id in another system has a different tag', !!twin && tagOf(sysA, pl[0], 'ore') !== tagOf(sysB, twin, 'ore'),
+        twin ? tagOf(sysB, twin, 'ore') : 'no body ' + pl[0].id + ' in the second system');
+  check('and each instrument family its own', tagOf(sysA, pl[0], 'ore') !== tagOf(sysA, pl[0], 'mag') && tagOf(sysA, pl[0], 'mag') !== tagOf(sysA, pl[0], 'met'));
+  /* And it is THAT tag the game's path uses: one frame over this world
+   * marks the band cells whose number in this world's table is under the
+   * ship's chance, and not those another world's table would give. */
+  var solo = running(shipOf('heavytug', ['surveyscan'])); setBoost(solo, 2);
+  var f1 = fly(W, solo, { incl: 90, orbits: ONE_FRAME }).rec, d1 = bodyDir(W.w, W.sys, solo), got = unpack(f1.cells);
+  var w1 = Sv.swathAt(W.w.radius, 1.3 * W.w.radius, 1), frI = { e1: { x: 1, y: 0, z: 0 }, e2: { x: 0, y: 1, z: 0 }, n: { x: 0, y: 0, z: 1 }, turn: 0, t: 0 };
+  function expect(tag) {
+    var a = new Uint8Array(Sv.NCELL);
+    Sv.markAt(a, frI, d1, 0, 0, w1, { p: Sv.boostOf(solo), tab: Sv.boostTable(tag), wOut: Sv.boostReach(w1, W.w.radius, 1.3 * W.w.radius) });
+    return a;
+  }
+  function same(a, b) { for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+  var sysTag = W.sys.seedTag || W.sys.name;      // the convention bodyDeposits and groundMap use
+  var other = W.sys.bodies.filter(function (b) { return b.kind === 'planet' && b.id !== W.w.id; })[0];
+  check('one frame marks this world\'s numbers', count(got) > 0 && same(got, expect(sysTag + '|' + W.w.id + '|boost:ore')), count(got) + ' cells');
+  check('not a neighbouring world\'s, nor the magnetometer\'s', !!other && !same(got, expect(sysTag + '|' + other.id + '|boost:ore')) &&
+        !same(got, expect(sysTag + '|' + W.w.id + '|boost:mag')));
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -52,9 +52,11 @@ before they update.
   cell of ground in that band has a chance of resolving. The chance is
   proportional to the power sent: a megawatt sent for every megawatt the
   instruments draw gives the most there is, 70%, and less is less in
-  proportion. Measured over six worlds, 70% maps a world in about a
-  quarter fewer orbits (27% on average; a low orbit gains about a tenth)
-  and never more than halves the time.
+  proportion. Measured, 70% maps a world in a quarter to a third fewer
+  orbits on average, and a low orbit gains about a tenth. It can be a good
+  deal more than that: on a high orbit, or over a world with a short day,
+  about one flight in ten of those measured took less than half the
+  orbits, and the most extreme went from 3.9 orbits to 1.1.
 - **Nothing about the ground changes.** Deposits, grades and tonnages are
   what they were, and a boosted map reads exactly what an unboosted map of
   the same ground reads. It is not a dice roll either: the same world
