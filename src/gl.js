@@ -3688,6 +3688,19 @@
      * strength in uPaint, trim in uTrim. w = 0 is yard grey, and every hull
      * but the player's is queued at 0. Same remap as render.js paintFace. */
     'uniform vec4 uPaint;',
+    /* A HULL'S OWN FLOOD LAMPS (2026-12-31, render.js hullKit). The owner:
+     * a ship needs lighting on the surface of her hull. Away from the star
+     * she was 0.26 of her colour all over, black on black, and her lamps
+     * are faces that glow, which light nothing round them. Up to six
+     * lamps, each xyz in the mesh's own frame in km (as vLoc is) and w how
+     * far its light carries; w = 0 is an empty slot. uLampK is 0 for every
+     * mesh that is not a hull, which is one branch never taken.
+     * COSTED: a six-step loop per fragment of a hull, and a hull is a
+     * small part of any frame; nothing is added for anything else. No
+     * shadows: a lamp on her back does not light her belly because her
+     * belly faces away from it, not because her hull is in the way. */
+    'uniform vec4 uLamps[6];',
+    'uniform float uLampK;',
     'uniform vec3 uTrim;',
     /* Re-entry plasma. uGlow is Sim.updateHeating's normalised flux and
      * uWind is the direction the air is arriving from, both already
@@ -3898,6 +3911,27 @@
      * backlit against the sun, went near-black over a bright sea. Outdoors
      * only (the mix with `dim` below takes it away indoors). */
     '  lit += base * uSkyFill;',
+    '  if (uLampK > 0.0) {',
+    '    vec3 hn = normalize(vLN) * nSign;',
+    '    float fl = 0.0;',
+    '    for (int li = 0; li < 6; li++) {',
+    '      vec3 dl = uLamps[li].xyz - vLoc;',
+    '      float dd = max(length(dl), 1e-9);',
+    '      float at = clamp(1.0 - dd / max(uLamps[li].w, 1e-9), 0.0, 1.0) * step(1e-9, uLamps[li].w);',
+    /* A little wrap past the terminator, so a pool of light fades round a
+     * curve of plating instead of ending on the edge of a facet. */
+    /* Falling off in a straight line, not by its square: squared, a pool
+     * was a disc a couple of plates across round the lamp head and the
+     * hull between two lamps stayed black (looked at on a Peregrine). */
+    '      fl += at * max(0.0, (dot(hn, dl / dd) + 0.18) / 1.18);',
+    '    }',
+    /* A warm white. Under a lamp she is about as bright as the sun makes
+     * her (0.26 + 0.70), and no brighter where two pools overlap. */
+    /* And a little that does not depend on her paint: a Peregrine's dark
+     * livery times anything is still dark, and under her own lamps she
+     * showed pools that a pale Talon wore plainly and she barely did. */
+    '    lit += (base * 0.9 + vec3(0.04)) * vec3(1.0, 0.95, 0.84) * min(fl, 1.0) * uLampK;',
+    '  }',
     /* SHEEN (2026-11-02): a sea platform's domes are painted sheet, and in
      * full sun they read as flat white blobs - diffuse alone, at an albedo
      * near white, says nothing about their curve. A Blinn highlight, only
@@ -4604,7 +4638,7 @@
                                         'uCutBand', 'uCutUp', 'uCutCap',
                                         'uBoxO', 'uBoxA', 'uBoxB', 'uBoxU', 'uBoxD', 'uBoxTop',
                                         'uPaint', 'uTrim', 'uSurf', 'uSurfT', 'uSurfK',
-                                        'uTear', 'uTearK', 'uTearN']);
+                                        'uTear', 'uTearK', 'uTearN', 'uLamps', 'uLampK']);
     } catch (e) {
       if (global.console) console.error(e.message);
       GL.available = false; gl = null; return false;
@@ -5306,6 +5340,12 @@
    * platform's domes, render.js drawSeaDomes); 0 for everything else. */
   var sheenFlag = 0;
   GL.setSheen = function (k) { sheenFlag = k > 0 ? k : 0; };
+  /* A hull's flood lamps, for the meshes queued while it is set: 24
+   * floats, six of x, y, z and reach in the MESH'S OWN UNITS (render.js
+   * hullLampUniform), or null. Scaled to km at the draw, where the mesh's
+   * scale is known. Set and cleared round one ship, as the surface is. */
+  var lampFlag = null, LAMP_KM = new Float32Array(24);
+  GL.setLamps = function (u) { lampFlag = (u && u.length === 24) ? u : null; };
   /* A STATION'S SURFACE DETAIL (SURF_GLSL), for the meshes queued while it
    * is set: { seed, style } or null. Set and cleared by main.js round one
    * station's meshes, exactly as setIndoors and the accent are, so a ship
@@ -5392,6 +5432,7 @@
                       * them is being looked at from within. */
                      indoors: indoorsFlag,
                      sheen: sheenFlag,
+                     lamps: lampFlag,
                      surf: surfFlag,
                      /* Relative to the eye here, in doubles, for the same
                       * reason `rel` is. */
@@ -6279,11 +6320,15 @@
    * without this one learning about it. npcgl.js (the people) is the first.
    * A pass that throws is reported and skipped, never allowed to take the
    * rest of the frame with it. */
-  var extraPasses = [];
-  GL.addPass = function (fn) {
-    if (typeof fn === 'function' && extraPasses.indexOf(fn) < 0) extraPasses.push(fn);
+  /* A pass handed in with 'world' runs earlier: over the hulls, the worlds
+   * and the rings, and under the cockpit, whose windows write depth. That is
+   * where a light outside belongs (plasma.js, 2026-12-29). */
+  var extraPasses = [], worldPasses = [];
+  GL.addPass = function (fn, where) {
+    var list = where === 'world' ? worldPasses : extraPasses;
+    if (typeof fn === 'function' && list.indexOf(fn) < 0) list.push(fn);
   };
-  function drawExtraPasses() {
+  function drawExtraPasses(extraPasses) {
     if (!extraPasses.length) return;
     var env = { vw: vw, vh: vh, near: DEPTH_NEAR, invLogRange: INV_LOG_RANGE, link: link, uniforms: uniforms };
     for (var i = 0; i < extraPasses.length; i++) {
@@ -6315,11 +6360,12 @@
     /* After the hulls, before the screens: translucent, so it blends over
      * what is behind it and is hidden by what is in front. */
     drawRings();
+    drawExtraPasses(worldPasses);
     /* The cockpit after everything outside it, because its windows write
      * depth (see drawCockpit), and before the screens mounted in it. */
     drawCockpit();
     /* The people (npcgl.js), standing in the room just drawn. */
-    drawExtraPasses();
+    drawExtraPasses(extraPasses);
     /* What is bolted to the consoles, behind whoever is in front of it. */
     drawFittings();
     /* Last, so the screens are lit over a finished world rather than
@@ -7131,6 +7177,11 @@
       }
       gl.uniform1f(meshUni.uIndoors, m.indoors);
       gl.uniform1f(meshUni.uSheen, m.sheen || 0);
+      if (m.lamps) {
+        for (var li = 0; li < 24; li++) LAMP_KM[li] = m.lamps[li] * m.scale;
+        gl.uniform4fv(meshUni.uLamps, LAMP_KM);
+        gl.uniform1f(meshUni.uLampK, 1);
+      } else gl.uniform1f(meshUni.uLampK, 0);
       if (m.surf) gl.uniform4f(meshUni.uSurf, m.surf.town ? 2 : 1, m.surf.seed, m.surf.style, m.surf.up || 0);
       else gl.uniform4f(meshUni.uSurf, 0, 0, 0, 0);
       gl.uniform2f(meshUni.uSurfK, m.surf ? m.surf.ship || 0 : 0, m.surf ? m.surf.k || 1 : 1);

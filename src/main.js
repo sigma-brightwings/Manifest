@@ -431,7 +431,7 @@
      'clearanceSweptAt', 'lastFiredAt'].forEach(function (k) { delete G[k]; });
     G.cutting = null; G.cutProgress = null; G.cutCount = {};
     G.fieldSweep = null; G.sink = null; G.silentOn = false; G.ecmOn = false;
-    G.contrails = null; G.tenderRescues = 0; G.towsTaken = 0;
+    G.contrails = null; G.plasma = null; G.tenderRescues = 0; G.towsTaken = 0;
     G.walk = null; G.eva = null; G.aboard = null; G.talk = null;
     G.paused = false;
     G.msgLog = [];
@@ -537,6 +537,31 @@
     /* And the isotope refineries' RTG fuel (comsats.js), after the
      * system's traffic is built, so no route moves. Idempotent. */
     if (global.Comsats) global.Comsats.attachRefineries(G.systemCache[star.id]);
+    /* And the deliveries you bought off ships bound for this star
+     * (shiptrade.js attach, 2026-12-28). They were put on a system's
+     * shelves only when you entered it, so a system built here for a
+     * booking from afar (a house hull, a ship of yours trading on a
+     * stake) had none of them after a load, and priced a choked shelf a
+     * little differently than it would have with you there. Attached for
+     * THIS star, and without pruning the saved list: a booking must not
+     * change what is saved.
+     *
+     * Skipped when this system already carries this list. systemFor is
+     * asked on every booking, and the attach is a filter of the whole
+     * list for every port. The stamp is the list object and its length:
+     * a load and a prune each replace the list and a new shortfall
+     * lengthens it, so the stamp goes stale exactly when the shelves do.
+     * It is not enumerable, so nothing that copies or walks a system
+     * sees it. */
+    if (global.ShipTrade && global.ShipTrade.attach) {
+      var stSys = G.systemCache[star.id];
+      var stList = (G.shipTrade && Array.isArray(G.shipTrade.shorts)) ? G.shipTrade.shorts : null;
+      var stLen = stList ? stList.length : 0, stSeen = stSys._shortsSeen;
+      if (!stSeen || stSeen.list !== stList || stSeen.n !== stLen) {
+        global.ShipTrade.attach(G, stSys, G.t || 0, { star: star.id, keep: true });
+        Object.defineProperty(stSys, '_shortsSeen', { value: { list: stList, n: stLen }, enumerable: false, writable: true, configurable: true });
+      }
+    }
     return G.systemCache[star.id];
   }
   /* Your ships working in other systems book their sales against that
@@ -725,7 +750,10 @@
     var stationHost = null, habitable = null;
     for (var j = 0; j < sys.bodies.length; j++) {
       var body = sys.bodies[j];
-      if (body.kind === 'station' && !body.surface && !stationHost) stationHost = body.parentBody;
+      /* Not the FTL link buoy (2026-12-29): it is a station-kind body in
+       * sys.bodies with no port, and were it the first one met a career
+       * would start beside a mast instead of low over the port. */
+      if (body.kind === 'station' && !body.surface && !body.buoy && !stationHost) stationHost = body.parentBody;
       if (body.kind === 'planet' && body.habitable && !habitable) habitable = body;
     }
     return stationHost || habitable ||
@@ -894,8 +922,11 @@
      * made the pad `station`, and a pad has no orbit to park under - every
      * reader below (and of G.homeStation) wants the station in the sky.
      * (The NPC line, 2026-10-19, fell back to any station, pad included;
-     * that is the case that crashed spawnShip, so the fallback is gone.) */
-    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit; })[0];
+     * that is the case that crashed spawnShip, so the fallback is gone.)
+     * Nor the FTL link buoy (2026-12-29): it has an orbit and no berth,
+     * and over a world with no orbital station it is the only child that
+     * passed the test as it stood, so home would have been a mast. */
+    var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; })[0];
     G.homeStation = station || null;
     G.spawnHost = host;
 
@@ -2064,7 +2095,10 @@
     hullHit: hullHit,
     /* A system knocked down in a fight (combat.js damagePlayer): a hit
      * drive pushes less, and the pip board has to fit a hit reactor. */
-    systemHit: function (hit) { systemsChanged(hit); }
+    systemHit: function (hit) { systemsChanged(hit); },
+    /* And where aboard it is (faults.js, 2026-12-30): combat's own line
+     * about the hit ends with the room, so it asks before it speaks. */
+    faultWhere: function (hit) { return faultWhere(hit, 'hit'); }
   };
 
   /* ---- the ship's systems, her air, and the power board (systems.js) -----
@@ -2125,7 +2159,7 @@
         say('MICROMETEOROID STRIKE  —  ' + grain.name.toUpperCase() + ' ' + Math.round(grain.to * 100) + '%' +
             (grain.id === 'lifesupport' && SS.emergency(s)
               ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') +
-            '  ·  no shield up to stop it', 8);
+            '  ·  no shield up to stop it' + faultWhere(grain, 'strike'), 8);
         if (global.Journal) global.Journal.add(G, 'travel', 'Micrometeoroid strike: ' + grain.name.toLowerCase() +
                                                 ' down to ' + Math.round(grain.to * 100) + '%');
         systemsChanged(grain);
@@ -2156,6 +2190,146 @@
       HOOKS.sound('warn');
     }
     if (wasEmerg && !SS.emergency(s)) say('Life support holding  —  the emergency is over, and so is your excuse to land unannounced', 6);
+    stepFaults(dt);
+  }
+
+  /* ---- where that damage is, aboard (faults.js, 2026-12-30) --------------
+   * The owner wanted a crossing to carry something to look after: hallways
+   * to walk and inspect for problems. Every loss of system health on YOUR
+   * ship is a fault at a spot on a deck. The rules are faults.js's; this is
+   * the wiring: the reconcile each frame, the room on the end of the line
+   * that reports a hit, the fault as a thing on the deck you can walk up
+   * to, and E to mend it.
+   *
+   * Only your own ship. A ship you have boarded keeps a health per system
+   * and nothing else, so her deck shows none of this (and never yours). */
+  function ownPlan() {
+    /* Render keeps the room it built (shipInterior caches on the cockpit
+     * spec), so this is a lookup unless her hold, turret or paint changed. */
+    var d = global.Render && Render.shipInterior && G.ship ? Render.shipInterior(G.ship) : null;
+    return d ? d.plan : null;
+  }
+  /* Is the deck under the walker her own ship's? Not the ground outside
+   * her, not a station, not somebody else's hull. */
+  function onOwnDeck(w) { return !!(w && w.ship && !G.aboard && !w.outside && !w.habitat && w.plan && !w.plan.float); }
+  /* The fault a hit has just made, in words for the end of its line: ''
+   * when there is nowhere to say. Reconciles NOW, with the kind, so the
+   * fault exists by the time the line is said; the frame's own reconcile
+   * then finds nothing left to do. */
+  function faultWhere(hit, kind) {
+    var F = global.Faults;
+    if (!F || !G.ship || !hit) return '';
+    var plan = ownPlan(), r = F.sync(G.ship, plan, { kind: kind });
+    for (var i = 0; i < r.added.length; i++) {
+      if (r.added[i].sys === hit.id && r.added[i].room !== null) return '  ·  damage in ' + F.where(r.added[i], plan);
+    }
+    return '';
+  }
+  /* What the plan-fetching reconcile last saw, so it is done on an event
+   * and not every frame: Render.shipInterior is a cache lookup, but the
+   * place-check walks every fault against every room, and a carrier has
+   * 220 rooms. The frame's own reconcile, with no plan, is arithmetic
+   * (measured in faultwalk.test.js: well under a microsecond a fault). */
+  var faultSeen = { ship: null, hull: null, plan: null };
+  function mendClock(sec) {
+    sec = Math.max(1, Math.ceil(sec));
+    return sec < 90 ? sec + ' s' : Math.floor(sec / 60) + ' m ' + (sec % 60 < 10 ? '0' : '') + (sec % 60) + ' s';
+  }
+  function faultLabel(f, mending) {
+    var F = global.Faults, SS = global.ShipSystems, name = SS.BY_ID[f.sys].name;
+    var why = F.mendRefusal(G.ship, f.id);
+    if (why) return name + ' fault  —  ' + why;
+    var left = Math.max(1, Math.round((f.loss - F.REMAIN * f.loss0) * 100));
+    return (mending ? 'Mending ' + name.toLowerCase() + '  ·  ' + left + '% to go'
+                    : 'Mend ' + name.toLowerCase() + ' fault  ·  ' + left + '% to put back') +
+           '  ·  ' + mendClock(F.mendEta(G.ship, f.id));
+  }
+  /* Keep the deck being walked in step with the faults on it. They are
+   * ordinary things-to-use in the plan's own list, so walk.js faces them,
+   * labels them and prompts for them with no code of its own; a signature
+   * says when the list has to change, and the labels are rewritten in
+   * place because they count down. Called before Walk.step, so the thing
+   * in front of you this frame is from this frame's list. */
+  function walkFaults() {
+    var w = G.walk, F = global.Faults;
+    if (!w || !w.plan || !w.plan.items || !F) return;
+    var plan = w.plan, mine = onOwnDeck(w) && G.ship, want = [], sig = '', i;
+    if (mine) {
+      var whole = plan.ship || plan, deck = whole.decks ? String(plan.deck) : null, all = G.ship.faults || [];
+      for (i = 0; i < all.length; i++) {
+        var f = all[i];
+        if (f.room === null || !f.found || (deck !== null && String(f.deck) !== deck)) continue;
+        want.push(f); sig += f.id + '@' + f.x.toFixed(2) + ',' + f.z.toFixed(2) + ';';
+      }
+    }
+    if (!sig && !plan._faultSig) return;                 // none wanted, none there: the usual frame
+    if (sig !== plan._faultSig) {
+      for (i = plan.items.length - 1; i >= 0; i--) if (plan.items[i].kind === 'fault') plan.items.splice(i, 1);
+      for (i = 0; i < want.length; i++) {
+        plan.items.push({ kind: 'fault', fault: want[i].id, x: want[i].x, z: want[i].z, deck: want[i].deck, label: '', tag: 'Fault' });
+      }
+      plan._faultSig = sig;
+      if (w.near && w.near.kind === 'fault') w.near = null;   // it may be one just taken out of the list
+    }
+    for (i = 0; i < plan.items.length; i++) {
+      var it = plan.items[i];
+      if (it.kind !== 'fault') continue;
+      var ft = F.byId(G.ship, it.fault);
+      if (!ft) continue;
+      it.label = faultLabel(ft, w.mend === ft.id);
+      it.tag = F.mendRefusal(G.ship, ft.id) ? 'Patched' : 'Fault';
+    }
+  }
+  /* E at a fault (walkUse). Once to pick up the tools, and the work goes on
+   * while you stand at it; E again, a step away or a look elsewhere puts
+   * them down. Not a key held for a minute and a half: the median fault is
+   * 87 s of work (faults.js HAND_RATE), and the hand is better spent
+   * deciding whether to stay. */
+  function faultUse(it) {
+    var w = G.walk, F = global.Faults, SS = global.ShipSystems;
+    if (!w || !F || !SS || !onOwnDeck(w)) return;
+    var f = F.byId(G.ship, it.fault), why = F.mendRefusal(G.ship, it.fault);
+    if (why) { say((f ? SS.BY_ID[f.sys].name + ' fault' : 'That fault') + '  —  ' + why, 5); return; }
+    w.mend = w.mend === it.fault ? null : it.fault;
+    HOOKS.sound('click');
+    if (!w.mend) systemsChanged(null);
+  }
+  function stepFaults(dt) {
+    var F = global.Faults, SS = global.ShipSystems, s = G.ship, w = G.walk;
+    if (!F || !SS || !s) return;
+    var r = F.sync(s, null), list = s.faults || [], i;
+    if (r.cleared.length && w && w.mend && r.cleared.indexOf(w.mend) >= 0) w.mend = null;
+    if (list.length) {
+      var unplaced = false;
+      for (i = 0; i < list.length; i++) if (list[i].room === null) { unplaced = true; break; }
+      var walked = onOwnDeck(w) ? (w.plan.ship || w.plan) : null;
+      if (unplaced || faultSeen.ship !== s || faultSeen.hull !== s.hullId || (walked && faultSeen.plan !== walked)) {
+        var plan = walked || ownPlan();
+        if (plan) F.sync(s, plan);
+        faultSeen.ship = s; faultSeen.hull = s.hullId; faultSeen.plan = plan;
+      }
+    }
+    /* THE MEND IN HAND. Game time, as the console's patch is, so it keeps
+     * pace with the clock the damage arrives on. */
+    if (w && w.mend) {
+      var at = w.near;
+      if (!onOwnDeck(w) || !at || at.kind !== 'fault' || at.fault !== w.mend) {
+        w.mend = null; systemsChanged(null);              // walked off, looked away, sat down
+      } else {
+        var m = F.mend(s, w.mend, dt);
+        if (!m.ok || m.done) {
+          var f = F.byId(s, w.mend);
+          w.mend = null;
+          systemsChanged(null);                           // a mended drive pushes harder (sim.js refreshShip)
+          if (m.done && f) {
+            var name = SS.BY_ID[f.sys].name, pct = Math.round(SS.health(s, f.sys) * 100);
+            say(name + ' fault patched  —  ' + name.toLowerCase() + ' at ' + pct + '%  ·  a yard does the rest of it', 6);
+            if (global.Journal) global.Journal.add(G, 'travel', 'Patched a ' + name.toLowerCase() + ' fault by hand: ' + name.toLowerCase() + ' back to ' + pct + '%');
+            HOOKS.sound('click');
+          }
+        }
+      }
+    }
   }
 
   /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------
@@ -2343,7 +2517,7 @@
       var hit = out.hits[h];
       say('RADIATION UPSET  —  ' + hit.name.toUpperCase() + ' ' + Math.round(hit.to * 100) + '%' +
           (hit.id === 'lifesupport' && global.ShipSystems && ShipSystems.emergency(s)
-            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : ''), 6);
+            ? '  ·  LIFE SUPPORT FAILING  —  any port open to you will take you in' : '') + faultWhere(hit, 'wear'), 6);
       systemsChanged(hit);
     }
     if (out.crossed) {
@@ -2831,10 +3005,59 @@
     }
   }
 
+  /* The console's fault rows (faults.js, 2026-12-30), per system: at most
+   * three lines under each, the largest first, and when there are more
+   * than three the third line counts the rest. A fight can leave a dozen
+   * small holes in one system, and a dozen lines would push the power
+   * board off the panel. `budget` is how many lines the window has room
+   * for in all; short of it, each system keeps only its largest with the
+   * count on the same line, and with no room at all there are none (the
+   * health column still says she is hurt). Hidden faults are not listed:
+   * the console knows what somebody has found. */
+  var LS_FAULT_H = 15, LS_FAULT_PER = 3;
+  var FAULT_KIND = { strike: 'Strike', hit: 'Hit', wear: 'Burn-out', breach: 'Breach' };
+  function lsFaultRows(s, budget) {
+    var F = global.Faults, SS = global.ShipSystems, out = {};
+    if (!F || !SS || !s || !(budget > 0)) return out;
+    var plan = ownPlan(), total = 0, by = {}, i, id;
+    for (i = 0; i < SS.SYSTEMS.length; i++) {
+      id = SS.SYSTEMS[i].id;
+      var l = F.list(s, id).filter(function (f) { return f.found; }).sort(function (a, b) { return b.loss - a.loss; });
+      if (!l.length) continue;
+      by[id] = l; total += Math.min(l.length, LS_FAULT_PER);
+    }
+    var tight = total > budget, n = 0;
+    for (id in by) n++;
+    if (tight && n > budget) return out;
+    function row(f, more) {
+      var why = F.mendRefusal(s, f.id);
+      return { text: '└ ' + (FAULT_KIND[f.kind] || 'Fault') + ' in ' + F.where(f, plan) + '  ·  ' + Math.max(1, Math.round(f.loss * 100)) + '%' +
+                     (more ? '  ·  and ' + more + ' more' : ''),
+               right: why ? 'patched  ·  yard' : 'by hand ' + mendClock(F.mendEta(s, f.id)), dim: !!why };
+    }
+    for (id in by) {
+      var fl = by[id], rows = [];
+      if (tight) rows.push(row(fl[0], fl.length - 1));
+      else if (fl.length <= LS_FAULT_PER) for (i = 0; i < fl.length; i++) rows.push(row(fl[i], 0));
+      else {
+        for (i = 0; i < LS_FAULT_PER - 1; i++) rows.push(row(fl[i], 0));
+        var rest = 0; for (i = LS_FAULT_PER - 1; i < fl.length; i++) rest += fl[i].loss;
+        rows.push({ text: '└ and ' + (fl.length - LS_FAULT_PER + 1) + ' more  ·  ' + Math.max(1, Math.round(rest * 100)) + '% between them', right: '', dim: true });
+      }
+      out[id] = rows;
+    }
+    return out;
+  }
+
   function drawLsConsole(ctx, w, h) {
     var SS = global.ShipSystems, s = G.ship, m = G.lsConsole;
     if (!SS || !s || !G.walk || !G.walk.ship || G.aboard) { if (G.station) closeStation(); closeLsConsole(); return; }
     var pw = Math.min(680, w - 32), ph = pw < 600 ? 470 : 450;   // the effects row wraps to three lines when narrow
+    /* WHERE THE DAMAGE IS (faults.js, 2026-12-30): rows under each hurt
+     * system, and the panel grows by them, as far as the window lets it. */
+    var fRows = lsFaultRows(s, Math.floor((h - 40 - ph) / LS_FAULT_H)), fCount = 0;
+    for (var fk in fRows) fCount += fRows[fk].length;
+    ph += fCount * LS_FAULT_H;
     ph = Math.min(ph, h - 40);
     var px = Math.round((w - pw) / 2), py = Math.round((h - ph) / 2);
     panel(ctx, px, py, pw, ph, true);
@@ -2889,9 +3112,11 @@
     ctx.fillText('FIELD PATCH (TO ' + Math.round(SS.FIELD_CAP * 100) + '%)', px + pw - 20, y);
     ctx.textAlign = 'left';
     y += 8;
-    var rowH = 26;
+    var rowH = 26, ry = y - rowH, fAbove = 0;
     for (var i = 0; i < SS.SYSTEMS.length; i++) {
-      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id), ry = y + i * rowH;
+      var sd = SS.SYSTEMS[i], hh = SS.health(s, sd.id);
+      ry += rowH + fAbove * LS_FAULT_H;                  // below the last system and its faults
+      fAbove = (fRows[sd.id] || []).length;
       var on = m.sel === i;
       if (on) { ctx.fillStyle = 'rgba(127,214,255,0.10)'; ctx.fillRect(px + 10, ry, pw - 20, rowH - 2); }
       (function (idx) { hot(px + 10, ry, pw - 20, rowH - 2, function () { G.lsConsole.sel = idx; }, null); })(i);
@@ -2928,8 +3153,19 @@
         ctx.fillText(hh >= 0.999 ? 'whole' : 'yard only', rx, ry + 17);
       }
       ctx.textAlign = 'left';
+      /* Her faults, under her: where each is, how much of her it is, and
+       * what a pair of hands would take over it. Not buttons: a fault is
+       * mended where it is, which is the reason to go and look. */
+      var fr = fRows[sd.id] || [];
+      for (var fi = 0; fi < fr.length; fi++) {
+        var fy = ry + rowH + fi * LS_FAULT_H + 9;
+        ctx.font = '11px ui-monospace, monospace';
+        ctx.fillStyle = fr[fi].dim ? '#6f84a3' : '#9fb6d4';
+        ctx.fillText(clipText(fr[fi].text, Math.floor((pw - 40 - 150) / 6.7)), x0 + 22, fy);
+        if (fr[fi].right) { ctx.textAlign = 'right'; ctx.fillText(fr[fi].right, px + pw - 20, fy); ctx.textAlign = 'left'; }
+      }
     }
-    y += SS.SYSTEMS.length * rowH + 12;
+    y = ry + rowH + fAbove * LS_FAULT_H + 12;
 
     /* THE POWER BOARD. */
     var p = SS.pips(s), avail = SS.pipsAvailable(s);
@@ -4180,8 +4416,16 @@
           if (nav && nav.kind === 'body' && nav.obj.kind === 'station') dockCand = nav.obj;
           /* A pad of yours on a rock is not a thing you dock at (startAutodock). */
           if (dockCand && dockCand.rockPad) { say(padWords(dockCand), 7); break; }
+          /* Nor is an FTL link buoy (2026-12-29). It is refused here, ahead
+           * of all three roads to an approach below (the intercept's
+           * hand-over, the second press, the clamp): an approach flown at
+           * a body with no dock has no capture radius to fly to, and put
+           * the ship at NaN on its first frame. */
+          if (dockCand && dockCand.buoy) { say('No berth on a link buoy.', 5); break; }
           if (dockCand) { /* the lock is the candidate */ }
-          else if (G.focus && G.focus.kind === 'station') dockCand = G.focus;
+          /* The camera's focus is a candidate only when it is not the
+           * buoy, or tracking one would have had T assign it a clamp. */
+          else if (G.focus && G.focus.kind === 'station' && !G.focus.buoy) dockCand = G.focus;
           /* T is the whole docking control, and it is contextual because
            * every letter that would have made a good second one is already
            * a thruster. Assign the clamp first; press it again and the
@@ -4926,8 +5170,11 @@
       G.cam.dist = Math.max(pick.radius * 6, pick.kind === 'star' ? pick.radius * 40 : pick.radius * 8);
       if (pick.children.length) {
         var far = 0;
+        /* The FTL link buoy is passed over (2026-12-29): it stands 14
+         * radii out, beyond most ports, and counted here it pulled the
+         * camera back to 42 radii from a world framed by its ports. */
         for (var j = 0; j < pick.children.length; j++)
-          if (pick.children[j].orbit) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
+          if (pick.children[j].orbit && !pick.children[j].buoy) far = Math.max(far, pick.children[j].orbit.a);   // a port on the ground has none (2026-12-13: this threw)
         if (far > 0) G.cam.dist = far * 3;
       }
       say(pick.name + '  —  ' + (pick.typeName || pick.kind));
@@ -5812,6 +6059,11 @@
     var st = nav && nav.kind === 'body' && nav.obj.kind === 'station' ? nav.obj : G.dockTarget;
     if (!st) { say('Lock a station first — [ ] cycles the nav list', 4); return; }
     if (st.rockPad) { say(padWords(st), 7); return; }
+    /* An FTL link buoy has no berth (2026-12-29). The T key refuses one
+     * before it gets here, and nothing else calls this, so the line guards
+     * a caller added later: without it the approach below is flown at a
+     * body with no dock, and the ship is at NaN on the first frame. */
+    if (st.buoy) { say('No berth on a link buoy.', 5); return; }
     /* A PORT THAT WILL NOT OPEN IS NOT AN APPROACH PROBLEM, and flying the
      * approach anyway is how a barred station reads as a broken autopilot:
      * it cruises the leg, creeps into the envelope, and then simply sits
@@ -7475,7 +7727,9 @@
       } else {
         say('Alongside ' + rails.name + ' — ' + fmtDist(V.dist(st.pos, G.ship.pos)) + ' off, ' +
             fmtSpeed(dvRel) + ' relative' +
-            (rails.kind === 'station' || rails.kind === 'ground' ? '.  T docks from here' : '') +
+            /* Not beside an FTL link buoy (2026-12-29): its rails are a
+             * station's, and the hint would have offered a berth T refuses. */
+            ((rails.kind === 'station' || rails.kind === 'ground') && !(rails.obj && rails.obj.buoy) ? '.  T docks from here' : '') +
             '.  Holding until you take over', 7);
       }
     }
@@ -9241,6 +9495,10 @@
   function hailSelected(contact) {
     if (!contact) { say('Nobody selected', 2); return; }
     if (contact.kind === 'authority') { hailAuthority(contact.obj); return; }
+    /* THE FTL LINK BUOY (2026-12-29). Nobody is aboard to answer, and "No
+     * channel open" below would be untrue of the one thing in the system
+     * that is all channel: a hail reads back what it is and how it stands. */
+    if (contact.kind === 'buoy') { say(contact.name + '  \u2014  ' + contact.who, 5); return; }
     if (contact.kind !== 'station') {
       say('No channel open to ' + contact.name, 3);
       return;
@@ -10193,11 +10451,16 @@
    * the engines would fire to make it true. A station when there is one close
    * by and she is not merely tearing past it (the locked one first), and
    * otherwise the body the speed box is already read against, by its ground
-   * or its centre as the box has it at that moment. */
+   * or its centre as the box has it at that moment.
+   *
+   * The FTL link buoy is held against like a station (2026-12-29). This
+   * walk is over sys.ports, which the buoy must never join (it is no
+   * port), so it is added to this one walk by hand; without it a speed set
+   * beside a buoy would have been held against the world under it. */
   function pickSpeedRef() {
     var best = null, bestD = SPEED_NEAR, nav = navTargetState();
     var locked = G.dockTarget || (nav && nav.kind === 'body' ? nav.obj : null);
-    (G.sys.ports || []).forEach(function (p) {
+    (G.sys.ports || []).concat(G.sys.buoy ? [G.sys.buoy] : []).forEach(function (p) {
       if (p.kind !== 'station' || p.surface || p.seaPlatform) return;
       var st = Sim.bodyState(p, G.sys, G.t), d = V.dist(st.pos, G.ship.pos);
       if (d > SPEED_NEAR || V.dist(st.vel, G.ship.vel) > SPEED_NEAR_KMS) return;
@@ -10581,6 +10844,10 @@
      * ship's own "up", verified against the attitude ladder in testing. */
     /* Not on the ground either: she stands on her gear there, and the
      * arrows would spin her on it. */
+    /* What she was asked to turn by this frame, for the jets that turn her
+     * (drawn in the frame, Render.drawManeuverJets): nothing unless the
+     * block below turns her. */
+    G.rcsRot = null;
     if (!G.ship.docked && !(G.ship.landed && !G.ship.crashed)) {
       // Verified empirically (test/physics.test.js, "attitude control sign
       // conventions"): with this mapping, ArrowUp pitches the nose toward
@@ -10588,7 +10855,7 @@
       // and E rolls the top of the ship toward the right (rolls right).
       var rot = attitudeCommand();
       /* The ship does not turn in a stopped world either (2026-12-12). */
-      if (!G.paused) Sim.integrateAttitude(G.ship, dtReal, rot);
+      if (!G.paused) { Sim.integrateAttitude(G.ship, dtReal, rot); G.rcsRot = rot; }
     }
   }
 
@@ -10710,6 +10977,7 @@
             if (global.ShipDeck) global.ShipDeck.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
           } else {
             G.walk.g = footG();
+            walkFaults();                         // her faults are things on this deck (faults.js)
             global.Walk.step(G.walk, G.keys, dtReal);
             delete G.walk.over;            // bellyHead says it again below, where there is one
             /* A low hatch walked into upright (walk.js needCrouch): a wall
@@ -10733,6 +11001,7 @@
               else if (G.walk.plan.float) global.FabFloor.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
               else if (!G.walk.ship && G.walk.plan.bays) {
                 global.Walk.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+                walkIntoLift();
                 syncBerths(G.walk.plan);
               }
             }
@@ -11851,6 +12120,9 @@
         G.shieldBurnSaid = false;
       }
     }
+
+    /* After the heating, which is what says which way the air is coming. */
+    stepPlasma(dtReal);
 
     /* The ship's systems: the air, the people breathing it, the patch in
      * hand, and the dust on an unshielded run (systems.js). Before
@@ -14386,6 +14658,7 @@
     if (!inside) drawFieldLines(ctx, cam);
     if (glassNow) queueGlassLights(cam, inside);
 
+    if (!inside && !buried) drawPlasma(ctx, cam);
     if (G.showTraffic && !inside) drawTraffic(ctx, cam);
 
     /* Wreckage before the muzzle flashes, so a shard tumbling through a
@@ -15999,6 +16272,7 @@
        * the ship on top of its own shield. Outside the size branch, though:
        * a ship too small for a model still has a shield worth seeing flare,
        * and drawShipShield picks the cheap path for itself. */
+      if (!glLive() && s.reentryGlow > 0 && global.Plasma) global.Plasma.shock2D(ctx, G, cam, 's' + s.id);
       drawShipShield(ctx, cam, s, lenPx);
 
       /* Blooms likewise: at that distance the flash is the only thing
@@ -16601,76 +16875,81 @@
   }
 
   /* ---- re-entry, from the seat --------------------------------------------
-   * You cannot see your own hull from in here, so the sheath drawn round it
-   * in the exterior view (Render.drawReentryPlasma) would be invisible in
-   * the view people actually fly in. From the seat, re-entry is the glass
-   * filling with light from the direction you are travelling and flame
-   * streaming PAST the canopy, outward from that point — so that is what
-   * this is: a glow centred where the air is coming from, and streaks
-   * running from it to the frame. Where the flow is not in view (flying
-   * tail-first, or sideways), the glow is pinned to the edge on the side it
-   * is coming from, the same rule the shield flare uses.
+   * You cannot see your own hull from in here, so the light round it in the
+   * exterior view (plasma.js) would be invisible in the view people actually
+   * fly in. From the seat, re-entry is the glass filling with light from the
+   * direction you are travelling and flame sliding PAST the canopy, outward
+   * from that point. Tail-first, with the nose looking back up the way she
+   * came, it is the other end of the same thing: the wake closing in behind
+   * her and running away to a point. Where neither end is in view the glow is
+   * pinned to the edge on the side it is coming from, the same rule the
+   * shield flare uses.
    *
-   * Same bucketed hash as the rain, so it needs no state and a paused game
-   * has still flames. INSIDE the glass clip. */
+   * THE FLAMES FLOW (2026-12-29). They were ninety strokes thrown down afresh
+   * thirty times a second, which is static, not fire. Each streak now has its
+   * own place round the point and travels out along it, on plasma.js's clock,
+   * which stops when the game is paused. The colour is the air's own. INSIDE
+   * the glass clip. */
   function drawCanopyPlasma(ctx, cam, w, h) {
-    var g = G.ship.reentryGlow || 0, wind = G.ship.windDir;
-    if (!(g > 0.02) || !wind) return;
-    var vis = Render.plasmaVis(g);
-    var p = cam.projectDir(wind);
-    var x, y;
+    var P = global.Plasma, tr = P && G.plasma && G.plasma.sys === G.sys ? G.plasma.by.player : null, L = tr && tr.live;
+    if (!L || !(L.b.show > 0.01)) return;
+    var g = L.b.glow, vis = L.b.show;
+    var ahead = V.dot(L.flow, cam.f), back = ahead < -0.15, dir = back ? V.scale(L.flow, -1) : L.flow;
+    var p = cam.projectDir(dir), x, y;
     if (p && p.x > -w * 0.2 && p.x < w * 1.2 && p.y > -h * 0.2 && p.y < h * 1.2) {
       x = p.x; y = p.y;
     } else {
-      var sx = V.dot(wind, cam.r), sy = V.dot(wind, cam.u);
+      var sx = V.dot(dir, cam.r), sy = V.dot(dir, cam.u);
       var m = Math.hypot(sx, sy);
       if (!(m > 1e-6)) { sx = 0; sy = 1; m = 1; }
       x = w / 2 + (sx / m) * w * 0.55;
       y = h / 2 - (sy / m) * h * 0.55;
     }
-    var tS = nowSeconds();
-    var flick = 0.86 + 0.09 * Math.sin(tS * 29.1) + 0.05 * Math.sin(tS * 12.7);
-    /* Held orange. The canopy glass is tinted, and anything near white
-     * added over it came out green; a pilot also has to read the ladder
+    var tS = G.plasma.clock;
+    var flick = 0.92 + 0.05 * Math.sin(tS * 17.1) + 0.04 * Math.sin(tS * 6.7);
+    /* Held well under white. The canopy glass is tinted, and anything near
+     * white added over it came out green; a pilot also has to read the ladder
      * through this, so it lights the glass rather than blinding it. */
-    var col = Render.plasmaRGB(g * 0.55), hot = Render.plasmaRGB(g * 0.8);
-    var R = Math.max(w, h) * (0.35 + 0.40 * g);
+    var col = P.colour(L.body, L.b.speed), hot = P.colour(L.body, L.b.speed, 0.14);
+    var R = Math.max(w, h) * (0.35 + 0.40 * g) * (back ? 0.6 : 1);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     // The glass fills with light from where the air is arriving.
     var rg = ctx.createRadialGradient(x, y, 0, x, y, R);
-    rg.addColorStop(0, 'rgba(' + hot + ',' + Math.min(0.6, (0.30 + 0.30 * g) * vis * flick).toFixed(3) + ')');
-    rg.addColorStop(0.3, 'rgba(' + col + ',' + ((0.14 + 0.16 * g) * vis * flick).toFixed(3) + ')');
+    rg.addColorStop(0, 'rgba(' + hot + ',' + Math.min(0.6, (0.26 + 0.30 * g) * vis * flick).toFixed(3) + ')');
+    rg.addColorStop(0.3, 'rgba(' + col + ',' + ((0.12 + 0.16 * g) * vis * flick).toFixed(3) + ')');
     rg.addColorStop(1, 'rgba(' + col + ',0)');
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, w, h);
 
     // And the whole cockpit is lit by it.
-    ctx.globalAlpha = Math.min(0.16, (0.05 + 0.11 * g) * vis);
+    ctx.globalAlpha = Math.min(0.16, (0.04 + 0.11 * g) * vis);
     ctx.fillStyle = 'rgb(' + col + ')';
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
 
-    /* Flame streaking past, outward from the stagnation point. Hashed off a
-     * time bucket like the rain: no state, and three strokes in all — one
-     * per brightness band — however many streaks there are. */
-    var n = Math.round(30 + 60 * g);
-    var bucket = Math.floor(tS * 30);
-    var reach = Math.hypot(w, h);
+    /* Three strokes in all, one per band of brightness, however many streaks
+     * there are; a streak belongs to a band by how far along it is. */
+    var n = Math.round(34 + 50 * g), reach = Math.hypot(w, h), lines = [[], [], []];
+    for (var i = 0; i < n; i++) {
+      var ph = tS * (0.55 + 0.5 * hashUnit(i * 5.17)) * (0.7 + 0.6 * g) + hashUnit(i * 1.93), gen = Math.floor(ph), u = ph - gen;
+      var ang = (i + 0.9 * hashUnit(i * 3.71 + gen * 0.61)) / n * Math.PI * 2, far = back ? 1 - u : u;
+      var r0 = reach * (0.03 + 0.62 * Math.pow(far, 1.7)), len = reach * (0.03 + 0.24 * far * (0.6 + 0.4 * g));
+      var a = Math.sin(u * Math.PI) * (0.5 + 0.5 * hashUnit(i * 7.13 + gen));
+      lines[a > 0.66 ? 0 : a > 0.33 ? 1 : 2].push(Math.cos(ang), Math.sin(ang), r0, len);
+    }
     ctx.lineCap = 'round';
     for (var band = 0; band < 3; band++) {
+      var q = lines[band];
+      if (!q.length) continue;
       ctx.strokeStyle = 'rgba(' + (band === 0 ? hot : col) + ',' +
-        ((0.14 + 0.24 * g) * vis * (1 - band * 0.28)).toFixed(3) + ')';
-      ctx.lineWidth = (1.5 + 2.5 * g) * (1 - band * 0.3);
+        ((0.15 + 0.22 * g) * vis * (1 - band * 0.3) * (back ? 0.7 : 1)).toFixed(3) + ')';
+      ctx.lineWidth = (1.6 + 3 * g) * (1 - band * 0.25);
       ctx.beginPath();
-      for (var i = band; i < n; i += 3) {
-        var ang = hashUnit(i * 3.71 + bucket * 0.137) * Math.PI * 2;
-        var r0 = reach * (0.04 + 0.40 * hashUnit(i * 1.93 + bucket * 0.571));
-        var len = reach * (0.05 + 0.20 * g) * (0.5 + hashUnit(i * 7.13 + bucket * 0.29));
-        var ca = Math.cos(ang), sa = Math.sin(ang);
-        ctx.moveTo(x + ca * r0, y + sa * r0);
-        ctx.lineTo(x + ca * (r0 + len), y + sa * (r0 + len));
+      for (i = 0; i < q.length; i += 4) {
+        ctx.moveTo(x + q[i] * q[i + 2], y + q[i + 1] * q[i + 2]);
+        ctx.lineTo(x + q[i] * (q[i + 2] + q[i + 3]), y + q[i + 1] * (q[i + 2] + q[i + 3]));
       }
       ctx.stroke();
     }
@@ -17349,6 +17628,116 @@
               it.dark ? '#7f8c96' : it.mine ? '#7dffb0' : '#9fd8ff');
       ctx.restore();
     }
+  }
+
+  /* ---- THE FTL LINK BUOY IN SPACE (2026-12-29) --------------------------
+   * What it is: a 60 m mast with a dish on the end that looks away from
+   * its world, four radiator panels in a cross near the foot, and one lamp
+   * at the foot. Mesh units: 1 is 30 m, the body's radius, and the mast
+   * lies along z from -1 (the lamp) to +1 (the dish).
+   *
+   * Why it is built from the relay's primitives (Render.box, Render.tube,
+   * Render.mergeMesh) and from nothing else: it has to draw with no GPU.
+   * The owner decided on 2026-12-29 that the game is built mostly for
+   * Electron and that 3D must still work without a GPU, so a thing every
+   * claimed system has cannot be a model only the GL layer can show. Like
+   * the relays it is queued to GLWorld when that is live and painted by
+   * Render.paintMesh when it is not.
+   *
+   * The lamp is the whole of its state: steady green when the buoy is lit,
+   * out when it is dark, and those two meshes differ in that one part's
+   * face colour and in nothing else. Destroyed, it is the mast and two of
+   * the panels, no dish and no lamp, turning slowly. Nothing in play
+   * destroys one in this stage; the wreck is here because the state has
+   * three values and a state with no drawing is a hole.
+   *
+   * Far off it is a mark and its name (icons.js 'buoy', 'buoy-down',
+   * 'buoy-gone'), inside the range the relays' marks use. */
+  var BUOY_HALF_KM = 0.03, BUOY_MARK_KM = 25000;
+  var BUOY_NAME_PX = 36, BUOY_MARK_PX = 12;
+  var BUOY_LAMP_LIT = '#7dffb0', BUOY_LAMP_OUT = '#2a2f36';
+  var BUOY_MESH = {};
+  function buoyMesh(state) {
+    var k = state === 'gone' ? 'gone' : state === 'down' ? 'down' : 'up';
+    if (BUOY_MESH[k]) return BUOY_MESH[k];
+    var m = { v: [], f: [] };
+    Render.mergeMesh(m, Render.tube(6, 0.05, 0.05, 0.86, true), 0, 0, -0.04, 1, '#8a8f96');     // the mast
+    Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), 0.36, 0, -0.55, 1, '#39424d');             // radiators
+    Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, 0.36, -0.55, 1, '#39424d');
+    if (k !== 'gone') {
+      Render.mergeMesh(m, Render.box(0.3, 0.015, 0.2), -0.36, 0, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.box(0.015, 0.3, 0.2), 0, -0.36, -0.55, 1, '#39424d');
+      Render.mergeMesh(m, Render.tube(10, 0.08, 0.42, 0.09, true), 0, 0, 0.91, 1, '#dfe3e6');   // the dish
+      Render.mergeMesh(m, Render.box(0.07, 0.07, 0.05), 0, 0, -0.95, 1,
+                       k === 'up' ? BUOY_LAMP_LIT : BUOY_LAMP_OUT);                              // the lamp
+    }
+    BUOY_MESH[k] = m;
+    return m;
+  }
+  /* Called from drawBody BEFORE the station branch: a buoy is a
+   * kind:'station' body, and left to that branch it was a teal diamond
+   * labelled 'Link buoy' from across the system, one more station name
+   * among a world's ports. */
+  function drawBuoy(ctx, cam, item) {
+    var b = item.body, sp = item.sp, Cs = global.Comsats, Ic = global.Icons;
+    var state = (Cs && G.here && Cs.buoyState(G, G.here, G.t)) || 'up';
+    var host = b.parentBody;
+    var wanted = (G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id) || G.focus === b;
+    /* WHETHER IT IS SHOWN AT ALL. In flight inside the relays' mark range;
+     * on the map once it stands clear of its world on the screen, as the
+     * relays' marks do; at any range and any zoom when it is the lock or
+     * what the camera tracks, because then it was asked for. Otherwise
+     * nothing is drawn and nothing queued. */
+    if (!wanted) {
+      if (mapMode()) {
+        var wsp = host ? cam.project(Sim.bodyPosition(host, G.sys, G.t)) : null;
+        if (wsp && Math.hypot(wsp.x - sp.x, wsp.y - sp.y) < 12) return;
+      } else if (V.dist(item.pos, cam.eye || G.ship.pos) > BUOY_MARK_KM) return;
+    }
+    /* THE THING ITSELF, once it would resolve. Until 2026-12-31 the mark
+     * and the name stopped the moment it did (3 px), on the reasoning
+     * that at that size it needs neither. The look in Electron said
+     * otherwise: measured in a 1440-wide window the mast spans about
+     * 40 px at 1 km, 13 px at 3 km and 4 px at 10 km, dark grey on
+     * black, so from about 13 km in to about 1.5 km a pilot closing on
+     * it had lost both the name and any thing to see. Now the name stays
+     * until the thing spans BUOY_NAME_PX (about 1.1 km off there), and
+     * the mark stays over it while it is under BUOY_MARK_PX, where the
+     * mesh is smaller than the mark. */
+    var spanPx = BUOY_HALF_KM * 2 * sp.scale;
+    if (spanPx > 3) {
+      var fwd, right;
+      if (state === 'gone') {
+        /* A wreck holds no attitude: once round a fixed axis every 90
+         * game seconds, from the clock alone, so it is the same turn on
+         * every machine and after every load. */
+        var a = (G.t % 90) / 90 * K.TAU, ca = Math.cos(a), sa = Math.sin(a);
+        right = { x: 0.6, y: 0, z: 0.8 };
+        fwd = { x: -0.8 * sa, y: ca, z: 0.6 * sa };
+      } else {
+        /* Dish away from the world. */
+        fwd = host ? V.norm(V.sub(item.pos, Sim.bodyPosition(host, G.sys, G.t))) : { x: 0, y: 0, z: 1 };
+        right = V.norm(V.cross(fwd, Math.abs(fwd.z) < 0.9 ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }));
+      }
+      var fr = { pos: item.pos, fwd: fwd, right: right, up: V.cross(right, fwd) };
+      var sun = sunDirAt(item.pos), GLW = global.GLWorld, mesh = buoyMesh(state);
+      if (!(GLW && GLW.queueMesh && glLive() && GLW.queueMesh(cam, fr, mesh, BUOY_HALF_KM, sun))) {
+        Render.paintMesh(ctx, cam, fr, mesh, BUOY_HALF_KM, sun, null);
+      }
+      if (spanPx >= BUOY_NAME_PX) return;
+    }
+    if (sp.behindEye) return;
+    if (Ic && spanPx < BUOY_MARK_PX) {
+      Ic.draw(ctx, state === 'gone' ? 'buoy-gone' : state === 'down' ? 'buoy-down' : 'buoy', sp.x, sp.y, 4.5,
+              state === 'up' ? '#9fd8ff' : '#7f8c96');
+    }
+    /* Named for its star, as a thing in the world (Comsats.buoyName), at a
+     * belt's priority: a world's own label wins any clash, so the buoy
+     * never takes the name off its world. And not at all when the glass
+     * already boxes it with its name (holoNames): one name a thing. */
+    var boxed = holoNames();
+    if (boxed && boxed[b.name]) return;
+    queueLabel(sp, Cs && G.here ? Cs.buoyName(G.here) : b.name, '#9fd8ff', 8, 3);
   }
 
   /* ---- ARMED DEFENCE PLATFORMS (milsats.js, 2026-11-20) ------------------
@@ -18463,6 +18852,7 @@
    * hence bayFloorOk: on foot you stand on the gangway or on plating the
    * model really has, and nowhere else. */
   var GATE_GAP_M = 3;          // m of gangway between the stand's edge and the lock's door
+  var WAY_PORCH_HALF_M = 3.7, WAY_PORCH_LEN_M = 4.2;   // m: a covered walkway's end at the lock, wide enough for the door and the lift's panel
   var BAY_WALK_M = 15;         // m past the stand a bay's floor box runs on a side with no wall near
   var GANG_HALF_M = 3;         // m: half a gangway's width
   var GATE_CAST_M = 400;       // m: how far a side is looked along for a wall
@@ -18497,7 +18887,14 @@
       plate = { x: (d2(rt, st.f) * st.a + d2(rt, st.r) * st.b) * km - kb, z: (d2(f, st.f) * st.a + d2(f, st.r) * st.b) * km - kb };
       if (!(plate.x > 6 && plate.z > 6)) plate = null;
     }
-    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate,
+    /* The walkway off it, in the park frame's own metres (standFit). Only on
+     * a stand that lies the way she does. */
+    var sw = plate && st.way, way = null;
+    if (sw && Math.abs(st.f[0] * f[0] + st.f[1] * f[1]) > 0.999 && !(Sim.airlessBerth && Sim.airlessBerth(port, i))) {
+      way = { sx: sw.side * (st.r[0] * rt[0] + st.r[1] * rt[1] > 0 ? 1 : -1), z: sw.at * (st.f[0] * f[0] + st.f[1] * f[1] > 0 ? 1 : -1),
+              x: sw.wall, deep: sw.deep, half: Render.WAY_HALF_M };
+    }
+    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate, way: way,
              at: function (x, y, z) { return [(off.x || 0) + (rt[0] * x + f[0] * z) / km, (off.y || 0) + (rt[1] * x + f[1] * z) / km, dk + y / km]; } };
   }
   /* How far from a to b (park frame, metres) before the model is hit. */
@@ -18590,7 +18987,7 @@
     if (!arm) arm = { dir: [gd[0], 0, gd[1]], len: ARM_STUB_M, stub: true };
     else arm.len += GD / 2 + 1.5;
     return { stand: { box: b, h: stand.h }, floor: floor, turn: gate.turn, gate: G0, gateDir: gd, cut: !!gate.cut,
-             gangway: gang, arm: arm, solid: ax.solid };
+             gangway: gang, arm: arm, solid: ax.solid, link: ax.solid ? 'lift' : null };
   }
   /* ON THE STATION'S OWN STAND (an orbital berth: Render.berthDressing's
    * plate, 110 m by 70 m at most, inside a kerb two and a half metres
@@ -18602,6 +18999,18 @@
    * goes down into the stand it is standing on. */
   function standFit(ax, stand) {
     var b = stand.box.slice(), P = ax.plate, GD = (global.Walk.GATE_D || 4.3) + 0.15;
+    /* A COVERED WALKWAY TO THE STATION'S WALL (2026-12-31), where the stand
+     * was measured to have one in reach (Render.berthDressing's stand.way):
+     * the lock stands against that wall, and the bay's floor is the plate
+     * and the walkway. The stand's axes are the berth's own; `sx` and `sz`
+     * only say which way round. */
+    if (ax.way) {
+      var W = ax.way, G1 = W.x - GD, sg = W.sx, tb = [-P.x, -P.z, P.x, P.z];
+      tb[sg > 0 ? 2 : 0] = sg * G1;
+      return { stand: { box: b, h: stand.h }, floor: { box: tb, h: stand.h + BAY_HEAD_M }, turn: sg * Math.PI / 2, gate: G1, gateDir: [sg, 0], gateAt: W.z,
+               cut: false, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'walkway',
+               way: { x: P.x, z: W.z, half: W.half, porch: WAY_PORCH_HALF_M, porchLen: WAY_PORCH_LEN_M, deep: W.deep } };
+    }
     var sides = [{ d: [0, -1], turn: 0, k: 1, sg: -1, half: P.z }, { d: [-1, 0], turn: -Math.PI / 2, k: 0, sg: -1, half: P.x },
                  { d: [1, 0], turn: Math.PI / 2, k: 2, sg: 1, half: P.x }, { d: [0, 1], turn: Math.PI, k: 3, sg: 1, half: P.z }];
     sides.forEach(function (sd) { sd.edge = sd.sg * b[sd.k]; sd.room = sd.half - GD; });
@@ -18610,7 +19019,7 @@
     var fl = [-P.x, -P.z, P.x, P.z];
     fl[gate.k] = gate.sg * gate.room;
     return { stand: { box: b, h: stand.h }, floor: { box: fl, h: stand.h + BAY_HEAD_M }, turn: gate.turn, gate: gate.room, gateDir: gate.d,
-             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z } };
+             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'lift' };
   }
   /* MAY A BODY STAND HERE, in bay `k` of a deck plan? On a gangway; on
    * plating the model has within a step of the pad's level; within a pace
@@ -18621,7 +19030,14 @@
   var BAY_STEP_M = 0.45;
   function bayFloorOk(plan, k, X, Z) {
     var br = plan.bays[k], bay = br && br.bay;
-    if (!bay || !bay.solid || bay.plate) return true;      // a stand's plate is the bay's whole box
+    if (!bay || !bay.solid) return true;
+    if (bay.way) {
+      /* The plate, the walkway off it, and its wider end at the lock. */
+      var wq = global.Walk.hangarToShip(br.park, X, Z), wy = bay.way, sx = bay.gateDir[0], u = wq.x * sx, v = Math.abs(wq.z - wy.z), body = 0.3;
+      if (u <= wy.x - body) return true;
+      return v <= (u > bay.gate - wy.porchLen + body ? wy.porch : wy.half) - body;
+    }
+    if (bay.plate) return true;                            // a stand's plate is the bay's whole box
     var g = br.gangway || [];
     for (var i = 0; i < g.length; i++) if (X >= g[i][0] && X <= g[i][2] && Z >= g[i][1] && Z <= g[i][3]) return true;
     var H = plan.hangar;
@@ -18695,6 +19111,8 @@
     if (here) {
       for (var i = 0; i < plan.bays.length; i++) {
         var d = plan.bays[i].door;
+        /* Behind a lift's doors is its car (walk.js carQuads), not the bay. */
+        if (plan.bays[i].bay.link === 'lift') continue;
         if (d && d.open > 0.02) { plan._viewK = i; return { k: i, inBay: false, world: true }; }
       }
     }
@@ -18852,6 +19270,36 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* A SEA PLATFORM'S PAD SHUTTLE (walk.js seaLayout, 2026-12-29): the stop
+   * in the hub rides you to your ramp, the one in your dome to the hub.
+   * The berth lift's ride exactly - dark as the doors shut, out at the
+   * other end - and a little longer the further out your pad is, so the
+   * large pads feel further than the close ones without anybody waiting
+   * on a black screen: 2.4 s plus a second for every 80 m of tube. */
+  function startPadShuttle(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
+               said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
+    w.near = null;
+  }
+
+  /* WALKED INTO (2026-12-31): a berth with no walkway has a lift where its
+   * door is (walk.js carQuads), and stepping into the car is the asking. In
+   * from the berth it goes to the lobby; in from the spine, to the berth.
+   * Only where the car is drawn: the 2D painter still opens on the bay. */
+  function walkIntoLift() {
+    var w = G.walk, p = w && w.plan;
+    if (!p || !p.bays || w.ride || !stationWalkGpu()) return false;
+    for (var i = 0; i < p.bays.length; i++) {
+      var br = p.bays[i], d = br.door;
+      if (!d || d.shut || br.bay.link !== 'lift' || Math.abs(w.x - d.at) > 0.55 || w.z < d.z0 || w.z > d.z1) continue;
+      var into = br.side < 0 ? -1 : 1, fromBay = (w.x - d.at) * into > 0;
+      startBerthLift(fromBay ? br.liftItem : br.callItem);
+      return true;
+    }
+    return false;
+  }
   /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
    * Astra asked for the inside of the fab and picked floating in it. It is a
    * second deck of the same station, up in the hub where there is no weight,
@@ -18958,7 +19406,8 @@
   function seaWalkSpec(port) {
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
-    return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+    /* The tube is YOUR pad's: they are three lengths (Gen.SEA_TUBE_KM). */
+    return { tube: Gen.seaPad(mine).tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
              open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }
@@ -22571,6 +23020,9 @@
         return;
       }
     }
+    /* A fault on your own deck (faults.js): E takes up the tools, or puts
+     * them down. Never on a repeat, or a held key would toggle it. */
+    if (it.kind === 'fault') { if (!held) faultUse(it); return; }
     if (it.kind === 'npc') {
       if (global.Dialogue) { openTalk(it.npc); return; }
       if (global.Npc) say(global.Npc.talk(it.npc) + (it.npc.forHire ? '   —   terms are on the crew board' : ''), 7);
@@ -22695,6 +23147,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A sea platform's pad shuttle: to your ship, or back to the hub. */
+    if (it.kind === 'padshuttle') { startPadShuttle(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
     if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
@@ -24166,6 +24620,12 @@
         ctx.moveTo(px - 3, ty); ctx.lineTo(px + 3, ty);
         ctx.moveTo(px, ty - 3); ctx.lineTo(px, ty + 3);
         ctx.stroke();
+      } else if (shape === 'mast') {
+        /* The FTL link buoy (2026-12-29): a 5 px upright with a dot on
+         * top, so it is not read as a port's square. */
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(px, ty + 2.5); ctx.lineTo(px, ty - 2.5); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, ty - 2.5, 1.5, 0, K.TAU); ctx.fill();
       } else {
         ctx.beginPath(); ctx.arc(px, ty, 2.4, 0, K.TAU); ctx.fill();
       }
@@ -24185,7 +24645,7 @@
        * interrogation, and a scope plot is interrogation. */
       if (!listed(b)) continue;
       blip(Sim.bodyPosition(b, G.sys, G.t), bodyDotColor(b.kind),
-           b.kind === 'station' ? 'square' : 'dot',
+           b.buoy ? 'mast' : b.kind === 'station' ? 'square' : 'dot',
            lock && lock.kind === 'body' && lock.id === b.id);
     }
     var ships = Sim.shipsAll(G.sys, G.t);
@@ -25437,7 +25897,9 @@
       ctx.fillText(Cs.relaysFor(G.sys, star).length ? 'NO RELAY IN SIGHT - behind a world, or they are dark'
                                                      : 'NO NETWORK in this system', 28, y1);
     }
-    /* THIS SYSTEM: its worlds' relays and its uplink. */
+    /* THIS SYSTEM: its worlds' relays and its uplink. The uplink is the
+     * FTL link buoy since 2026-12-29 and the line names it so: it read
+     * "UPLINK DARK" and "uplink lit". */
     var worlds = {}, dark = [];
     Cs.relaysFor(G.sys, star).forEach(function (r) { worlds[r.body] = r.bodyName; });
     Object.keys(worlds).forEach(function (b) { if (Cs.worldDark(G, star, b, t)) dark.push(worlds[b]); });
@@ -25446,7 +25908,7 @@
     ctx.fillStyle = dark.length || upDark ? '#ffd36b' : MFD_DIM;
     ctx.fillText(clipText(nW ? (nW - dark.length) + ' of ' + nW + ' worlds lit' +
                  (dark.length ? '  ·  dark over ' + dark.join(', ') : '') +
-                 (upDark ? '  ·  UPLINK DARK' : G.here.factionId ? '  ·  uplink lit' : '')
+                 (upDark ? '  ·  LINK BUOY DARK' : G.here.factionId ? '  ·  link buoy lit' : '')
                : 'no relays here', 70), 12, y1 + 16);
     /* THE CHAIN. */
     var mine = Cs.sats(G).filter(function (s) { return s.star !== star; });
@@ -26172,8 +26634,16 @@
 
     if (nav.kind === 'body' && nav.obj.kind === 'station') {
       var mkt = nav.obj.market;
-      mfdRow(ctx, y + 90, 'port', mkt ? mkt.roleName : 'Station');
-      var fac = G.sys.factionById && G.sys.factionById[nav.obj.faction];
+      /* An FTL link buoy has no market and no faction field of its own
+       * (2026-12-29): as any other station it read "Station" under no
+       * flag. It says what it is, and flies the flag of the star it
+       * serves, by Comsats.buoyFlag; that faction may not be one this
+       * system's own table holds, so the galaxy's is asked second. */
+      var isBuoy = !!nav.obj.buoy;
+      mfdRow(ctx, y + 90, 'port', isBuoy ? 'FTL link buoy' : mkt ? mkt.roleName : 'Station');
+      var facId = isBuoy && global.Comsats ? global.Comsats.buoyFlag(G.here) : nav.obj.faction;
+      var fac = (G.sys.factionById && G.sys.factionById[facId]) ||
+                (isBuoy && G.galaxy && G.galaxy.factionById && G.galaxy.factionById[facId]) || null;
       mfdRow(ctx, y + 106, 'flag', fac ? clipText(fac.name, 18) : '—',
              fac ? fac.color : MFD_DIM);
     } else if (nav.kind === 'ship') {
@@ -27253,7 +27723,11 @@
     var air = airAt(pos, vel);
     if (!air || !(air.rho > 0.02)) return 0;      // the top of the air is thin
     if (air.through < CONTRAIL_MIN_SPEED) return 0;
-    return Math.max(0, Math.min(1, air.rho * 0.9)) * Math.min(1, air.through / 0.9);
+    /* Nor behind a ship the air is burning round: what she leaves there is
+     * too hot to be cloud (plasma.js lights it instead, from the speed where
+     * this has begun to thin). A grey bar lay along the glow. */
+    var hot = Math.max(0, Math.min(1, (air.through - 1.2) / 1.2));
+    return Math.max(0, Math.min(1, air.rho * 0.9)) * Math.min(1, air.through / 0.9) * (1 - hot);
   }
   /* The air at a point and how fast a hull is going through it: density,
    * the air's own velocity (it turns with its world), the hull's velocity
@@ -27453,6 +27927,76 @@
     }
   }
 
+  /* ---- THE LIGHT OF A RE-ENTRY (plasma.js, 2026-12-29) --------------------
+   * Yours, and every ship's in sight that is going fast enough through some
+   * air. The timetable's ships are in it, unlike the contrails: the runners
+   * to a moon do come down through air at two to five km/s (measured over
+   * six systems), and plasma.js drops a trail whose ship is suddenly
+   * somewhere she could not have flown to. The list is the one drawTraffic has
+   * already had made for this moment.
+   *
+   * HOW FAST A SHIP ON THE TIMETABLE GOES is how far she has moved since the
+   * last frame. The velocity she is listed with is her port's while she comes
+   * down to it, and 20% short on a moon run (930 of 1,130 sampled in air, four
+   * systems), so by that number she would come in from space standing still. */
+  var PLASMA_SEEN_KM = 3000, plasmaSeen = {};
+  function movedAt(s) {
+    var q = plasmaSeen[s.id], dt = q ? G.t - q.t : 0;
+    plasmaSeen[s.id] = { p: s.pos, t: G.t, on: true };
+    if (s.spec && s.spec.live) return s.vel;
+    return dt > 1e-4 && dt < 2 ? V.scale(V.sub(s.pos, q.p), 1 / dt) : null;
+  }
+  function stepPlasma(dtReal) {
+    var P = global.Plasma;
+    if (!P) return;
+    P.clear();                     // nothing left over from a frame whose world was never drawn
+    if (G.paused || !G.sys) return;
+    var st = P.store(G);
+    st.clock += Math.min(0.1, dtReal || 0);
+    if (!G.ship.docked && !G.ship.landed && !G.ship.arrival) {
+      layPlasma('player', G.ship, G.ship.vel, Sim.hullBox ? Sim.hullBox(G.ship) : null, shipLen(), sparksOff(G.ship));
+    }
+    var list = Sim.shipsAll(G.sys, G.t);
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s.fwd || s.landed || s.inside || V.dist(s.pos, G.ship.pos) > PLASMA_SEEN_KM) continue;
+      var vel = movedAt(s);
+      if (!vel) continue;
+      s.reentryGlow = 0;
+      var a = layPlasma('s' + s.id, s, vel, Sim.hullBox ? Sim.hullBox(s) : null, s.size, 0);
+      if (a) { s.reentryGlow = a.glow; s.windDir = a.flow; }
+    }
+    for (var id in plasmaSeen) { if (!plasmaSeen[id].on) delete plasmaSeen[id]; else plasmaSeen[id].on = false; }
+    P.age(G);
+  }
+  function layPlasma(key, ship, vel, box, len, sparks) {
+    var air = airAt(ship.pos, vel);
+    /* A trail already laid ends by itself when there is no air left to
+     * light; nothing starts one below the first speed that shows. */
+    if (!air || !(air.rho > 0) || !(air.through > 0.5) || air.through > 400) return null;
+    var k = box && box[2] > 0 ? len / box[2] : 1;
+    box = box ? [box[0] * k, box[1] * k, box[2] * k] : [len * 0.5, len * 0.25, len];
+    var flow = V.scale(air.rel, 1 / air.through), glow = global.Plasma.glowOf(air.body, air.rho, air.through);
+    global.Plasma.lay(G, { key: key, ship: ship, box: box, body: air.body, flow: flow, speed: air.through, glow: glow,
+                           drift: air.airVel, sparks: sparks });
+    return { glow: glow, flow: flow };
+  }
+  /* What comes off her: nothing while she sheds what she takes, a few from
+   * about half of what her hull or her heat shield can do, a shower past it. */
+  function sparksOff(s) {
+    var most = Sim.BASE_HEAT_SHED + (s.heatShed || 0), k = (s.heatFlux || 0) / most;
+    return Math.max(0, Math.min(1, Math.max((k - 0.5) / 2, ((s.heat || 0) - Sim.HEAT_LIMIT) / Sim.HEAT_LIMIT)));
+  }
+  /* Before the traffic and before your own hull, so that on the canvas they
+   * are painted over their own trails. The GPU sorts it out by depth. */
+  function drawPlasma(ctx, cam) {
+    var P = global.Plasma;
+    if (!P || !G.plasma || !G.plasma.order.length) return;
+    var opts = { seat: G.viewMode === 'cockpit' && !G.eva && !(G.walk && G.walk.outside) };
+    if (glLive() && P.queue(G, cam, opts)) return;
+    P.paint2D(ctx, G, cam, opts);
+  }
+
   /* The full-screen mode bodies live in screens.js. */
 
   /* ---- WHICH STATIONS GET DRESSED ---------------------------------------
@@ -27523,6 +28067,10 @@
      * (restingArrivalPort, 2026-12-22). */
     if (b.kind === 'station' && (G.ship.docked === b.id || (G.ship.arrival && G.ship.arrival.port === b.id)) &&
         (hangarChase() || hangarSeat() || hangarAboard())) return;
+
+    /* The link buoy is a station body that is not a port: its own mesh, its
+     * own mark and its star's name (drawBuoy, 2026-12-29). */
+    if (b.buoy) { drawBuoy(ctx, cam, item); return; }
 
     if (b.kind === 'station') {
       /* Same scale rule as everything else: real geometry once it would
@@ -27687,6 +28235,11 @@
             Render.drawSeaDomes(ctx, cam, frame, sun, b.color, seaDomes(b));
           }
           if (seaCut) Render.setCutaway(null);
+          /* And the boats and aircraft that work round it (seatraffic.js,
+           * 2026-12-29). After the cut is cleared: they are out on the
+           * water, not part of the rig a tube's keyhole is cut through.
+           * Sim time, as the tenders are - on rails through the world. */
+          if (b.seaPlatform && Render.drawSeaTraffic) Render.drawSeaTraffic(ctx, cam, b, G.sys, sun, G.t);
           if (b.surface && !b.seaPlatform && !indoors && Render.drawPortCity) {
             Render.drawPortCity(ctx, cam, frame, b, b.radius, sun, model, b.color);
           }
@@ -28369,6 +28922,16 @@
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
     }
+    /* TURNED BY HAND, HER THRUSTERS FIRE (2026-12-31). They fired for a
+     * push and for the autopilot's turns in a station, and for nothing the
+     * arrows, Q and E or the mouse did: she swung her nose round with every
+     * jet cold. The command is the one that turned her this frame
+     * (G.rcsRot, set beside Sim.integrateAttitude), so there is nothing
+     * here while paused, docked or standing on her gear. Not on a
+     * station's rail or its autopilot either: the jets below are those. */
+    if (G.rcsRot && !(G.arrivalPose && G.ship.arrival) && Render.drawManeuverJets) {
+      Render.drawManeuverJets(ctx, cam, G.ship, shipLen(), playerPlumeMesh(G.ship), G.rcsRot, performance.now() / 1000);
+    }
     /* Through a station her thrusters fly her (Sim.arrivalPose `turning` and
      * `push`): what turns her, what gathers way on her and what takes it off,
      * and nothing while she coasts or stands on a lift. */
@@ -28419,11 +28982,11 @@
      * field is fitted to the hull you bought ('hull:<id>'), because that is
      * the model drawShipModel draws — a form-fitting shield has to fit the
      * ship that is on screen. */
-    /* Re-entry: the sheath and wake, round the hull you can see. Outside
-     * the size branch too — a streak of fire across the sky is exactly how
-     * a ship reads from far away while it is coming in. */
-    Render.drawReentryPlasma(ctx, cam, G.ship, shipLen(),
-                             G.ship.reentryGlow || 0, G.ship.windDir, nowSeconds());
+    /* Re-entry without the GPU: the shock over the hull just painted. Her
+     * trail went down before any hull (drawPlasma). Outside the size branch
+     * too: a streak of fire across the sky is how a ship reads from far away
+     * while it is coming in. */
+    if (!glLive() && global.Plasma) global.Plasma.shock2D(ctx, G, cam, 'player');
     /* And the vapour she pulls out of wet air in a hard turn (2026-11-22). */
     var pv = G.vapour && G.vapour.player;
     if (pv && pv.sheet > 0.03 && Render.drawVapourSheet && Sim.hullBox) {
@@ -33266,6 +33829,18 @@
         if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt); requestAnimationFrame(frame); return; }
         update(dt);
         syncPointerLock(false);
+        /* A FRAME NOBODY WILL LOOK AT (2026-12-29). The play tests boot this
+         * file under node and crank this loop thousands of times to let time
+         * pass, and under the profiler the drawing was 45% of the slowest
+         * of them (intercept.test.js), painted into a stub that keeps
+         * nothing. So whoever cranks the loop may set G.skipDraw: the frame
+         * is then updated and not drawn, G.drawOwed says so, and G.drawNow()
+         * draws it late, from the same state, when somebody does want to
+         * look (test/headless-boot.js, which asks before every read and
+         * every key). Nothing in the game sets it, and a player's frame is
+         * what it was. */
+        if (G.skipDraw) { G.drawOwed = true; requestAnimationFrame(frame); return; }
+        G.drawOwed = false;
         draw();
         /* Flush the world layer AFTER the whole frame has been walked, not
          * partway through it. Ships and stations are queued well after the
@@ -33354,6 +33929,7 @@
   G.bayView = bayView;
   G.shipSection = shipSection;
   G.bayFloorOk = bayFloorOk;
+  G.walkIntoLift = walkIntoLift;
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
@@ -33377,6 +33953,18 @@
    * ran. That is how the Threshold Dock cutaway was first "seen" to fail:
    * shots at 45 m and 813 m were the same GL picture, and the ship missing
    * from them was the probe, not the game. */
+  /* The frame G.skipDraw left undrawn, drawn now (see frame). With the
+   * same catch the loop has, so an error in it is told the same way. */
+  G.drawNow = function () {
+    if (!G.drawOwed) return false;
+    G.drawOwed = false;
+    try { draw(); glFlush(); } catch (err) {
+      console.error(err);
+      ctx.fillStyle = '#ff8080'; ctx.font = '13px monospace';
+      ctx.fillText('error: ' + err.message, 20, 200);
+    }
+    return true;
+  };
   G.step = function (dt) {
     /* The star view as frame() runs it: paused world, its own drawing. */
     if (global.StarViewer && global.StarViewer.isOpen()) { global.StarViewer.frame(ctx, canvas, pixelScale(), dt || 0.016); return; }
@@ -33392,6 +33980,10 @@
    * blind to layout; this is the handle for the eyes. Read-only - the
    * assignment still goes through F5 -> PANELS. */
   G.dashPage = function (id) { return DASH_PAGE_BY_ID[id] || null; };
+  /* The link buoy's mesh for a state ('up', 'down', 'gone'), for the same
+   * reason as the pages above: read-only, the handle for a test and for the
+   * eyes. Nothing in play calls it; the frame asks buoyMesh itself. */
+  G.linkBuoyMesh = function (state) { return buoyMesh(state); };
   global.Game = G;
   /* The developer's panel (devharness.js) gets to stand you up and talk
    * through the same functions the game does; nothing else of main.js's

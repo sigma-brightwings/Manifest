@@ -7725,7 +7725,129 @@
     if (ship._rx) { ship._rx.t = t; ship._rx.slow = true; }
   }
 
+  /* ---- a fault's mark on the wall (faults.js, 2026-12-30) -----------------
+   * Damage with a place has to be seen at that place: the owner asked for
+   * hallways worth walking and inspecting, and a floating label is not
+   * something to inspect. Each kind of fault is a small piece of wrecked
+   * wall, with one self-lit part so it shows from the doorway of a dim
+   * room, and none of them is square, framed and lit like a control:
+   *
+   *   strike  a punched hole in a soot ring, an ember in it, cracks out
+   *   hit     a wide scorch, the plating torn and bent out, a hot edge
+   *   wear    an access panel burnt out and hanging, its looms showing
+   *   breach  a split seam, frost along it (kept for the venting slice)
+   *
+   * and, once hands have done what they can, the same riveted patch plate
+   * over any of them, with a hazard strip that says a yard is still owed.
+   *
+   * ONE MESH PER LOOK, NOT PER FAULT. A mark is built at the origin in its
+   * wall's own frame and the room draw moves it (render.js faultParts), so
+   * twenty holes in a carrier are a few small uploads and twenty offsets,
+   * as her door leaves are. `size` shrinks it for a crawlway: the scout's
+   * scrubber space is 0.62 m high. */
+  var FAULT_MARKS = {}, FAULT_WALLS = { x0: 1, x1: 1, z0: 1, z1: 1 };
+  var FAULT_N = 0.045;            // how far the proudest part stands off the wall, m
+  function faultMark(kind, wall, size, patched) {
+    if (!FAULT_WALLS[wall]) wall = 'x0';
+    var sc = Math.max(0.25, Math.min(1, Math.round((size || 1) * 20) / 20));
+    var look = patched ? 'patch' : ({ strike: 1, hit: 1, wear: 1, breach: 1 }[kind] ? kind : 'strike');
+    var key = look + '|' + wall + '|' + sc;
+    if (FAULT_MARKS[key]) return FAULT_MARKS[key];
+    var m = mesh();
+    /* (u along the wall, y up, n off the wall) into the ship's metres. */
+    function P(u, y, n) {
+      u *= sc; y *= sc; n = Math.min(FAULT_N, n);
+      return wall === 'x0' ? [n, y, u] : wall === 'x1' ? [-n, y, -u] : wall === 'z0' ? [u, y, n] : [-u, y, -n];
+    }
+    function rect(u0, y0, u1, y1, n, col) { quad(m, P(u0, y0, n), P(u1, y0, n), P(u1, y1, n), P(u0, y1, n), col); }
+    function fan(pts, n, col) { for (var i = 1; i + 1 < pts.length; i++) tri(m, P(pts[0][0], pts[0][1], n), P(pts[i][0], pts[i][1], n), P(pts[i + 1][0], pts[i + 1][1], n), col); }
+    /* A lumpy ring of points, the same lumps every time (no dice: a mark
+     * is the same mark on every load). */
+    function blob(ru, ry, k, wob) {
+      var pts = [];
+      for (var i = 0; i < k; i++) {
+        var a = i / k * Math.PI * 2, w = 1 + wob * Math.sin(i * 2.4 + k);
+        pts.push([Math.cos(a) * ru * w, Math.sin(a) * ry * w]);
+      }
+      return pts;
+    }
+    function bar(u0, y0, u1, y1, t, n, col) {            // a thin strip from one point to another
+      var du = u1 - u0, dy = y1 - y0, l = Math.sqrt(du * du + dy * dy) || 1, pu = -dy / l * t, py = du / l * t;
+      quad(m, P(u0 - pu, y0 - py, n), P(u1 - pu, y1 - py, n), P(u1 + pu, y1 + py, n), P(u0 + pu, y0 + py, n), col);
+    }
+    var SOOT = '#231c18', HOLE = '#050608', BARE = '#69727d', BARE2 = '#4e555f';
+    if (look === 'patch') {
+      rect(-0.21, -0.19, 0.21, 0.19, 0.020, '#7d8792');
+      rect(-0.21, 0.165, 0.21, 0.19, 0.026, '#4d5560'); rect(-0.21, -0.19, -0.185, 0.19, 0.026, '#4d5560');
+      rect(0.185, -0.19, 0.21, 0.19, 0.026, '#4d5560');
+      [[-0.165, 0.13], [0.165, 0.13], [-0.165, -0.085], [0.165, -0.085]].forEach(function (r) { rect(r[0] - 0.014, r[1] - 0.014, r[0] + 0.014, r[1] + 0.014, 0.032, '#262b32'); });
+      for (var h = 0; h < 7; h++) rect(-0.21 + h * 0.06, -0.19, -0.21 + (h + 1) * 0.06, -0.135, 0.028, h % 2 ? '#1d1f24' : '#d9a521');
+      bar(-0.12, 0.02, 0.12, 0.06, 0.006, 0.030, '#3a4048');   // the weld across it
+    } else if (look === 'strike') {
+      fan(blob(0.20, 0.19, 9, 0.16), 0.006, SOOT);
+      bar(0.05, 0.04, 0.27, 0.16, 0.007, 0.010, HOLE); bar(-0.04, -0.05, -0.22, -0.20, 0.007, 0.010, HOLE); bar(-0.03, 0.06, -0.12, 0.26, 0.006, 0.010, HOLE);
+      fan(blob(0.085, 0.08, 7, 0.22), 0.014, HOLE);
+      fan(blob(0.105, 0.10, 7, 0.22).slice(0, 4), 0.012, BARE2);     // a lip of bright metal on one side
+      fan(blob(0.032, 0.030, 5, 0.1), 0.020, '!#ff7a2e');
+    } else if (look === 'hit') {
+      fan(blob(0.33, 0.21, 10, 0.14), 0.006, SOOT);
+      fan(blob(0.19, 0.085, 7, 0.25), 0.014, HOLE);
+      /* The plating either side, torn along the gash and bent out at you. */
+      quad(m, P(-0.24, -0.11, 0.010), P(-0.05, -0.09, 0.016), P(-0.03, 0.10, 0.045), P(-0.21, 0.07, 0.022), BARE);
+      quad(m, P(0.25, 0.10, 0.010), P(0.07, 0.085, 0.016), P(0.04, -0.09, 0.045), P(0.22, -0.08, 0.024), BARE2);
+      bar(-0.17, -0.02, 0.17, 0.02, 0.008, 0.030, '!#ff4a2a');
+      bar(-0.10, 0.045, 0.04, 0.06, 0.004, 0.030, '!#ffb347');
+    } else if (look === 'wear') {
+      fan([[-0.10, 0.13], [0.0, 0.33], [0.11, 0.13]], 0.005, SOOT);                    // the smoke went up
+      rect(-0.18, -0.13, 0.18, 0.13, 0.008, HOLE);
+      rect(-0.20, 0.13, 0.20, 0.15, 0.014, BARE2); rect(-0.20, -0.15, 0.20, -0.13, 0.014, BARE2);
+      rect(-0.20, -0.15, -0.18, 0.15, 0.014, BARE2); rect(0.18, -0.15, 0.20, 0.15, 0.014, BARE2);
+      bar(-0.17, 0.07, 0.17, 0.05, 0.008, 0.016, '#a33a32'); bar(-0.17, 0.0, 0.17, 0.02, 0.008, 0.016, '#3a66a3');
+      bar(-0.17, -0.07, 0.06, -0.05, 0.008, 0.016, '#c9c2b0');
+      bar(0.06, -0.05, 0.13, -0.10, 0.008, 0.022, '!#ffd23c');                         // the end that is still live
+      /* Its cover, hanging by one corner. */
+      quad(m, P(-0.20, -0.15, 0.020), P(0.10, -0.34, 0.040), P(0.01, -0.50, 0.040), P(-0.29, -0.31, 0.024), BARE);
+    } else {
+      var zig = [[-0.02, 0.33], [0.03, 0.20], [-0.03, 0.08], [0.035, -0.05], [-0.02, -0.19], [0.02, -0.33]];
+      for (var zi = 0; zi + 1 < zig.length; zi++) {
+        bar(zig[zi][0], zig[zi][1], zig[zi + 1][0], zig[zi + 1][1], 0.030, 0.008, '#cfe6f2');   // frost, wider than the split
+        bar(zig[zi][0], zig[zi][1], zig[zi + 1][0], zig[zi + 1][1], 0.016, 0.014, HOLE);
+        bar(zig[zi][0], zig[zi][1], zig[zi + 1][0], zig[zi + 1][1], 0.004, 0.020, '!#9fe8ff');
+      }
+    }
+    return (FAULT_MARKS[key] = m);
+  }
+  /* The mark for one fault of this plan: the mesh, where to put it, and
+   * the floor it stands on. Null for a fault with no place, or a room this
+   * hull has not got. Height on the wall is breast height, lower in a low
+   * room; `size` keeps it inside a crawlway's 0.6 m and a cupboard's width. */
+  function faultMarkAt(plan, f, patched) {
+    if (!plan || !f || f.room === null || f.room === undefined || !FAULT_WALLS[f.wall]) return null;
+    var room = null, i;
+    for (i = 0; i < plan.rooms.length; i++) {
+      if (plan.rooms[i].id === f.room && String(plan.rooms[i].deck) === String(f.deck)) { room = plan.rooms[i]; break; }
+    }
+    if (!room) return null;
+    var view = plan.decks ? plan.decks[f.deck] : plan;
+    if (!view) return null;
+    /* The floor under that room, in the room mesh's own metres: the deck's
+     * (a single deck's is its cockpit's, and the rest of her is a step off
+     * it), then the step back up for a room on the cockpit's level. */
+    var floorY = view.floorY - (!plan.decks && plan.raised ? plan.raised.rise : 0) + floorAt(view, f.x, f.z);
+    var hgt = Math.max(0.3, (room.y1 - room.y0) || 2.2);
+    var alongX = f.wall.charAt(0) === 'z';                 // a z wall runs along x
+    var side = alongX ? Math.min(f.x - room.x0, room.x1 - f.x) : Math.min(f.z - room.z0, room.z1 - f.z);
+    /* The widest look is 0.66 m and the tallest 0.83 m (the hanging cover). */
+    var size = Math.max(0.25, Math.min(1, hgt / 2.0, Math.max(0.05, side - 0.01) / 0.34));
+    /* Below the eye, not at it: the E prompt is drawn across the middle of
+     * the view and sat on top of a mark at 1.25 m (looked at, 2026-12-30). */
+    var cy = Math.min(1.05, hgt * 0.5);
+    var off = alongX ? [f.x, floorY + cy, room[f.wall]] : [room[f.wall], floorY + cy, f.z];
+    return { mesh: faultMark(f.kind, f.wall, size, patched), off: off, floorY: floorY };
+  }
+
   var ShipDeck = {
+    faultMark: faultMark, faultMarkAt: faultMarkAt,
     DOOR_HW: DOOR_HW, DOOR_H: DOOR_H, WALL_T: WALL_T, PASSAGE_LEN: PASSAGE_LEN,
     LOCK_HW: LOCK_HW, DOOR_REACH: DOOR_REACH, DOOR_TIME: DOOR_TIME, SEAT: SEAT,
     reactorGlowMesh: reactorGlowMesh, reactorPower: reactorPower, scramReactor: scramReactor, restartReactor: restartReactor,

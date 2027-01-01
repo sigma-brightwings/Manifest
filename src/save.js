@@ -464,6 +464,11 @@
          * saves, and absent reads as a whole ship on balanced pips. */
         sys: s.sys || {}, air: s.air != null ? s.air : 1,
         pips: s.pips || null, repairJob: s.repairJob || null,
+        /* Additive (faults.js, 2026-12-30): where aboard that damage is.
+         * Absent from every older save, and absent reads as none: the
+         * first frame then gives each damaged system one fault, from a
+         * seeded stream, so it is the same corridor on every load. */
+        faults: global.Faults ? global.Faults.pack(s) : null,
         paxHypoxia: s.paxHypoxia || 0,
         /* Additive (sim.js toggleWings, 2026-12-24): her wings folded by
          * her pilot. Absent reads as open, which an older save's were. */
@@ -1149,7 +1154,20 @@
      * that can is rebuilt from the fields it is known to have, each of
      * the kind it should be. The readers do not trust it either
      * (shippod.js, crew.js); this is so the bad record is not carried
-     * from save to save. */
+     * from save to save.
+     *
+     * A FLEET RECORD'S TRADE ORDER IS READ THE SAME WAY, BY ITS OWN MODULE
+     * (2026-12-28, fleettrade.js). The fleet record is still taken whole,
+     * and a ship trading on a stake carries her order on it as
+     * `rec.merchant`: a stake, the cash she holds, a clock, a leg. That
+     * is money and time, so it is not trusted either, but what an order
+     * may be is the order's own rule and is kept in one place, beside the
+     * code that books it: FleetTrade.onLoad, called below once the fleet
+     * and the trading footprint (G.firms) are both back. It ends an order
+     * that cannot be what it says, pays back only cash that could really
+     * have been held, and drops footprint entries that are not a pair of
+     * numbers. A build without that module leaves the order as it found
+     * it (test/saveroundtrip.test.js holds that). */
     G.pods = mendPods(data.pods);
     G.ashore = mendAshore(data.ashore);
     G.lost = mendLost(data.lost);
@@ -1236,6 +1254,9 @@
     s.air = (d.air >= 0 && d.air <= 1) ? d.air : 1;
     s.pips = (d.pips && typeof d.pips === 'object') ? d.pips : null;
     s.repairJob = (typeof d.repairJob === 'string') ? d.repairJob : null;
+    /* Where that damage is (faults.js), read as a stranger's list: it keeps
+     * what is well formed and the next frame squares it with `sys`. */
+    if (global.Faults) global.Faults.unpack(s, d.faults); else { s.faults = []; s.faultSeq = 0; }
     s.paxHypoxia = d.paxHypoxia > 0 ? d.paxHypoxia : 0;
     s.dose = d.dose > 0 ? d.dose : 0;
     s.paxDose = d.paxDose > 0 ? d.paxDose : 0;
@@ -1322,7 +1343,10 @@
     G.powers = data.powers || {};
     G.allegiance = data.allegiance || null;
     G.owed = data.owed || [];
-    G.fleet = data.fleet || [];
+    /* An array or no fleet (2026-12-28): everything that walks the fleet
+     * walks it as a list, and a save with a word or a number here threw in
+     * the first of them. */
+    G.fleet = Array.isArray(data.fleet) ? data.fleet : [];
     /* A following ship's count of shots is the counter in the label of
      * every seeded draw her guns make (wingfight.js fire). Anything that
      * is not a whole number that can still be counted up from is none
@@ -1387,12 +1411,24 @@
     G.torpRefund = data.torpRefund || 0;
     G.sabotage = (data.sabotage && typeof data.sabotage === 'object') ? data.sabotage : {};
     /* The system was entered above, before the trade book was back; put
-     * the deliveries you bought off ships onto its shelves now. */
-    if (global.ShipTrade && global.ShipTrade.attach && G.sys) global.ShipTrade.attach(G, G.sys, G.t || 0);
+     * the deliveries you bought off ships onto its shelves now.
+     *
+     * WITHOUT PRUNING THE SAVED LIST (`keep`, 2026-12-28). This call used
+     * to forget the long-faded entries as entering a system does, so a
+     * career that saved and loaded had a shorter list than the same
+     * career that had not, and a load is meant to change nothing, not
+     * even a price by a hair. The list is still pruned when you next
+     * enter a system (shiptrade.js attach says what that leaves). */
+    if (global.ShipTrade && global.ShipTrade.attach && G.sys) global.ShipTrade.attach(G, G.sys, G.t || 0, { keep: true });
     G.captains = (data.captains && typeof data.captains === 'object') ? data.captains : {};
     G.people = (data.people && typeof data.people === 'object') ? data.people : {};
     G.tithe = (data.tithe && typeof data.tithe === 'object') ? data.tithe : {};
     G.firms = (data.firms && typeof data.firms === 'object' && Array.isArray(data.firms.contracts)) ? data.firms : null;
+    /* The fleet's Trade orders and the footprint they share with the
+     * houses, read field by field now that both are back (the block above
+     * G.pods says why; fleettrade.js onLoad says what). The lines it
+     * returns are in the journal already. */
+    if (global.FleetTrade && global.FleetTrade.onLoad) global.FleetTrade.onLoad(G);
     G.record = (data.record && typeof data.record === 'object') ? data.record : null;
     G.broadcasts = Array.isArray(data.broadcasts) ? data.broadcasts : [];
     G.msgDraft = null;

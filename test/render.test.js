@@ -150,6 +150,7 @@ require('../src/combat.js');
 require('../src/mounts.js');
 require('../src/glassview.js');
 require('../src/throttle.js');
+require('../src/plasma.js');
 /* The lead pip and the intercept assist's law (2026-11-03). */
 require('../src/intercept.js');
 /* The ships you own and are not flying. */
@@ -6007,41 +6008,36 @@ console.log('--- the drive comes out of the engines ---');
 })();
 
 console.log('--- re-entry plasma ---');
+/* The light and the trail are plasma.test.js's. Here: that the frame loop
+ * asks for them in both views, and draws neither of a cold ship. */
 (function () {
   newFlying('kawartha');
   frames(2);
-  var R = W.Render;
-  check('the plasma painter is exported', typeof R.drawReentryPlasma === 'function');
-  var cold = R.plasmaRGB(0.05).split(',').map(Number);
-  var hot = R.plasmaRGB(1).split(',').map(Number);
-  check('it whitens as it gets worse', hot[1] > cold[1] && hot[2] > cold[2],
-        cold.join(',') + ' -> ' + hot.join(','));
-
-  check('a cold ship draws no plasma',
-        R.drawReentryPlasma(ctxStub, null, G.ship, R.SHIP_LEN, 0, G.ship.fwd, 1) === false);
-
-  /* Drive it through the real frame loop in both views. updateHeating runs
-   * every live update and would set the glow back from the air — there is
-   * none up here — so it is wrapped for the duration to report a hot pass,
-   * and the painter is wrapped to count that it actually drew. */
-  var realHeat = Sim.updateHeating, realPaint = R.drawReentryPlasma, painted = 0;
-  Sim.updateHeating = function (ship) {
-    ship.reentryGlow = 0.85; ship.windDir = V.clone(ship.fwd); return 0;
-  };
-  R.drawReentryPlasma = function () {
-    var ok = realPaint.apply(null, arguments); if (ok) painted++; return ok;
-  };
+  var P = W.Plasma, world = G.sys.bodies.filter(function (b) { return b.atmosphere && b.type === 'terran'; })[0];
+  check('a cold ship leaves none', !G.plasma || G.plasma.order.length === 0);
+  var real = P.shock2D, painted = 0, trails = P.paint2D, laid = 0;
+  P.shock2D = function () { var ok = real.apply(null, arguments); if (ok) painted++; return ok; };
+  P.paint2D = function () { var n = trails.apply(null, arguments); laid += n; return n; };
+  var st = Sim.bodyState(world, G.sys, G.t), dist = G.cam.dist;
+  G.cam.dist = 0.4;              // beside her, where there is a trail to see
+  G.ship.pos = V.add(st.pos, { x: 0, y: 0, z: world.radius + world.atmosphere.top * 0.35 });
   ['orbit', 'cockpit'].forEach(function (mode) {
     G.viewMode = mode;
-    var mark = drawn.texts.length, before = painted;
-    var threw = null;
-    try { frames(4); } catch (e) { threw = e; }
+    var mark = drawn.texts.length, before = painted, was = laid, threw = null;
+    try {
+      for (var i = 0; i < 40; i++) {
+        var a = Sim.atmosphereContext(G.ship.pos, G.sys, G.t);
+        G.ship.vel = V.add(Sim.airVelocity(a, G.ship.pos), { x: 6, y: 0, z: 0 });
+        G.ship.hullHp = G.ship.hullMax; G.ship.heat = 0;
+        frames(1);
+      }
+    } catch (e) { threw = e; }
     check('a hot ship renders cleanly in ' + mode + ' view',
           !threw && errorsSince(mark).length === 0,
           threw ? threw.message : errorsSince(mark)[0]);
-    if (mode === 'orbit') check('and the sheath is drawn round it', painted > before);
+    if (mode === 'orbit') check('and the shock is drawn over it, the trail behind', painted > before && laid > was, (painted - before) + ' and ' + (laid - was));
   });
-  Sim.updateHeating = realHeat; R.drawReentryPlasma = realPaint;
+  G.cam.dist = dist; P.shock2D = real; P.paint2D = trails;
   G.ship.reentryGlow = 0; G.ship.windDir = null;
   G.viewMode = 'orbit';
 })();

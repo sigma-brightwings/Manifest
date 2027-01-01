@@ -54,10 +54,10 @@ function opening(seed) {
   var host = null;
   for (var i = 0; i < sys.bodies.length; i++) {
     var b = sys.bodies[i];
-    if (b.kind === 'station' && !b.surface && !host) host = b.parentBody;
+    if (b.kind === 'station' && !b.surface && !b.buoy && !host) host = b.parentBody;
   }
   if (!host) return null;
-  var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit; })[0];
+  var station = host.children.filter(function (c) { return c.kind === 'station' && !c.surface && c.orbit && !c.buoy; })[0];
   var port = (sys.ports || []).filter(function (p) { return p.surface && p.parentBody === host && p.market; })[0] || station;
   return { galaxy: galaxy, star: star, sys: sys, host: host, station: station, port: port };
 }
@@ -86,9 +86,13 @@ section('the run he picks, measured across 40 galaxies');
 var seeds = ['kawartha'];
 for (var s = 0; s < 39; s++) seeds.push('tut-' + s);
 var picked = 0, withGood = 0, nearHome = 0, margins = [], profits = [], noStart = 0;
+/* 2026-12-31: every claimed system has an FTL link buoy, a station-kind body that is not a
+ * port. The seeds whose home system lacks one, or whose opening is at it, are kept here. */
+var atBuoy = [];
 seeds.forEach(function (sd) {
   var c = career(sd);
   if (!c) { noStart++; return; }
+  if (!c.o.sys.buoy || (c.o.station && c.o.station.buoy) || c.o.port === c.o.sys.buoy) atBuoy.push(sd);
   var tut = c.G.tutorial;
   if (!tut) return;
   picked++;
@@ -113,6 +117,7 @@ if (margins.length) {
   console.log('    first-hold profit  min ' + profits[0] + '  median ' + profits[profits.length >> 1] +
               '  max ' + profits[profits.length - 1]);
 }
+check('every home system has its link buoy, and no opening is at it', atBuoy.length === 0, atBuoy.join(', '));
 check('every opening gets a tutorial', picked === seeds.length - noStart, picked + ' of ' + (seeds.length - noStart));
 check('nearly every opening has something worth carrying (>= 90%)', withGood >= 0.9 * picked, withGood + ' of ' + picked);
 check('no good he names is contraband, waste, milfuel or fuel', seeds.every(function (sd) {

@@ -40,6 +40,502 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, the pad shuttle at a sea platform)
+
+- **Every sea platform has a pad shuttle.** There is a stop in the hub's
+  concourse, beside the door of your tube, and one inside your dome beside
+  its door. Press E at the hub stop and it sets you down by your ship's
+  ramp; press E at the dome stop and it takes you to the hub. It works from
+  every pad, the far large ones included, and takes a few seconds.
+- No new key: it is used with E, like a station's berth lift.
+
+### Changed (2026-12-29, the walk at a sea platform)
+
+- **The walk from your pad to the hub at a sea platform is about half what
+  it was.** Every pad used to stand 120 m of covered tube from the hub. The
+  pads are now staggered: the four diagonal pads (2, 4, 6 and 8) stand 40 m
+  off, the ordinary pads east and west (3 and 7) 90 m, and the two large
+  pads (1 and 5) furthest out at 115 m.
+- **You are given one of the close pads** at every platform, unless your hull
+  is heavy enough to need a large one. For the nineteen hulls that take an
+  ordinary pad the walk to the hub was 158 to 183 m and is now 78 to 103 m.
+  From a large pad it is a few metres shorter than it was (164 to 199 m).
+- The crane on the hub has moved from its north-west corner to the west
+  edge, out of the way of the petals of the pad that now stands there.
+
+**Saves:** carry on. A career saved on a sea platform loads onto the pad the
+platform gives you now, which may be a different one.
+
+### Added (2026-12-29, traffic round the sea platforms)
+
+- **Sea platforms have boats and aircraft round them.** Pilot launches
+  circle the rig, ferries run out and back, freighters pass on a shipping
+  lane a kilometre or two off, shuttles climb away and come back in low, and
+  light aircraft fly the pattern. Each platform has its own three to eleven,
+  the same every visit, with lamps and lit windows at night.
+- **They are scenery, like the tenders round an orbital dock.** They are not
+  on the scanner, cannot be targeted, hailed or hit, take no pad and break
+  no law. They keep outside the ring where ships wait for a pad, and
+  aircraft stay 150 m up, so the air over the domes is yours.
+- **Boats need open water.** A platform iced in has aircraft only.
+
+### Saves (2026-12-29, traffic round the sea platforms)
+
+- Nothing is saved and nothing in a save changes. No port, timetable or
+  seed moves.
+
+### Changed (2026-12-31, a way into the station that goes somewhere)
+
+- **The shed on the landing pad is gone.** On foot in a berth at a station
+  in orbit, the concourse was reached through a small shed standing by
+  itself on the pad, with a corridor behind its door far too big for it.
+  Each berth now has one of two ways in, measured off the station itself.
+- **A covered walkway**, where the station has a flat wall in reach beside
+  the pad. The pad's kerb is open for it, it is roofed and lit with the
+  bay in view down both sides, and it ends at the berth's door against that
+  wall. They run from 9 to 46 metres where measured. The lift panel is still
+  beside the door, for the quick way to the cargo hall.
+- **A lift**, everywhere else. The berth's door opens on a lift car, and
+  stepping in takes you to the berth lifts' lobby by the cargo hall. From
+  the corridor the same door is the lift down to that berth.
+- The ship's crew and the port's hands use the walkways too.
+- **Not changed:** the heavy berths with no air in them, which are crossed
+  by a boarding tube as before, sea platforms, and the 2D fallback
+  renderer, which still opens straight on to the bay.
+- **Saves:** unaffected. Nothing here is saved.
+
+Most berths have the lift: in eight home systems, 17 of 74 stations had at
+least one walkway. Some of a station's corridors are longer where its berths
+have walkways. Looked at in the running game at five stations.
+
+### Changed (2026-12-31, thrusters on her hull, and lamps that light it)
+
+- **Her thrusters fire from her.** The jets of a sideways push, of
+  braking and of the autopilot's turns in a station were placed on the box
+  round the whole model, so on any hull that is not a box they stood in
+  open space: a Peregrine's braking pair half a wingspan either side of
+  her nose. Each ship model is now asked where its skin is, and has eight
+  thruster ports on it, fore and aft on each of her four sides, with a
+  small block at each. Jets leave from those.
+- **Turning her by hand fires them.** The arrows, `Q` and `E` and the
+  mouse turned her with every jet cold. A turn now fires the bow jet on
+  one side and the stern jet on the other; a roll fires the two on her
+  flanks.
+- **Flood lamps.** Every hull carries five: two on her back, one under
+  her belly, one on each flank. They wash a pool of warm light over the
+  plating round them, so her shape and paint read on the side turned from
+  the star. Her navigation lamps are as they were. No shadows are cast,
+  and the lamps cannot be switched off yet.
+- **Every ship, not yours alone**, and nothing is authored per model: a
+  new hull gets its ports and lamps from its shape. The 2D fallback
+  renderer has the thrusters and not the lamps.
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game on a Peregrine, a Mule and a Talon; the
+other hulls are held by `test/hullkit.test.js` (every port on the skin,
+every lamp standing off it) and were not each looked at.
+
+### Added (2026-12-29, the FTL link buoy: the uplink has a body)
+
+Every claimed system has had one long-range uplink since the relays went
+in: the thing that joins its star to the chain, that runs out of RTG fuel
+on a cycle and goes dark until a tender or a contract refuels it. Until
+now it was a rule with no place. You could read that it was dark and you
+could carry its fuel, and there was nothing in the sky to point at. It is
+a body now, the **FTL link buoy**. This is stage 1 of a longer piece of
+work, and this stage is only the buoy.
+
+- **Where it is.** One in every claimed system, and none where nobody
+  holds the star. It stands in a high orbit over the world of the
+  system's main port (the highport where there is one), 14 of that
+  world's radii up, lower only where so wide an orbit would not hold.
+  Where the main port is on a moon the buoy is over the planet above it.
+- **What you can do with it.** It is in the nav list and on the bodies
+  page as `Link buoy`. It can be locked, flown to, intercepted (you are
+  brought alongside, as with a station) and held against at a set speed.
+  The NAV page calls it an FTL link buoy under the flag of the faction
+  that holds the star.
+- **On COMMS** it has a row of its own, named for its star, `<Star> link
+  buoy`, which says `LIT`, or `DARK - on reserve, no desk` with the day
+  its tender is due. It has no desk: its one option says so, and hailing
+  it reads back its name and how it stands. The line on your own com-sats
+  and the RELAY page now say "link buoy" where they said "uplink".
+- **Nothing docks with it.** It has no berth, no market and nobody
+  aboard. Ask for a clamp and you are told `No berth on a link buoy.`
+  It is no home port, no witness to a crime, and nothing a wing ship is
+  stowed at.
+- **What it looks like.** A 60 m mast with a dish on the end that faces
+  away from its world, four radiator panels in a cross near the foot, and
+  one lamp at the foot. **The lamp is its state:** steady green while the
+  buoy is lit, out while it is dark. From further off it is a small mark
+  of its own (the relay's shape on a mast) and its name, inside 25,000 km
+  or on the map once it stands clear of its world; beyond that the view
+  shows nothing of it unless it is your lock or what the camera tracks.
+  The name stays beside it on the way in until the mast is big enough
+  to see for itself, about a kilometre off (2026-12-31, from the look in
+  Electron: it used to go at about 13 km, leaving a few dark pixels).
+  On the scope it is an upright with a dot, not a port's square. It is
+  drawn with or without a graphics card.
+- **It is the same uplink.** The buoy's state is the uplink's existing
+  fuel cycle, star by star, so no date a career has already lived with
+  moves: a system that was due to go dark on a given day still does, and
+  comes back on the same day.
+- **What has not changed.** The radio is untouched in this build: what
+  you can hear, from where and how late is exactly as it was. Routing a
+  signal along the chain of buoys, and a buoy that can be lost, come in
+  later builds. No port, lane, worker, patrol, price or war moves for the
+  buoy being there.
+
+Nobody has yet looked at the buoy in the running game: the suites that
+hold it are blind to how a thing looks. Its shape, its marks and the range
+it is labelled from are the first to change if they read badly.
+
+### Fixed (2026-12-29, the uplink fuel contract could name a berth nobody files)
+
+The contract to bring RTG fuel for a system's uplink goes to the system's
+main port. The rule that chose that port never asked whether the port was
+a classified one, so a black site with a market that happened to come
+first could be named as the place to deliver a civil fuel load. It
+happened in one system of the three seeds measured: at Belolm on seed
+`ontario` the contract named a classified naval berth, and a pilot who
+took the job was sent to a port the chart does not admit to. It now names
+the civil port there, and a classified port is never chosen anywhere.
+
+That has a cost in the few systems where every port with a market is a
+classified one (a restricted star whose berths are all the navy's or the
+Syndicate's). None is on the three seeds first measured; a wider look on
+2026-12-31 found two in nine other seeds, Beta Noynx on seed `tut-3` and
+Unranai on seed `x2`. Such a system used to get the contract, to one of
+its classified berths. It now gets none: the buoy there stands over the
+innermost planet, and when it goes dark there is no load to carry and the
+lapse runs until the tender comes.
+
+The contract's words changed with it. It names the buoy by its star (`4t
+RTG fuel for the <Star> link buoy, to <port>`), because a board can list
+work for more than one system, and when the buoy is already dark it says
+which chain is broken: the price chain. The buoy stands over the world of
+the very port the load is delivered to, by one shared rule, so the two
+cannot name different places. The line you are given on delivery names the
+buoy too (`the <Star> link buoy is lit again`); a contract signed before
+this build keeps the words it was signed with.
+
+Where you read that (corrected 2026-12-31): not on the board's row. The
+headline is longer than the row at every window size, as the old one was,
+so its last words are cut there, after about sixty characters at 1280 wide
+and about nineteen at 760. The same fact is now a sentence of the contract's long
+form, behind DETAILS on the board and on your active contracts, where it
+wraps and is whole at any size: `The <Star> link buoy is DARK: the price
+chain is broken here until it is fuelled.`, or before it fails, `The
+<Star> link buoy runs out of fuel in N days, and the price chain breaks
+here when it does.`
+
+### Fixed (2026-12-31, a contract's DETAILS could print past the foot of the board)
+
+Opening DETAILS on a row low on the contracts board drew the long form
+down through the board's foot and its "N more" line, at any window size
+and for any contract; it showed at 760 wide with the link buoy's fuel
+contract. The board now moves up, a row at a time, until the open detail
+is clear of the foot or its row is the first one showing.
+
+### Saves (2026-12-29)
+
+Older careers load unchanged. The save version is still 6 and no field is
+added. The buoy is a new body in each claimed system, made from random
+draws of its own, and it moves nothing a career stands on: every port,
+orbit, lane, market and timetable is where it was. A save made in this
+build opens in an older one with no buoy in the sky and nothing missing.
+
+### Added (2026-12-29, the Trade order: a ship of yours trades her own system on your stake)
+
+A fleet could be sent to a port, set to skim or cut, put on your wing or
+handed to a trading house. Only the last used a merchant ship as a
+merchant, and that was the house's account, at the house's office, for the
+house's cut. You can now tell a ship of your own to trade on your own
+money. This is stage 1 of the order: it is given in person, at a desk.
+The order by radio is stage 2 and is not in this build.
+
+- **What she needs.** A **Market survey array** fitted to her (7,800 cr;
+  the Mule, Longhaul, Leviathan and Trader carry one from new, a Talon
+  does not), somebody aboard who can helm her, and a berth at a lit port
+  with a market, in a system with at least two. The array is asked for
+  again at every decision she makes, not only when the order is given.
+- **The stake.** The order carries a sum, in whole credits. It leaves your
+  purse when she takes the order and is hers to buy cargo with. After each
+  sale, whatever she holds above the stake is paid to you at that moment,
+  so the stake stays whole while she profits and never grows. A run that
+  loses money comes out of the stake. When the order ends, what is left
+  comes back. **It comes back by every road she can leave your fleet by**
+  as well: sold at the yard, taken as your own ship, boarded from a pod,
+  lost in a wing fight, handed to a partner, foreclosed by the harbour.
+- **How she chooses.** Each time she is free at a clamp she looks at every
+  legal good the port sells, to every other lit market in the system that
+  lists it, at each eighth of the most she could take (a full hold walks
+  the price down its own shelf, and a heavier ship is slower). She takes
+  the run that makes the most **profit a day**, after that stop's berth,
+  and the desk shows it as a share of the stake a day. A run must clear
+  150 cr and 4 % of what the lot cost. With nothing worth carrying from
+  where she lies she may run empty to the port whose best run pays for
+  the hop too; otherwise she waits a day and looks again. A run that lost
+  money is left alone for a week. Legal goods only; legal cargo already
+  aboard is sold where a run of hers takes it, as profit.
+- **She trades on the trading house's terms**, not on yours at the
+  counter: the house's hours at a clamp (twelve between two ports of one
+  world, a day and a half across the system), its depth (her lot moves a
+  price 1.7 times as far as yours does) and its memory of that dent (a
+  half-life of sixteen days). She and the houses read and write the one
+  saved footprint, so each sees the other's trades, and two of your ships
+  do not both fill up on the same thin shelf. What that means for her
+  income, measured on 2026-12-29 over 20 careers and 91 days with a
+  rating-3 pilot (`node tools/measure-trade.cjs`):
+
+  | A Talon alone, by stake | 5,000 | 20,000 | 50,000 | 100,000 |
+  |---|---|---|---|---|
+  | cr a day, her berth paid (median) | 1,038 | 2,219 | 2,879 | 3,250 |
+
+  Income follows the stake far more than the hull: on 50,000 cr the five
+  merchant hulls make 2,836 to 3,369 cr a day. Beside what the game
+  already has, each kept to one system, a Talon on 50,000 cr for a
+  quarter (17 careers):
+
+  | Who | cr a quarter (median) |
+  |---|---|
+  | The Trade order, her berth paid | 262,028 |
+  | The Trade order, less her pilot's wages too | 255,840 |
+  | A rating-2 house, after its commission | 6,773 |
+  | A rating-3 house, after its commission | 143,916 |
+  | A rating-5 house, after its commission | 252,260 |
+  | The same runs flown by hand, every hour of the quarter | 3,006,711 |
+  | A Talon with a gas skimmer, selling | 28,165 |
+
+  The design aimed her between the rating-2 and rating-3 houses. Kept to
+  one system those houses make far less than they do free to cross
+  between stars, and **she lands above the rating-3 house and level with
+  the rating-5 one**. Nothing was tuned to move her. Put to the owner with
+  the tables, she kept these terms on 2026-12-29: in play a house crosses
+  between stars, and a sound one still out-earns her. Four ships trading one system get
+  in each other's way: each makes about 44 % of what one makes alone and
+  loses money on about one run in ten, where a ship alone lost on none.
+- **What it costs.** She pays berth out of the stake as a house's hull
+  does: at each stop, and a day's berth for each day she waits, so an
+  order with nothing to do is not free storage. The weekly berth bill
+  passes her over while she trades and picks up where it stood when the
+  order was given. Her crew's wages are yours as before. No commission,
+  no insurance and no reaction mass is charged.
+- **The least stake is 5,000 cr.** The measurement would allow 2,000 cr,
+  by a margin of 17 cr a day. The owner ruled on 2026-12-29, with the
+  tables in front of her, that the terms above stand and the least stake
+  is 5,000 cr, where a Talon makes about 1,000 cr a day. The most is 10,000,000 cr or your purse.
+- **Where the order is given.** At the **fleet desk**: under a new heading
+  TRADE, a row for each stake offered (the least stake, then the round
+  sums up to 200,000 cr that your purse covers and she could put to
+  work), each with the run she would start with: "7 t of medical supplies
+  to Aubade Array: 1,270 cr in 14 h · 44 % of the stake a day". Enter
+  gives it and her pilot answers with the stake and the first run. On a
+  **yard's FLEET tab** the same rows stand under a free ship, in a
+  shorter form. The row is asked again at the moment it is pressed: a
+  purse that has gone short since it was drawn refuses with both figures
+  ("you have 4,200 cr, and the stake is 5,000 cr") and no credit leaves.
+  A ship that cannot trade on any stake gets one row with the reason.
+- **Standing her down.** STAND HER DOWN, where a working ship has RECALL:
+  at the desk, at the yard, and by "stand down" over the radio, which
+  already reaches any star. At a clamp the order ends there and the stake
+  is back at once. On a leg she finishes it, sells, and berths where she
+  sold. Hold over the radio does not end it.
+- **What ends the order without you**, each with its reason and the stake
+  returned: nobody aboard who can helm her (a lot already under way is
+  still sold first), the array taken out, her port gone dark, a hold with
+  no free tonne, a stake worn down until nothing clears it, or a stake
+  that can no longer pay a day's berth.
+- **What she refuses**, each in words: a partner's ship, one already
+  trading, on a house's book, working a site, following you, under way,
+  on station or in orbit, with nobody to helm her, in arrears, with no
+  array, with no hold or a full one ("her hold is full - unload her
+  first"), at a port with no market or in a system with only one,
+  carrying contraband, waste, military fuel or a contract's freight or
+  passengers, and a stake that is not a whole sum, is under the least
+  stake or is more than you have.
+- **What refuses her.** While she trades, everything else that would take
+  her says one sentence: "she is trading on your account - stand her
+  down first". A port order, work at a site, Follow me, Come to me,
+  handing her to a house, loading a contract onto her, taking command of
+  her, trading her in and selling her.
+- **What you see.** Her row on the Fleet tab, the desk and the yard:
+  "trading → Aubade Array, 7 t of medical supplies, alongside in 9 h" or
+  "trading at Aubade Array, next run in 3 h", then "made 12,400 cr in 6
+  runs in 9.0 d · stake 20,000 cr". Until her first run is finished that
+  reads "no run finished yet · stake 20,000 cr": the first stop's berth
+  is charged when she casts off, and a loss shown before any run read as
+  a fault. An order that ends with no run behind it says what the berth
+  came to. Every time of the order is said one way, on her row, in her
+  answers at the desk and by radio and from the yard ("alongside in
+  4.5 d" everywhere, where the desk said 108 h and the yard 1d). Her
+  last runs are in her report by radio and under HER RUNS at the yard. While you are in her system she
+  is in the sky on her leg, and each sale is a line in the six-line trade
+  ledger. The journal has one line for each day she sold and one when she
+  stands down, not a line a sale.
+- **The letters she writes**, for trouble or an ending only: nothing in
+  the system pays (once, not daily, with what the berth is costing a
+  day); a run that lost money; stood down, with what she made and what
+  came back; and, from the deck, nobody at the helm, with what is still
+  in her hold.
+- **On rails, and the same from anywhere.** Every buy, departure, arrival
+  and sale is booked at its own instant in one loop with the houses'
+  hulls, earliest first. For the same orders and the same purse the
+  result is the same at any frame rate, at any time warp, from any star
+  and across a save and a load. Nothing in it draws a random number.
+- **Changed in passing:** the fleet desk's answer line is drawn on up to
+  four lines where it was cut at two with no mark, so any long answer or
+  refusal there is now read whole.
+- **Known, and listed for the owner** in the design's "Stage 1 as built"
+  section: a trading ship under way is still drawn in the bay she left,
+  as a house's hull is; two ships of one hull parked in the same instant
+  share a fleet id, which is older than this order; and the cost of a
+  decision (about 3.3 ms, and 15 ms for the desk's five previews, on a
+  cloud machine) has yet to be read on the machine the game is played on.
+- **Tests:** `test/fleettrade.test.js` (the rules), new;
+  `test/fleettradewords.test.js` (every door that refuses her, the radio,
+  her letters), new; `test/fleettradeload.test.js` (a save and a load
+  through the game's own restore), new; and new checks in
+  `test/fleetdesk.test.js`, `test/textoverlap.test.js`,
+  `test/tradingfirm.test.js`, `test/shiptrade.test.js` and
+  `test/saveroundtrip.test.js`. The measuring tool is
+  `tools/measure-trade.cjs`.
+
+### Fixed (2026-12-29, ship-trade shortfalls at a star you are not in)
+
+When you buy a delivery off a ship bound for a port, that port's shelf
+goes short for a while. Those shortfalls were put on a system's shelves
+only when you entered it. So after a load, only the star you were in had
+them: a system built for a booking from afar had none, and a hull trading
+there priced a shelf you had choked a little differently than she would
+have with you present. That was true of **a trading house's hull at
+another star** before this order existed, and would have been true of
+your own trading ship.
+
+- **Now** every system handed out for a booking carries the shortfalls of
+  its own star.
+- **A load changes no price.** Loading a save used to forget the
+  long-faded shortfalls, as entering a system does, so a career that
+  saved and loaded held a shorter list than the same career that had not.
+  A load now leaves the list alone; it is still pruned when you enter a
+  system. What that leaves is a difference of about 0.002 % of one old
+  delivery between a career that entered a system and one that did not:
+  known, and left.
+- **Her prices do not reach the unsaved market ledger.** The pace of a
+  port's chip-fed factories was read from a ledger that is not saved, so
+  a price for computers, robotics or AI cores could differ after a
+  reload. A ship on the Trade order now prices without it. **A house's
+  hull still prices with it**, as it always has: mending that changes
+  what a house earns, so it is left for the owner.
+- A saved shortfall list that is not a list, or an entry in it that is
+  not an entry, no longer throws; neither does a save whose fleet is not
+  a list.
+
+### Saves (2026-12-29)
+
+- **Older careers load unchanged**, with nobody trading. The save version
+  is still 6.
+- **One additive field**: a ship's `merchant`, her order, on her fleet
+  record. The footprint she shares with the houses is the one the save
+  already kept.
+- **A save made here and opened by an older build** shows her as an
+  ordinary parked ship with her cargo aboard. The order and the stake are
+  carried untouched and resume when the save comes back to a build that
+  knows them, unless she was sold there.
+- **A save is read as a stranger's.** Her order is checked field by field
+  on a load and again before every booking. One that cannot be what it
+  says is ended in words, with a line in the journal, and only cash that
+  could really have been held (a whole sum within a real stake) is paid
+  back.
+- **The order by radio is not in this build.** "Stand down" by radio is
+  understood, because it is the recall a working ship already answers.
+
+### Added (2026-12-30, damage has a place aboard)
+
+- **A hurt system is hurt somewhere.** Every loss of health to a system is
+  now a fault in a room of your own ship: the life-support space, the
+  engine room, the bridge, a passage. A dust strike, a hit in a fight and
+  a storm's dose each say where when they happen ("damage in Engine
+  room"), and the room is the same one after a save and a load.
+- **Go there and mend it.** Stand up (`;`), walk to it, face it and press
+  `E`: you work on it for as long as you stay facing it, and walking off
+  or pressing `E` again stops. It is measured to be several times quicker
+  than the systems console (a typical fault about a minute and a half by
+  hand against about thirteen minutes from the console), and an engineer
+  aboard makes it quicker still. Hands take a fault down to 30% of what it
+  was; the rest is the yard's, as the console's last 30% always was. The
+  console alone still gets a ship home.
+- **You can see it.** Each kind leaves its own mark on the wall: a punched
+  hole with an ember in it for a strike, torn plating with a hot edge for
+  a hit, a burnt-out access panel with its cover hanging for wear. A
+  patched one is a riveted plate with a hazard strip until a yard has had
+  her.
+- **The systems console is the map.** Under each hurt system it lists her
+  faults, largest first, by room and deck, with what hands would take
+  over each. More than three under one system and the third line counts
+  the rest.
+- **Saves:** unaffected. Faults are a new field on the ship and the save
+  version is still 6. An older save's damage is given places the first
+  time it is loaded, the same places every time. A parked ship of your
+  fleet keeps hers.
+
+This is the first of four parts of
+`docs/superpowers/specs/2026-12-30-faults-and-pressure-doors-design.md`.
+Faults that have to be found on a walk-round, sections with their own air
+and doors, and breaches and spacewalks are the next three and are not
+built.
+
+### Changed (2026-12-29, play tests stop drawing frames nobody reads)
+
+- **Fifteen of the whole-game tests no longer draw every frame.** A play
+  test cranks the game hundreds of frames to let time pass and then reads
+  one screen; the drawing of the rest went into a stub and was thrown away.
+  In those files a frame's drawing is now owed, and paid when the test
+  reads what was drawn or presses a key, and one frame in eight is drawn
+  regardless. Measured in the cloud copy, the fifteen went from about
+  24 minutes to under 11 (`intercept` 423 s to 196, `autodockgate` 147 to
+  26, `orbitassist` 192 to 101).
+- **It is asked for file by file, and most files did not qualify.** Tried
+  on the 75 tests that boot the game through the shared harness, 23 came
+  out different: 19 with checks going red, and 4 that still passed but
+  printed different numbers. They read things only drawing sets, straight
+  off the game. A file was switched over only where it saved ten seconds
+  or more and its whole output was the same both ways, line for line.
+  `test/headless-boot.js` has the rule and how to repeat the comparison.
+- **In the game** this is one switch in the frame loop, `G.skipDraw`, that
+  nothing in the game sets. A player's frame is what it was.
+- **Saves:** unaffected. The save version is still 6.
+
+### Changed (2026-12-29, re-entry leaves a trail)
+
+- **A ship coming in through air is lit the way a real one is, and leaves a
+  trail that stays in the sky.** The old light was a soft glow and a tail
+  2.6 ship lengths long. Now there is a thin bright layer of gas standing
+  off whichever side of her meets the air, nose, belly or stern; behind her
+  the glow closes to a narrow neck and then spreads slowly; and what she
+  leaves stays where it was made. It fades over up to three quarters of a
+  minute, bending a little in the winds, and can be seen from the ground and
+  from orbit.
+- **Its colour comes from the air and the speed.** Orange, whitening as
+  she goes faster, in nitrogen and oxygen, with the old end of the trail a
+  pale green; blue-violet in carbon dioxide; magenta in the hydrogen of a gas
+  giant. Thin air barely glows, and nothing glows under about a kilometre a
+  second.
+- **Every ship has it**, the timetable's included, up to twelve at once.
+- **Sparks come off a hull that is taking more heat than it can shed**, more
+  of them the worse it gets.
+- **From the seat**, the flames slide past the canopy instead of flickering,
+  in the colour of the air outside, and flying tail-first shows the wake
+  closing behind you.
+- The white vapour trail stops where the glow begins. It used to lie along
+  the fire as a grey bar.
+- It is only light: heating, damage and flight are as they were. The new
+  light is one draw call (`src/plasma.js`), and the canvas version draws the
+  same shape without the graphics card. `test/plasma.test.js`.
+
+**Saves**: unaffected. The trail is never saved.
+
+
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
@@ -60,6 +556,14 @@ before they update.
   memory fits: each run records what every file cost on that machine, the
   next run reads it, and a file with no record is taken to be as big as the
   biggest. The slowest files start first. `--mem 12` sets the budget in GB.
+- **Two corrections after its first whole run** (the Crawler, four at a
+  time, 329 of 331 files in two hours, one red). A file that fails beside
+  other files is now run once more alone before it is called red: the one
+  red was a speed check, 154 microseconds against a limit of 150, and it
+  passed alone. And the record of what each file cost is saved after every
+  file, not once at the end, where a run stopped early lost all of it. On
+  four cores each file runs about half as slow again beside three others,
+  so expect roughly twice the pace, not four times.
 - **Saves:** unaffected. Nothing in the game's rules or a save's contents
   changed, and the save version is still 6.
 
@@ -202,6 +706,35 @@ with them, and flattens with the disc as you tilt it.
   ms at mid zoom.
 
 **Saves**: unaffected. Nothing about the galaxy or a career changed.
+
+### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
+
+Since every berth was given its stand (2026-12-21), nothing asked whether
+one stood where a ship is carried past: a stand is drawn, and the check
+that keeps a ride off the station's walls reads only the station. Every
+ride at the stations of six systems was walked against every other
+berth's stand, in and out, by each size of hull sent there. Seven went
+through one, at three designs:
+
+- **A medium spine** (Longshore Platform, Driftwood): the wide hulls bound
+  for the berths behind the heavy bay went through the lamp masts at the
+  corners of its stand.
+- **A navy cylinder** (Meridian Platform, Beaverton): a hull leaving berth
+  3 put a wingtip through the head of the next stand's mast as she came
+  round.
+- **A small yard** (Tessellate Depot, Driftwood): the heavy hull lining up
+  for her berth was through the corner of the next berth's plate for
+  eight seconds each way.
+
+The station's ways are now walked once, when every berth's is known, and
+the stands keep out of them. A lamp mast or a number board that would
+stand in one is left off its stand (six masts of 592, no boards), and a
+plate gives up width, then length, where a way passes its corner (one
+plate, 70 m across down to 58). `test/standways.test.js` holds it: 934
+rides at 23 designs, none through a stand, and nearly every mast still
+standing.
+
+**Saves:** untouched. Nothing here is stored.
 
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
@@ -682,6 +1215,18 @@ career's `formation`. A save made here and opened by an older build reads a
 following or orbiting ship as berthed at her last port, with no error; it
 also bills her berth there from her last settling, since it knows nothing of
 orbits.
+
+### Fixed (2026-12-28, a ride through a station timed for another one)
+
+- **Every station keeps its own timetable for the ride in and out.** A port's id
+  is only unique in its own system, and the timetable was kept by id, berth and
+  design. So a station in a later system could be ridden through at the pace of
+  one docked at earlier: crawling round the corner under a small ring's lift, up
+  to 57 s longer than it should be, or hurried, up to 48 s shorter. On six trips
+  through twelve neighbouring systems, docking everywhere, one ride in ten was
+  more than 3 s out. Starting the game again put it right until the next jump.
+- **Tests:** `test/ridetimetable.test.js`, in the berths group.
+- **Saves:** unaffected; the timetable was never saved.
 
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 

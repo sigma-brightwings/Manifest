@@ -6191,7 +6191,10 @@
         if (sysHit && hooks && hooks.say) {
           hooks.say(sysHit.name.toUpperCase() + ' HIT — ' + Math.round(sysHit.to * 100) + '%' +
                     (sysHit.id === 'lifesupport' && global.ShipSystems.emergency(s)
-                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : ''), 6);
+                      ? '  ·  LIFE SUPPORT FAILING — any port open to you will take you in' : '') +
+                    /* And which room it is in (faults.js, 2026-12-30): the
+                     * game knows the deck, so the game is asked. */
+                    (hooks.faultWhere ? hooks.faultWhere(sysHit) : ''), 6);
         }
         if (sysHit && hooks && hooks.systemHit) hooks.systemHit(sysHit);
       }
@@ -6631,7 +6634,13 @@
     }
     for (var j = 0; j < sys.bodies.length; j++) {
       var b = sys.bodies[j];
-      if (b.kind !== 'station') continue;
+      /* An FTL link buoy is a station-kind body with nobody aboard
+       * (2026-12-29, stage 1 of the link buoy). Left in this walk it was a
+       * new witness wherever it was the nearest station-kind thing to a
+       * crime: over the worlds where it is the only thing in orbit, a crime
+       * nobody saw the day before would have been reported by a mast. It
+       * witnesses nothing in stage 1. */
+      if (b.kind !== 'station' || b.buoy) continue;
       if (V.dist(Sim.bodyPosition(b, sys, t), scene) < WITNESS_RANGE) return b;
     }
     return null;
@@ -11741,6 +11750,7 @@
     s.hullHp = to.hullMax;         // a new hull arrives whole
     s.scars = []; s.scarSeq = 0;   // and unmarked; the old one's scars went with her (Fleet.record)
     s.sys = {}; s.repairJob = null;    // and so do her systems (systems.js)
+    s.faults = []; s.faultSeq = 0;     // and the faults that were in them (faults.js)
     s.fit = moved.fit;             // the gear came across, replanned
     remapGroups(s, moved.moved);   // and so did which trigger it answers to
     /* AND THE HULL'S OWN STANDARD GEAR. A scoop is fitted to every hull
@@ -11930,6 +11940,11 @@
     /* On a trading firm's book (tradingfirm.js): her hold is the firm's
      * money, and stepping into her would walk off with it. */
     if (rec.trade) return 'the ' + rec.name + ' is trading for a firm — stand her down at their office first';
+    /* Trading on your own account (fleettrade.js, 2026-12-28): refused the
+     * same way, and before the berth tests, so an idle trading ship on
+     * this very clamp says this and not "walk to her hatch". Her hold was
+     * bought with the stake and her books would be left open. */
+    if (rec.merchant) return 'the ' + rec.name + ' is trading on your account — stand her down first';
     /* OFF A BERTH (2026-12-23, wing.js): flying with you, or in orbit. Her
      * record still names her last port, and it may be this one, but there
      * is no hatch on this clamp to step through. Each says how she gets
@@ -12045,6 +12060,10 @@
      * Pips go back to balanced - a new seat, a new board. */
     s.sys = rec.sys ? JSON.parse(JSON.stringify(rec.sys)) : {};
     s.repairJob = null; s.air = 1; s.pips = null; s.paxHypoxia = 0;
+    /* And where that damage is (faults.js, 2026-12-30): hers, not the
+     * ship's you stepped out of. A record from before then has none, and
+     * the next frame finds each damaged system one. */
+    if (global.Faults) global.Faults.unpack(s, rec.faults); else { s.faults = []; s.faultSeq = 0; }
     s.fit = {};
     for (var fk in (rec.fit || {})) s.fit[fk] = rec.fit[fk];
     ensureSlipCore(s);             // parked before the slipspace bay existed: her size's drive
@@ -12086,6 +12105,9 @@
     for (mi = 0; mi < ml.length; mi++) if (ml[mi] && ml[mi].carrier === rec.id) delete ml[mi].carrier;
     var cargo = {};
     for (var c in (rec.cargo || {})) cargo[c] = rec.cargo[c];
+    /* A ship trading on your own account (fleettrade.js, 2026-12-28) needs
+     * no line here: Fleet.remove ends her order first and pays back what
+     * she holds, so the stake is in your purse before she is yours to fly. */
     if (F) F.remove(G, rec.id);
     assumeHull(s, rec, cargo, (ashore || []).concat(rec.crew || []), rec.passengers || 0);
     /* Her people are paid from HER clock, not from the moment of the
@@ -12133,6 +12155,7 @@
     ship.hullMax = h.hullMax; ship.hullHp = h.hullMax;
     ship.scars = []; ship.scarSeq = 0;                    // and her plating unmarked (scars.js)
     ship.sys = {}; ship.repairJob = null; ship.air = 1;   // a new hull's systems (systems.js)
+    ship.faults = []; ship.faultSeq = 0;                  // and no faults in them (faults.js)
     /* And then the same kit a ship leaves the yard with — hand-written here
      * until it fell out of step with the yard and took piracy with it. See
      * STARTING_FIT. syncLegacy writes gun/turret/shield/heatshield from the

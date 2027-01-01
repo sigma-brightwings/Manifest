@@ -31,7 +31,8 @@ function check(n, c, d) {
 }
 
 /* ---- a canvas that draws nothing, and records the text ----------------- */
-var drawn = { texts: [] };
+var drawnTexts = [];
+var drawn = { get texts() { payDraw(); return drawnTexts; } };   // a read pays the owed draw first: see frame()
 function makeCtx() {
   var noop = function () {};
   return {
@@ -42,8 +43,8 @@ function makeCtx() {
     setLineDash: noop, translate: noop, scale: noop, rotate: noop, setTransform: noop, transform: noop,
     drawImage: noop,
     measureText: function (t) { return { width: String(t).length * 6.2 }; },
-    fillText: function (t) { drawn.texts.push(String(t)); },
-    strokeText: function (t) { drawn.texts.push(String(t)); },
+    fillText: function (t) { drawnTexts.push(String(t)); },
+    strokeText: function (t) { drawnTexts.push(String(t)); },
     createLinearGradient: function () { return { addColorStop: noop }; },
     createRadialGradient: function () { return { addColorStop: noop }; },
     createPattern: function () { return null; }
@@ -86,15 +87,30 @@ var W = global.window, G = W.Game, V = W.V, Sim = W.Sim, I = W.Intercept;
  * through a second hook below. */
 var realNow = function () { var t = process.hrtime(); return t[0] * 1e3 + t[1] / 1e6; };
 
+/* THE FLIGHTS' FRAMES ARE NOT DRAWN (2026-12-29); headless-boot.js has
+ * the reasoning. The seeds-by-targets section flies 96 intercepts, tens
+ * of thousands of frames, and reads only what update() leaves (the
+ * autodock, the clock, the ship): drawing them was 45% of this file's
+ * ten minutes. So in that loop alone (`eager` false, in runOne) a
+ * frame's drawing is owed (main.js, G.skipDraw), paid before any key and
+ * before `drawn.texts` is read, and every eighth is drawn regardless, so
+ * errors() still meets what only drawing throws. Everywhere else every
+ * frame is drawn as it always was, AND HAS TO BE: tried on the whole
+ * file, 'the badge says YOU' went red, because G.interceptBadge is
+ * written by the draw and read here straight off the game. */
+var eager = true, owedRun = 0;
+function payDraw() { if (G && G.drawOwed) G.drawNow(); }
 function frame(dt) {
   clock += (dt === undefined ? 16 : dt);
   var fn = rafQueue.pop();
   rafQueue.length = 0;
   if (!fn) throw new Error('no animation frame was scheduled');
+  G.skipDraw = !eager && !process.env.MANIFEST_DRAW_ALL && ++owedRun % 8 !== 0; G.drawOwed = false;
   fn(clock);
+  G.skipDraw = false;
 }
 function frames(n, dt) { for (var i = 0; i < n; i++) frame(dt); }
-function keydown(k, shift) { listeners.keydown[0]({ key: k, shiftKey: !!shift, preventDefault: function () {} }); }
+function keydown(k, shift) { payDraw(); listeners.keydown[0]({ key: k, shiftKey: !!shift, preventDefault: function () {} }); }
 function errors() { return drawn.texts.filter(function (t) { return t.indexOf('error:') === 0; }); }
 function lastSaid() { return G.message || ''; }
 
@@ -458,7 +474,7 @@ function runOne(label, lock, startPos, startVel, maxFrames) {
   var g = 0, arrivedAt = null, arrival = null, cruised = false, cruiseT0 = null, cruiseT1 = null;
   var detail = ip.res.detail;
   while (g++ < (maxFrames || 6000)) {
-    frame(50);
+    eager = false; frame(50); eager = true;        // see frame(): these are the frames nobody reads
     if (G.cruise) { cruised = true; if (cruiseT0 === null) cruiseT0 = G.t; cruiseT1 = G.t; }
     if (process.env.IP_STATE && g % 300 === 0 && G.autodock && G.autodock.rails) {
       var s0 = G.autodock.rails.at(0), s1 = G.autodock.rails.at(1), sm = G.autodock.rails.at(-1);

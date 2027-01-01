@@ -51,6 +51,24 @@
  * before. Times are wall time beside other files, so they read longer than
  * the same file alone; the record keeps the smaller of the two.
  *
+ * TWO THINGS THE FIRST REAL RUN TAUGHT (the Crawler, 2026-12-29, --jobs 4,
+ * 329 of 331 files in its two hours):
+ *
+ *   - rockwalk.test.js went red on 'one step is cheap', 154 us against a
+ *     limit of 150, and passed alone a minute later. A score of files
+ *     assert on how long something takes, and beside three others a
+ *     timing is not the code's. So with --jobs a file that fails is not
+ *     called red yet: it is run once more with nothing beside it, after
+ *     everything else, and that run is its result. A real failure fails
+ *     again and costs one rerun; the line says which it was.
+ *   - the run was stopped at its time limit two files short, and the
+ *     record of what 329 files had cost went with it, because it was
+ *     written once, at the end. It is written after every file now.
+ *
+ * And what it measured, so nobody expects four times: on four cores each
+ * file ran about half as fast again as it does alone (render 11 min for
+ * 7, berths 22 for 20), so side by side is worth perhaps twice, not four.
+ *
  * Every test file must be in exactly one group. A new test nobody added
  * here would otherwise never run, which is the failure this whole repo is
  * built to avoid — so an ungrouped or double-grouped file is itself a
@@ -79,23 +97,24 @@ var GROUPS = {
     'test/magnetosphere.test.js', 'test/magnetometer.test.js', 'test/fieldlines.test.js', 'test/fieldswitch.test.js',
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/starviewer.test.js', 'test/stormwind.test.js', 'test/radreading.test.js',
+    'test/plasma.test.js',
     'test/crawlerplay.test.js', 'test/gpucheck.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
   view: [
     'test/meshpack.test.js', 'test/cockpit.test.js', 'test/panels.test.js', 'test/greebles.test.js', 'test/dressing.test.js', 'test/backrooms.test.js', 'test/barwindow.test.js',
-    'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js',
+    'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js', 'test/linkbuoyplay.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/doorstencil.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
     'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
-  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js'],
+  berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js', 'test/ridetimetable.test.js'],
   ships: [
     'test/meshcull.test.js', 'test/outside.test.js', 'test/wingfold.test.js', 'test/wholemesh.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',
     'test/fleetdesk.test.js',
-    'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
+    'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/faults.test.js', 'test/faultwalk.test.js', 'test/hullkit.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js', 'test/fabfloor.test.js', 'test/suitjets.test.js',
     'test/wing.test.js', 'test/wingplay.test.js', 'test/wingtab.test.js', 'test/wingfight.test.js', 'test/wingfightplay.test.js', 'test/shippod.test.js',     // Follow me; on their own line so the long lines above stop conflicting
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
@@ -105,7 +124,9 @@ var GROUPS = {
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
   transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/lockfloor.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/reentry.test.js', 'test/airstep.test.js', 'test/reentryplay.test.js', 'test/descent.test.js', 'test/descentplay.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
-             'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
+             'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js',
+              /* On its own line: the long one above is edited by every branch at once. */
+              'test/standways.test.js'],
   combat: [
     'test/throttle.test.js',
     'test/mounts.test.js',
@@ -124,13 +145,13 @@ var GROUPS = {
     'test/shiptrade.test.js', 'test/analysers.test.js', 'test/farms.test.js', 'test/microchips.test.js',
     'test/growth.test.js', 'test/construction.test.js', 'test/stations.test.js',
     'test/city-sites.test.js', 'test/upkeep.test.js', 'test/parcel.test.js',
-    'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/comsats.test.js', 'test/icons.test.js', 'test/islands.test.js',
+    'test/tradeanalyser.test.js', 'test/tradingfirm.test.js', 'test/fleettrade.test.js', 'test/comsats.test.js', 'test/linkbuoy.test.js', 'test/icons.test.js', 'test/islands.test.js',
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
     'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/scanwhy.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
-    'test/seaplatform.test.js', 'test/sealaunch.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/chartafterload.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
+    'test/seaplatform.test.js', 'test/seatraffic.test.js', 'test/sealaunch.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/chartafterload.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
   /* The station and ship designers (2026-12-19). */
   design: ['test/stationplans.test.js', 'test/planedit.test.js', 'test/shipplans.test.js', 'test/customhull.test.js', 'test/customdeck.test.js', 'test/yarddesign.test.js', 'test/planfixes.test.js', 'test/planrules.test.js', 'test/ruleswork.test.js', 'test/planparts.test.js', 'test/plansfs.test.js', 'test/bakeplans.test.js', 'test/launcher.test.js', 'test/offline.test.js', 'test/designer.test.js'],
   story: [
@@ -140,7 +161,7 @@ var GROUPS = {
     'test/messages.test.js', 'test/favours.test.js', 'test/rumours.test.js',
     'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/tutorialfleet.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
-    'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js',
+    'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js', 'test/fleettradewords.test.js', 'test/fleettradeload.test.js',
     'test/readerrules.test.js', 'test/orbitassist.test.js'
   ]
 };
@@ -253,13 +274,23 @@ if (jobs > 1) {
 
 var results = [], t0 = Date.now(), stopped = false;
 var running = 0, usedMB = 0, lastGroup = null;
+var again = [];                         // failed beside other files: to be run alone (see the header)
+
+function saveCosts() { try { fs.writeFileSync(COSTS_FILE, JSON.stringify(costs, null, 1)); } catch (e) {} }
 
 function report(r) {
+  if (jobs > 1 && !r.ok && !r.alone && !stop) {
+    again.push({ g: r.group, f: r.file });
+    console.log('  ?    ' + pad(r.group, 9) + pad(path.basename(r.file), 30) + pad(fmtTime(r.ms), 10) +
+                'failed beside other files; to be run again alone at the end');
+    return;
+  }
   results.push(r);
   if (jobs === 1 && r.group !== lastGroup) { lastGroup = r.group; console.log('=== ' + r.group + ' (' + GROUPS[r.group].length + ') ==='); }
   var how = r.ok ? 'ok  ' : r.signal ? 'DIED' : 'FAIL';
   console.log('  ' + how + ' ' + (jobs > 1 ? pad(r.group, 9) : '') + pad(path.basename(r.file), 30) + pad(fmtTime(r.ms), 10) +
-              pad(r.rssMB === null ? 'no peak (killed?)' : Math.round(r.rssMB) + ' MB', 12) + r.tally);
+              pad(r.rssMB === null ? 'no peak (killed?)' : Math.round(r.rssMB) + ' MB', 12) + r.tally +
+              (r.alone ? (r.ok ? '   (alone; it had failed beside other files)' : '   (alone as well)') : ''));
   if (!r.ok) {
     if (r.signal) console.log('       killed by ' + r.signal + (r.signal === 'SIGKILL' ? ' — most likely out of memory' : ''));
     (r.fails.length ? r.fails.slice(0, 12) : [r.tail]).forEach(function (l) { console.log('       ' + l.trim()); });
@@ -271,6 +302,7 @@ function report(r) {
   if (r.rssMB !== null && !r.signal) {
     var was = costs[r.file];
     costs[r.file] = { ms: was && was.ms > 0 && jobs > 1 ? Math.min(was.ms, r.ms) : r.ms, mb: Math.round(Math.max(r.rssMB, jobs > 1 && was ? was.mb || 0 : 0)) };
+    saveCosts();
   }
 }
 
@@ -295,14 +327,24 @@ function pump() {
       });
     })(queue.splice(at, 1)[0]);
   }
-  if (running === 0 && (stopped || !queue.length)) finish();
+  if (running === 0 && (stopped || !queue.length)) {
+    /* Everything else is done: the ones that failed in company, one at a
+     * time, with the machine to themselves. */
+    if (!stopped && again.length) {
+      var q = again.shift();
+      running++;
+      runFile(q.f, function (r) { running--; r.group = q.g; r.alone = true; report(r); pump(); });
+      return;
+    }
+    finish();
+  }
 }
 
 var finished = false;
 function finish() {
   if (finished) return;
   finished = true;
-  try { fs.writeFileSync(COSTS_FILE, JSON.stringify(costs, null, 1)); } catch (e) {}
+  saveCosts();
   var bad = results.filter(function (r) { return !r.ok; });
   console.log('');
   if (jobs > 1) groups.forEach(function (g) {
