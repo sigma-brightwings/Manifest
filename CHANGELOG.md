@@ -40,6 +40,45 @@ before they update.
 
 ## Unreleased
 
+### Added (2026-12-29, sea terminals off the land cities)
+
+- **Cities near the sea have a sea terminal of their own.** A new sea platform
+  stands at the nearest open water to the city, named for it ("Harrow Deep"
+  has "Harrow Seaport"), under the same flag, with its own market and a ferry
+  route to the city. In `kawartha` that is 121 new ports in 87 systems.
+- **How near is near.** Coasts here are broad: the nearest open water to any
+  city is 47 km away, and 350 km is typical. A city gets a terminal when the
+  sea is within 500 km, which is about half the cities on worlds that have a
+  sea. The terminal is over the horizon from its city, never in sight of it.
+- A terminal has no floating town: its city is the one ashore.
+- The wars are fought as they were. The terminals are left out of what a
+  system brings to a war, as the microchip fabs are.
+- A terminal is never a system's main port, and none stands off a berth a
+  restricted system keeps off the sheets. The FTL link buoy hangs over the
+  main port's world and its fuel is contracted to that port; a terminal
+  taken for the main port sent the fuel to a rig on another world (6 of
+  kawartha's 221 claimed systems, found when the two met).
+
+**Saves:** carry on. No port that existed has moved or changed, and no ship's
+timetable has changed; the terminals and their ferries are added after
+everything else.
+
+### Added (2026-12-29, a town off every seaport)
+
+- **Every sea platform now stands off a floating town,** four kilometres over
+  the water and in plain sight from the pads: a tower and its neighbours on a
+  middle deck, domes, tanks and housing on the decks round it, and a harbour
+  on the side facing the port.
+- **Why it floats.** A port is only built on the sea when its world has no dry
+  ground it can use, so no seaport has a coast to stand off: over the 512
+  systems of `kawartha`, 201 of 238 are on worlds with no land at all.
+- The town has a quay at the water and a shuttle deck over its middle, for
+  the boats and shuttles round a seaport to run to.
+- It is scenery, as the rig's own structure is: nothing collides with it.
+
+**Saves:** carry on. No port moved, and the town is worked out from the
+system's seed and the port, never stored.
+
 ### Changed (2026-12-31, each kind of gun fires as itself)
 
 Astra: "make individual weapons fire unique to each type of weapon."

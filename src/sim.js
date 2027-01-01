@@ -248,6 +248,68 @@
     return { up: up, east: east, north: V.cross(east, up), entrance: ent };
   }
 
+  /* ---- WHERE A SEAPORT'S TOWN IS (2026-12-29) ----------------------------
+   * The floating town a sea platform stands off (generate.js seaCitySite),
+   * in the world. ONE DERIVATION: main.js draws the town on this frame and
+   * anything that goes there - a shuttle, a boat - steers for it, so the
+   * two cannot disagree about where the quay is.
+   *
+   * ON THE SEA, NOT ON THE PORT'S TANGENT PLANE. Four kilometres out the
+   * world has curved away under a flat frame by d*d/2R: 3.2 m on the
+   * smallest world that has a platform (2,512 km), which is the town
+   * hanging off the water on its columns with daylight under the pontoons.
+   * So the centre is carried round the sphere, and `up` is the vertical
+   * THERE.
+   *
+   * RIGID WITH THE RIG, NOT WITH THE SEABED. groundBasis's east is the
+   * system's z crossed with up, which on a tilted world is not the
+   * planet's own east: through a day the frame turns a little about the
+   * vertical against the geography under it (found by the traffic work,
+   * 2026-12-29). The rig is drawn on that frame and so is the town, so the
+   * two keep their bearing to each other exactly - which is what a pad's
+   * view and a ferry's lane need - and the pair turns together over open
+   * water with nothing fixed to show it. A town anchored by latitude and
+   * longitude instead would swing round the rig through the day.
+   *
+   * { pos, vel, up, toPort, left, r, quay, pad } - `pos` the town's centre
+   * at sea level; `toPort` level and toward the rig, which is the mesh's
+   * +x (Render.seaCityMesh) and the side its harbour is on; `left` its +y;
+   * `quay` the boat landing at the water and `pad` the shuttle deck's
+   * middle, both world positions. Null when the port has no town. */
+  function seaCityBasis(port, sys, t) {
+    var Gen = global.Gen;
+    var c = Gen && Gen.seaCity ? Gen.seaCity(port) : null;
+    /* A SEA TERMINAL's city is a port ashore (generate.js
+     * attachSeaTerminals), tens to hundreds of kilometres off and over the
+     * horizon: the same table, at the city, from where the city truly is
+     * now - a bearing in the terminal's own frame would not hold through a
+     * day (below). `far` says it is not in sight, `port` which it is; the
+     * quay and the pad are the city itself. */
+    var land = Gen && Gen.seaCityPort ? Gen.seaCityPort(sys, port) : null;
+    if (!c && land && port.seaPlatform && port.parentBody) {
+      var cb = groundBasis(land, sys, t), tb = groundBasis(port, sys, t);
+      if (!cb || !tb) return null;
+      var back = V.sub(tb.entrance.pos, cb.entrance.pos);
+      var lvl = V.norm(V.addScaled(back, cb.up, -V.dot(back, cb.up)));
+      return { pos: cb.entrance.pos, vel: V.clone(cb.entrance.vel), up: cb.up, toPort: lvl, left: V.cross(cb.up, lvl),
+               r: (land.radius || 0.2) * 3, quay: cb.entrance.pos, pad: cb.entrance.pos, far: true, port: land };
+    }
+    if (!c || !port.parentBody) return null;
+    var gb = groundBasis(port, sys, t);
+    if (!gb) return null;
+    var R = port.parentBody.radius;
+    var centre = V.addScaled(gb.entrance.pos, gb.up, -R);
+    function onSea(x, y, z) {
+      var d = V.norm(V.add(V.scale(gb.up, R), V.add(V.scale(gb.east, x), V.scale(gb.north, y))));
+      return { up: d, pos: V.addScaled(centre, d, R + (z || 0)) };
+    }
+    var at = onSea(c.x, c.y, 0);
+    var flat = V.add(V.scale(gb.east, -Math.cos(c.bearing)), V.scale(gb.north, -Math.sin(c.bearing)));
+    var toPort = V.norm(V.addScaled(flat, at.up, -V.dot(flat, at.up)));
+    return { pos: at.pos, vel: V.clone(gb.entrance.vel), up: at.up, toPort: toPort, left: V.cross(at.up, toPort),
+             r: c.r, quay: onSea(c.quay.x, c.quay.y, 0).pos, pad: onSea(c.pad.x, c.pad.y, c.padZ).pos };
+  }
+
   /* ---- the same thing for something in orbit -----------------------------
    * groundBasis stands on a planet. An orbital station has no ground, so its
    * local frame is built from its own orbit: the model's +z along the orbit
@@ -13506,6 +13568,7 @@
     surfaceOffset: surfaceOffset,
     portEntrance: portEntrance,
     groundBasis: groundBasis,
+    seaCityBasis: seaCityBasis,
     stationBasis: stationBasis,
     portBasis: portBasis,
     insideShaft: insideShaft,
