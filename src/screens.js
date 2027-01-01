@@ -31,7 +31,7 @@
       scopeBody, rows, panel, bodyDotColor,
       fmtDist, fmtSpeed, fmtTime, fmtEpoch, fmtCredits, fmtLy, clipText,
       drawSystemPage, drawChartPage, drawOrbitPage, drawTargetPage,
-      drawAutoPage, drawNodePage, drawShipPage, gunSideMark, gunGroupState, sinkText, dash,
+      drawAutoPage, drawNodePage, drawShipPage, canForcePanel, gunSideMark, gunGroupState, sinkText, dash,
       RADAR_RANGE, MFD_W, MFD_H, MFD_INK, MFD_DIM, MFD_HOT, MFD_EDGE;
 
   function bind(api) {
@@ -64,6 +64,7 @@
     drawOrbitPage = api.pages.orbit; drawTargetPage = api.pages.target;
     drawAutoPage = api.pages.auto; drawNodePage = api.pages.node;
     drawShipPage = api.pages.ship;
+    canForcePanel = api.canForcePanel;
     gunSideMark = api.gunSideMark; gunGroupState = api.gunGroupState; sinkText = api.sinkText;
     dash = api.dash;
     RADAR_RANGE = api.RADAR_RANGE;
@@ -126,7 +127,10 @@
     /* The page also gets where it landed, so a page that has clickable
      * parts (the NAV card's tabs) can put its click targets on screen
      * rather than in its own 460x178 space. Pages that ignore it, ignore it. */
-    fn(ctx, { ox: ox, oy: y, s: s });
+    /* `screen` (2027-01-01): the page is on a full screen whose header says
+     * its keys, so it leaves out the ones that header has. A cockpit screen
+     * passes no such thing, and there the page is all there is to read. */
+    fn(ctx, { ox: ox, oy: y, s: s, screen: true });
     ctx.restore();
     return MFD_H * s;                 // how tall it actually came out
   }
@@ -134,9 +138,29 @@
    * what comes after it without guessing. */
   function tileHeight(w) { return w * MFD_H / MFD_W; }
 
+  /* ---- WHAT A HEADER SAYS OF ITS KEYS (2027-01-01) ------------------------
+   * A list, the most needed first, each a key and what it does: ['Enter',
+   * 'hail'], or ['', words] for a line that is not about a key. As many as
+   * fit are drawn, and one that does not is left out whole with all after
+   * it. It was one string with its end cut off, so at 1280 px the scanner
+   * stopped in the middle of a word, and which keys a narrow window lost
+   * was whichever had been written last. Every key that can be left out is
+   * in help, at the section H opens from that screen (main.js helpLines);
+   * test/fewerscreens.test.js checks the two against each other, through
+   * G.modeHints. */
+  function hintText(h) { return (h[0] + ' ' + h[1]).trim(); }
+  function fitHints(ctx, hints, maxW, sep) {
+    G.modeHints = hints;
+    for (var n = hints.length; n > 0; n--) {
+      var s = hints.slice(0, n).map(hintText).join(sep || '   \u00b7   ');
+      if (ctx.measureText(s).width <= maxW) return s;
+    }
+    return '';
+  }
+
   /* The backdrop every mode sits on, plus its name. Solid, because a screen
    * you can see stars through is a screen you cannot read. */
-  function modeFrame(ctx, w, bottom, title, hint, sub) {
+  function modeFrame(ctx, w, bottom, title, hints, sub) {
     ctx.save();
     var g = ctx.createLinearGradient(0, 0, 0, bottom);
     g.addColorStop(0, 'rgba(4,8,14,0.985)');
@@ -164,8 +188,9 @@
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
     /* Cut short of the title (2026-12-20): at 1100 px the chart's seven
-     * keys ran leftward through "GALAXY MAP & COURSE PLOTTER". */
-    ctx.fillText(fitText(ctx, hint || 'Esc or F1 returns to the cockpit', w - 32 - G.modeTitleRight - 8), w - 16, 20);
+     * keys ran leftward through "GALAXY MAP & COURSE PLOTTER". Whole keys
+     * only since 2027-01-01 (fitHints). */
+    ctx.fillText(fitHints(ctx, hints || [], w - 32 - G.modeTitleRight - 8), w - 16, 20);
     ctx.textAlign = 'left';
 
     /* The two things the flight footer carried that a mode still needs. It
@@ -784,7 +809,7 @@
    * this system are you going next. */
   function drawNavScreen(ctx, w, bottom) {
     var top = modeFrame(ctx, w, bottom, 'LOCAL NAVIGATION',
-                        '[ ] cycle   ·   T dock / orbit   ·   Z cruise');
+                        [['[ ]', 'cycle'], ['T T', 'dock / orbit'], ['Z', 'cruise'], ['L', 'release'], ['M', 'world / system']]);
     var pad = 14;
     var listW = Math.min(420, w * 0.34);
     var colH = bottom - top - pad * 2;
@@ -1381,8 +1406,15 @@
   }
 
   function drawCommsScreen(ctx, w, bottom) {
+    /* H is help on every screen but one place: beside the cabinet of a
+     * ground port that has not cleared you, where it forces the panel
+     * (main.js modeKey). Said only where it is so (2027-01-01). */
+    var picked = commsContacts()[G.commsSel || 0];
+    var force = !!picked && picked.kind === 'station' && canForcePanel(picked.obj);
     var top = modeFrame(ctx, w, bottom, 'COMMS',
-                        '↑↓ channel   ·   Enter hail   ·   Y pay fines   ·   [ ] scroll log   ·   * = police');
+                        [['↑↓', 'channel'], ['Enter', 'hail']].concat(force ? [['H', 'force the panel']] : [],
+                         [['Y', 'pay fines'], ['[ ]', 'scroll log'], ['', '* = police']]),
+                        force ? 'Esc back to the cockpit' : null);
     var pad = 14;
     var listW = Math.min(460, w * 0.4);
     var colH = bottom - top - pad * 2;
@@ -3649,7 +3681,7 @@
   /* The page round it (2027-01-01). */
   function drawPanelsScreen(ctx, w, bottom) {
     var back = G.panelsFrom === 'options';
-    var top = modeFrame(ctx, w, bottom, 'COCKPIT PANELS', 'pick a screen, then the page it shows',
+    var top = modeFrame(ctx, w, bottom, 'COCKPIT PANELS', [['click', 'a screen, then the page it shows']],
                         back ? 'H help   ·   Esc back to Options' : null);
     drawPanelsTab(ctx, 14, top + 4, w, bottom);
   }
@@ -4333,8 +4365,8 @@
   }
   function fleetKeys() {
     var u = global.FleetDesk.ui(G);
-    return (u.col === 'orders' ? '↑↓ order   ·   Enter gives it   ·   ← her ships' : '↑↓ ship   ·   → or Enter her orders') +
-           (global.Wing ? '   ·   Backspace hold   ·   Shift+↑/↓ keep-off' : '');
+    return (u.col === 'orders' ? [['↑↓', 'order'], ['Enter', 'gives it'], ['←', 'her ships']] : [['↑↓', 'ship'], ['→ or Enter', 'her orders']])
+      .concat(global.Wing ? [['Backspace', 'hold'], ['Shift+↑/↓', 'keep-off']] : []);
   }
   function drawFleetBody(ctx, x, y0, w, h) {
     var FD = global.FleetDesk, F = global.Fleet, u = FD.ui(G), ov = F.overview(G, G.sys, G.t), list = FD.current(G, G.t);
@@ -4826,18 +4858,18 @@
     /* Off the notes tab, nothing is still holding the keyboard for it. */
     if (id !== 'notes' && NOTE) NOTE = null;
     var keys = {
-      weapons: '↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate',
-      fleet: fleetAtHand() ? fleetKeys() : '↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold',
-      survey: 'Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner',
-      notes: 'Enter writes   ·   E exports   ·   ↑↓ scroll the log',
-      decks: '↑↓ or a click picks a deck   ·   the dot is where you are',
-      status: G.ship.docked ? 'F4 trade   ·   B yard   ·   ↑↓ select   ·   Del jettison'
-                            : '↑↓ select   ·   Del jettison   ·   Shift+Del all' +
-                              (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')
+      weapons: [['↑↓', 'charge'], ['C', 'guard'], ['Enter', 'launch'], ['D', 'disarm'], ['X', 'detonate']],
+      fleet: fleetAtHand() ? fleetKeys() : [['↑↓', 'choose a ship'], ['Enter', 'follow me'], ['Backspace', 'hold']],
+      survey: scannerHints().concat([['', 'the Shift+F3 scanner']]),
+      notes: [['Enter', 'writes'], ['E', 'exports'], ['↑↓', 'scroll the log']],
+      decks: [['↑↓', 'or a click picks a deck'], ['', 'the dot is where you are']],
+      status: (G.ship.docked ? [['F4', 'trade'], ['B', 'yard'], ['U', 'undock']] : [])
+        .concat([['↑↓', 'select'], ['Del', 'jettison'], ['Shift+Del', 'all']],
+                G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? [['Enter', 'on hydrogen: to tanks']] : [])
     };
     var top = modeFrame(ctx, w, bottom, tab.title,
-                        NOTE ? 'Esc stops   ·   Shift+arrows or a drag selects, Ctrl+A all   ·   Ctrl+C copy, X cut, V paste, Z undo'
-                             : 'Tab ' + nextShipTab(id, 1).label.toLowerCase() + '   ·   ' + keys[id]);
+                        NOTE ? [['Esc', 'stops'], ['Shift+arrows', 'or a drag selects'], ['Ctrl+C', 'copy, X cut, V paste'], ['Ctrl+A', 'all'], ['Ctrl+Z', 'undo']]
+                             : [['Tab', nextShipTab(id, 1).label.toLowerCase()]].concat(keys[id]));
 
     /* The tab strip. Clickable, and Tab walks it from the keyboard
      * (main.js). It sits just under the mode header and shifts the content
@@ -4968,7 +5000,7 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     /* Kept inside the panel: at 1920 wide the longer one ran out of it and
      * under the shipyard (2026-12-27). */
-    ctx.fillText(fitText(ctx, s.docked ? 'click a gun: fire group  ·  fittings sell in the yard (B)'
+    ctx.fillText(fitText(ctx, s.docked ? 'click a gun: fire group  ·  fittings sell in the yard'
                                        : 'click a gun: fire group  ·  top rows rename', leftW - 24),
                  pad + 12, eqY + eqH - 10);
     ctx.restore();
@@ -5393,8 +5425,9 @@
                   sellKey: (opts && opts.sellKey) || null, papers: (opts && opts.papers) || null });
     }
 
-    // Repairs and the law come first on every tab: they are what you limp
-    // in for, and hunting through a tab for them would be absurd.
+    // Repairs come first on every tab: they are what you limp in for, and
+    // hunting through a tab for them would be absurd. (The law was up here
+    // with them until 2027-01-01: see dockside, below.)
     var repCost = Combat.repairCost(s, G);
     if (repCost) {
       var deadScreens = Combat.deadPanelCount(G);
@@ -5412,37 +5445,49 @@
                 r < 0 ? 'Repairs cost ' + (-r) + ' cr — you are short' : 'Nothing to repair', 4);
           }, false, { hot: true });
     }
-    var owedHere = (G.wanted || {})[port.faction] || 0;
-    if (owedHere > 0) {
-      row('PAY OFF BOUNTY — ' + Math.round(owedHere * 1.6) + ' cr',
-          'fines and lawyers included',
-          function () {
-            var r = Combat.payBounty(G, port.faction);
-            say(r > 0 ? 'Record cleared with this faction'
-                      : 'You cannot afford your own crimes yet', 5);
-          }, false, { hot: true });
-    }
+    /* THE PORT'S BUSINESS, UNDER THE SHIP'S (2027-01-01). Paying off a
+     * bounty and bribing the harbourmaster stood here, over the rows the
+     * tab is for, on every tab. They are rare and dear, and with a whole
+     * hull the cursor rested on one of them each time the window opened.
+     * They are the last rows of every tab now, under a heading, and only
+     * the repair is above the tab's own. Called once the tab is built. */
+    function dockside() {
+      var owes = ((G.wanted || {})[port.faction] || 0) > 0;
+      var open = global.Combat && G.sys &&
+        Combat.decayedShift(G, (G.here || {}).id) < Combat.CORRUPTION_SHIFT_CAP - 0.5;
+      if (owes || open) row('DOCKSIDE', null, null, true, { head: 1 });
+      var owedHere = (G.wanted || {})[port.faction] || 0;
+      if (owedHere > 0) {
+        row('PAY OFF BOUNTY — ' + Math.round(owedHere * 1.6) + ' cr',
+            'fines and lawyers included',
+            function () {
+              var r = Combat.payBounty(G, port.faction);
+              say(r > 0 ? 'Record cleared with this faction'
+                        : 'You cannot afford your own crimes yet', 5);
+            }, false, { hot: true });
+      }
 
-    /* "Let the player corrupt a port" as its own action, not a side effect
-     * of paying off a witness or a customs officer (those two nudge it up
-     * on their own — see combat.js's corruption-lever section). Hidden
-     * entirely once bribery here is maxed out (CORRUPTION_SHIFT_CAP), the
-     * same "not stocked at all" treatment the grey market gives an item
-     * below its threshold, rather than a permanently-disabled row. */
-    if (global.Combat && G.sys &&
-        Combat.decayedShift(G, (G.here || {}).id) < Combat.CORRUPTION_SHIFT_CAP - 0.5) {
-      var briberyNow = Combat.systemCorruption(G, G.sys);
-      var briberyAsk = Combat.bribeCost(G, G.sys, port);
-      var briberyShort = s.credits < briberyAsk;
-      row('BRIBE THE HARBOURMASTER — ' + briberyAsk + ' cr',
-          'corruption ' + briberyNow + ' → ' +
-          Math.min(100, briberyNow + Combat.CORRUPTION_BRIBE_AMOUNT) + ' here' +
-          (briberyShort ? '  ·  short ' + Math.round(briberyAsk - s.credits) + ' cr' : ''),
-          function () {
-            var r = Combat.bribePort(G, G.sys, port);
-            say(r.ok ? 'Paid ' + r.paid + ' cr — the right people here now owe you a favour'
-                     : 'No: ' + r.why, 5);
-          }, briberyShort);
+      /* "Let the player corrupt a port" as its own action, not a side effect
+       * of paying off a witness or a customs officer (those two nudge it up
+       * on their own — see combat.js's corruption-lever section). Hidden
+       * entirely once bribery here is maxed out (CORRUPTION_SHIFT_CAP), the
+       * same "not stocked at all" treatment the grey market gives an item
+       * below its threshold, rather than a permanently-disabled row. */
+      if (global.Combat && G.sys &&
+          Combat.decayedShift(G, (G.here || {}).id) < Combat.CORRUPTION_SHIFT_CAP - 0.5) {
+        var briberyNow = Combat.systemCorruption(G, G.sys);
+        var briberyAsk = Combat.bribeCost(G, G.sys, port);
+        var briberyShort = s.credits < briberyAsk;
+        row('BRIBE THE HARBOURMASTER — ' + briberyAsk + ' cr',
+            'corruption ' + briberyNow + ' → ' +
+            Math.min(100, briberyNow + Combat.CORRUPTION_BRIBE_AMOUNT) + ' here' +
+            (briberyShort ? '  ·  short ' + Math.round(briberyAsk - s.credits) + ' cr' : ''),
+            function () {
+              var r = Combat.bribePort(G, G.sys, port);
+              say(r.ok ? 'Paid ' + r.paid + ' cr — the right people here now owe you a favour'
+                       : 'No: ' + r.why, 5);
+            }, briberyShort);
+      }
     }
 
     /* WHAT THE CAMPAIGN STILL OWES YOU. A reward that could not be fitted
@@ -5478,6 +5523,7 @@
     else if (G.yardTab === 'works') drawYardIndustry(null, 0, 0, row, s, port);
     else if (G.yardTab === 'modules') drawYardModules(null, 0, 0, row, s, port);
     else cardH = drawYardHulls(null, 0, 0, row, s, port) || 0;
+    dockside();
     return { s: s, sum: sum, roleName: roleName, tabs: tabs, rows: rows, cardH: cardH };
   }
 
@@ -5548,7 +5594,11 @@
    *     is REPAIR HULL, PAY OFF BOUNTY or BRIBE THE HARBOURMASTER: B and
    *     then Enter from the docked cockpit paid the bribe, 16,188 cr at
    *     Threshold Dock, with no second step and no way back. On the old
-   *     panel each of those needed the pointer put on its own button;
+   *     panel each of those needed the pointer put on its own button
+   *     (2027-01-01: the bounty and the bribe are the last rows now, under
+   *     DOCKSIDE, and the cursor opens on the repair or on the tab's own
+   *     first row. That row can still be a press that spends, so the rule
+   *     below is unchanged);
    *   - a press that shortens or reshuffles the list left the cursor on
    *     whatever slid under it. TRADE ON for a fleet ship folds her 28
    *     rows to 7, the cursor landed on STAND HER DOWN, live, and a second
@@ -5897,7 +5947,12 @@
      * the wheel can look further down without being pulled back. */
     if (yd.follow) {
       yd.follow = false;
-      if (yd.sel < G.yardScroll) G.yardScroll = yd.sel;
+      if (yd.sel < G.yardScroll) {
+        G.yardScroll = yd.sel;
+        /* With the heading it is under (2027-01-01): Home used to stop on
+         * the first row with STORES turned off the top of the list. */
+        while (G.yardScroll > 0 && yd.sel - G.yardScroll < perPage - 1 && rows[G.yardScroll - 1].head) G.yardScroll--;
+      }
       else if (yd.sel >= G.yardScroll + perPage) G.yardScroll = yd.sel - perPage + 1;
       G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll));
     }
@@ -9201,7 +9256,9 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              'drag turns it   ·   shift-drag pans   ·   L levels   ·   K height   ·   V views the star   ·   Enter lays in the course   ·   F8 engages');
+              [['Enter', 'lays in the course'], ['↑↓', 'or click a star'], ['F8', 'engages'], ['wheel or + / −', 'zoom'], ['drag', 'turns it'],
+               ['shift-drag', 'pans'], ['V', 'views the star'], ['C', 'centres on you'], ['L', 'levels'], ['K', 'height'],
+               ['Shift+C', 'on the selection'], ['PgUp/PgDn', 'ten'], ['Home', 'nearest']]);
     drawStarMap(ctx, w, bottom, top);
   }
 
@@ -9239,7 +9296,7 @@
   function drawMissionScreen(ctx, w, bottom) {
     var docked = G.ship.docked ? G.sys.byId[G.ship.docked] : null;
     var top = modeFrame(ctx, w, bottom, 'MISSION STATUS',
-                        docked ? 'click ACCEPT to sign' : 'dock at a port for its board');
+                        [docked ? ['click', 'ACCEPT to sign'] : ['', 'dock at a port for its board']]);
     var pad = 14;
     var colH = bottom - top - pad * 2;
     var leftW = Math.min(560, w * 0.46);
@@ -9727,7 +9784,7 @@
   function drawJumpScreen(ctx, w, bottom) {
     var course = plottedCourse();
     var top = modeFrame(ctx, w, bottom, 'SLIPSPACE DRIVE',
-                        course ? 'Enter to engage' : 'F6 plots a course');
+                        [course ? ['Enter', 'to engage'] : ['F6', 'plots a course']]);
     var pad = 14;
     var pw = Math.min(760, w - pad * 2), px = (w - pw) / 2, py = top + pad * 2;
 
@@ -11253,12 +11310,22 @@
         { hot: wd.p > 0, bold: true, font: 10 });
   }
 
+  /* One instrument, three ways in, so one list (2027-01-01). [ ] is said
+   * on the two layers that answer it and 1/2/3 on the two that are cut. */
+  function scannerHints() {
+    var layer = scanUI().layer;
+    return [['Shift+M', 'survey on/off'], ['Enter', 'field sweep'], ['R/M/B/G/I/K/W/J', 'layer'], ['wheel or + / -', 'zoom'], ['arrows', 'pan']]
+      .concat(layer === 'wx' ? [['[ ]', 'forecast']] : layer === 'star' ? [['[ ]', 'next sun']] : [],
+              layer === 'grav' || layer === 'int' ? [['1/2/3', 'slice plane']] : [],
+              [['O', 'globe'], ['V', 'surface'], ['S', 'style'], ['D', 'drone'], ['E', 'crewed pod'], ['Shift+B', 'boost'],
+               ['⇧Y', 're-entry'], ['L', 'lines'], ['C', 'filter'], ['T', 'follow the ship']]);
+  }
   /* `hostTop`: drawn inside another screen (F5's SURVEY tab), below that
    * screen's own header and tabs, rather than as a screen of its own. */
   function drawScannerScreen(ctx, w, bottom, hostTop) {
     var top = hostTop != null ? hostTop
             : modeFrame(ctx, w, bottom, 'PLANETARY SCANNER',
-                        'R/M/B/G/I/K/W/J layer  ·  Shift+M survey on/off  ·  [ ] forecast  ·  V surface  ·  O globe  ·  1/2/3 slice plane  ·  S style  ·  T sweep  ·  wheel or +/- zoom  ·  arrows pan  ·  D drone  ·  E crewed pod  ·  F1 back');
+                        scannerHints());
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
     drawFieldSweep(ctx, w, bottom);
@@ -11271,7 +11338,7 @@
    * instruments: a map swept from the pilot's panel is the map here. */
   function drawScienceScreen(ctx, w, bottom, ship, next) {
     var top = modeFrame(ctx, w, bottom, 'SCIENCE STATION  ·  ' + ship,
-                        'Enter field sweep  ·  Shift+M survey on/off  ·  R/M/B/G/I/K/W/J layer  ·  V surface  ·  O globe  ·  wheel or +/- zoom  ·  arrows pan',
+                        scannerHints().filter(function (h) { return h[0] !== 'E'; }),   // E is the way up here until a cell is pinned
                         'Esc stand up' + (next ? '   ·   Tab ' + next : ''));
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
@@ -12613,7 +12680,7 @@
   function drawNodeScreen(ctx, w, bottom) {
     if (G.reentryUI.open) { drawReentryScreen(ctx, w, bottom); return; }
     var top = modeFrame(ctx, w, bottom, 'MANOEUVRE PLANNING',
-                        'I place   ·   ± adjust   ·   \\ execute   ·   \u21e7Y aim a re-entry   ·   F1 back to flying');
+                        [['I', 'place'], ['− =', 'adjust'], ['\\', 'fly it'], ["; '", 'snap'], ['Y', 'polar orbit'], ['⇧Y', 'aim a re-entry'], ['⇧I', 'clear']]);
     var pad = 14;
     var colW = (w - pad * 3) / 2;
     var h = Math.min(tileHeight(colW), bottom - top - pad * 2);
@@ -12685,7 +12752,7 @@
   function drawReentryScreen(ctx, w, bottom) {
     var Sv = global.Survey, Re = global.Reentry, ui = G.reentryUI, body = reentry.body();
     var top = modeFrame(ctx, w, bottom, 'RE-ENTRY TARGETING' + (body ? '  \u00b7  ' + body.name.toUpperCase() : ''),
-                        'click or Enter sets the target   \u00b7   Y plan   \u00b7   \\ fly   \u00b7   B braking   \u00b7   \u21e7Y back to the planner');
+                        [['click or Enter', 'sets the target'], ['Y', 'plan'], ['\\', 'fly'], ['B', 'braking'], ['⇧Y', 'back to the planner']]);
     if (!body) {
       ctx.save();
       ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#5d8fa4';
@@ -13789,9 +13856,10 @@
     var px = (w - pw) / 2, py = top + (h - top - ph) / 2;
     panel(ctx, px, py, pw, ph, true);
 
-    /* Twelve pixels shorter than it was, for the second line of keys under
-     * it — the zoom's keys are the ones nobody would guess. */
-    var plotSize = Math.min(ph - 102, pw * 0.56);
+    /* (2027-01-01: two lines of keys stood under it. They were the
+     * header's over again; the header says what fits and help has them all,
+     * so the plot and the readout have the room.) */
+    var plotSize = Math.min(ph - 78, pw * 0.56);
     var cx = px + 30 + plotSize / 2, cy = py + 62 + plotSize / 2;
     var plot = { x0: cx - plotSize / 2, y0: cy - plotSize / 2, size: plotSize, cx: cx, cy: cy,
                  fit: chartFit(plotSize, G.galaxy.radius), radius: G.galaxy.radius, seed: G.seed };
@@ -14245,7 +14313,7 @@
       ctx.fillStyle = plan.to.color;
       ctx.fillText(plan.to.name, dx, dyy);
       ctx.restore();
-      scrollView(ctx, 'chart-readout', dx, dyy + 6, dw, py + ph - 40 - (dyy + 6), function (dw) {
+      scrollView(ctx, 'chart-readout', dx, dyy + 6, dw, py + ph - 16 - (dyy + 6), function (dw) {
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = '#7e93b3';
@@ -14253,18 +14321,24 @@
       /* What the spectrum says about the ground (2026-12-17): the one thing
        * about the worlds there a spectrograph CAN tell from here. */
       var mr = metallicityOfStar(plan.to);
-      if (mr) { ctx.fillStyle = metallicityColor(mr); ctx.fillText(clipText(mr.line, 64), dx, dyy + 34); }
+      /* Wrapped to the panel (2027-01-01): at 64 letters it ran off the
+       * right of it. What follows is as far down as it took. */
+      var lower = dyy;
+      if (mr) {
+        ctx.fillStyle = metallicityColor(mr);
+        wrapPx(ctx, mr.line, dw).forEach(function (ln, k) { ctx.fillText(ln, dx, dyy + 34 + k * 14); lower = dyy + k * 14; });
+      }
       /* The war over it, or who took it. */
       var fname = function (id) { var f = G.galaxy.factionById[id]; return f ? f.name : id; };
       var wv2 = warNow[plan.to.id], tk = takenBy[plan.to.id];
       if (wv2 || tk) {
         ctx.fillStyle = wv2 ? '#ff7a6a' : '#ffd27a';
         ctx.fillText(wv2 ? 'CONTESTED - ' + clipText(fname(wv2.att), 18) + ' attacking'
-                         : 'TAKEN by ' + clipText(fname(tk.att), 22) + ', ' + fmtEpoch(tk.t1), dx, dyy + 50);
+                         : 'TAKEN by ' + clipText(fname(tk.att), 22) + ', ' + fmtEpoch(tk.t1), dx, lower + 50);
       }
       ctx.restore();
 
-      rows(ctx, dx, dyy + 62, [
+      rows(ctx, dx, lower + 62, [
         ['distance', fmtLy(plan.distance)],
         ['propellant', plan.fuel.toFixed(2) + ' t',
           plan.possible ? '#7dffb0' : '#ff7a7a'],
@@ -14278,7 +14352,7 @@
         ['arrive', fmtEpoch(G.t + plan.seconds)]
       ], '#7e93b3', '#cfe0ff', dw);
 
-      var iy = dyy + 166;
+      var iy = lower + 166;
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (plan.barred) {
@@ -14304,7 +14378,7 @@
       /* What we know about the place. Unvisited systems show only what you
        * could actually tell from here with a spectrograph — the star, and
        * nothing else. Everything inside is unknown until somebody goes. */
-      var sy = dyy + 212;
+      var sy = lower + 212;
       ctx.save();
       ctx.font = 'bold 12px ui-monospace, monospace';
       if (G.visited[plan.to.id]) {
@@ -14410,10 +14484,11 @@
         ctx.save();
         ctx.font = 'bold 11px ui-monospace, monospace';
         ctx.fillStyle = 'rgba(160,185,220,0.6)';
-        ctx.fillText('remote spectroscopy — composition only, nothing on the ground', dx, sy + 16);
+        var spec = wrapPx(ctx, 'remote spectroscopy — composition only, nothing on the ground', dw);
+        spec.forEach(function (ln, k) { ctx.fillText(ln, dx, sy + 16 + k * 13); });
         ctx.restore();
 
-        var noteBaseY = sy + 36;
+        var noteBaseY = sy + 23 + spec.length * 13;
         /* Word around the dock, not a sensor return — same footing as the
          * per-world cultureNote below: something you'd have heard about the
          * PLACE before ever going, not a fact restated in prose. Unlike
@@ -14488,19 +14563,6 @@
       }
     }
 
-    ctx.save();
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillStyle = 'rgba(160,185,220,0.7)';
-    /* Two lines now: the zoom keys are new and they are the ones nobody
-     * will guess, so they get a line of their own rather than being
-     * squeezed onto the end of the list keys. */
-    ctx.fillText(fitText(ctx, '↑↓ or click a star · PgUp/PgDn ten · Home nearest · ' +
-                 'Enter lays in the course · F8 engages · V views the star', pw - 48),
-                 px + 24, py + ph - 24);
-    ctx.fillText(fitText(ctx, 'wheel or + / − zoom · drag turns · shift-drag or right-drag pans ' +
-                 '· L levels · K height · C centres on you · Shift+C on the selection', pw - 48),
-                 px + 24, py + ph - 10);
-    ctx.restore();
     var t1 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     chartStat.ms = t1 - chartStat.t0;
   }
@@ -14633,7 +14695,7 @@
     drawYardWindow: drawYardWindow, yardKey: yardKey, yardRows: yardRows, yardLayout: yardLayout, yardHoldCursor: yardHoldCursor,
     yardClosed: yardClosed, yardTabRefusal: yardTabRefusal,
     /* The text tools, for the pages main.js draws and for the tests. */
-    fitText: fitText, wrapPx: wrapPx, textFrame: textFrame, scrollView: scrollView,
+    fitText: fitText, fitHints: fitHints, wrapPx: wrapPx, textFrame: textFrame, scrollView: scrollView,
     /* The F6 chart's zoom and pan (2026-11-03): the wheel, the pointer and
      * the keys, routed from main.js; `chart` is the pure transform the
      * tests check, and chartStat what the last frame drew and what it cost. */

@@ -4477,7 +4477,7 @@
         case 'h':
           if (e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); break; }
           G.showHelp = !G.showHelp;
-          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; }
+          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; G.helpAt = helpFor(); }
           break;
         /* Escape means "out of this" everywhere, and it already meant it on
          * every mode screen (modeKey sends you back to flight). In flight
@@ -5871,8 +5871,18 @@
          * comms list because the cabinet answers on the comms channel and
          * is addressed to whoever is adjacent to it — the model's own
          * `channel: 'comms', addressedTo: 'adjacent'`. It shadows nothing:
-         * the list is driven by the arrows and Enter. */
-        if (key === 'h') { forceSelectedPanel(contacts[G.commsSel]); return true; }
+         * the list is driven by the arrows and Enter.
+         *
+         * It did shadow something: H is help, and the line under this page's
+         * title has always said so. So it forces only where forcing makes
+         * sense, beside the cabinet of a port that has not cleared you,
+         * where the header says it does; anywhere else it is help, which
+         * has the rule in its COMMS part (2027-01-01). Shift+H, silencing a
+         * witness, is no longer taken here either. */
+        if (key === 'h' && !e.shiftKey && !G.showHelp) {
+          var cab = contacts[G.commsSel];
+          if (cab && cab.kind === 'station' && canForcePanel(cab.obj)) { forceSelectedPanel(cab); return true; }
+        }
         /* The log scrolls on its own keys — the arrows already belong to the
            channel list, and stealing them would make the two panes fight. */
         if (key === '[') {
@@ -24853,6 +24863,9 @@
 
     // Soft-key strip: what the keys do RIGHT NOW, which is the part of a
     // Frontier cockpit that made it usable without a manual.
+    // null (2027-01-01): a page on a full screen whose header has said
+    // them, so there is no strip and not an empty one.
+    if (softkeys === null) return;
     ctx.fillStyle = '#08161d';
     ctx.fillRect(4, MFD_H - 24, MFD_W - 8, 20);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
@@ -25023,9 +25036,14 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
-    ctx.fillText(clipText(
-      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
-      Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
+    /* Most needed first and whole, as every header's are (2027-01-01,
+     * Screens.fitHints). Esc and H stand early: this page has no second
+     * line to say them on. */
+    ctx.fillText(global.Screens.fitHints(ctx, [
+      ['drag', 'turns'], ['wheel', 'zooms'], ['Esc', 'cockpit'], ['H', 'help'], ['I', 'node'], ['\\', 'fly it'], ['− =', 'adjust'],
+      ['Tab', 'next body'], ['C', 'back to the ship'], ['Y', 'polar orbit'], ['⇧Y', 're-entry'], ['⇧V', 'field lines'],
+      ["; '", 'snap'], ['⇧I', 'clear']
+    ], hintRoom, ' · '), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
 
@@ -25048,18 +25066,22 @@
     drawFieldSwitch(ctx, 10 + infoW + 8, w - listW - 18, 34);
     var lx = w - listW - 10, ly = 34;
     var list = G.sys.bodies;
-    var maxRows = Math.floor((bottom - ly - 30) / 15);
+    /* The heading is two lines (2027-01-01): on one, what a click does ran
+     * out of the box and under the edge of the window. */
+    var headH = 43;
+    var maxRows = Math.floor((bottom - ly - headH) / 15);
     ctx.save();
     ctx.fillStyle = 'rgba(4,10,14,0.82)';
-    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + 30);
+    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + headH);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
-    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + 29);
+    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + headH - 1);
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
-    ctx.fillText('BODIES  ·  click to view, again to lock', lx + 8, ly + 15);
+    ctx.fillText('BODIES', lx + 8, ly + 15);
+    ctx.fillText(global.Screens.fitText(ctx, 'click views · again locks', listW - 16), lx + 8, ly + 28);
     ctx.font = 'bold 12px ui-monospace, monospace';
     for (var i = 0; i < Math.min(list.length, maxRows); i++) {
-      var b = list[i], yy = ly + 30 + i * 15;
+      var b = list[i], yy = ly + headH + i * 15;
       var focused = G.focus === b;
       var locked = G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id;
       ctx.fillStyle = bodyDotColor(b.kind);
@@ -26111,8 +26133,12 @@
   }
 
   /* --- AUTO: cruise and auto-dock ---------------------------------------- */
-  function drawAutoPage(ctx) {
-    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T then T again: dock or orbit    any burn cancels');
+  function drawAutoPage(ctx, xf) {
+    /* On F3 the header has Z and T T (2027-01-01); the strip keeps the one
+     * thing it does not say. */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'AUTOPILOT', onScreen ? 'any burn cancels'
+                                        : 'Z cruise    T then T again: dock or orbit    any burn cancels');
     var y = MFD_BODY_TOP + 16;
     var nav = navTargetState();
 
@@ -26126,7 +26152,7 @@
       if (nav) mfdRow(ctx, y + 96, 'range', fmtDist(nav.range));
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
-      ctx.fillText(', and . set speed   ·   Z disengages', 10, MFD_BODY_BOTTOM - 2);
+      ctx.fillText(', and . set speed' + (onScreen ? '' : '   ·   Z disengages'), 10, MFD_BODY_BOTTOM - 2);
       return;
     }
 
@@ -26174,16 +26200,16 @@
     /* Packed to end at y + 110 = 150, inside MFD_BODY_BOTTOM. At the old
      * spacing the last line sat at 159, through the soft-key strip
      * (2026-10-19, found under "panels overlap"). */
-    ctx.fillText('Z    engage cruise drive — crosses a', 10, y + 20);
-    ctx.fillText('     whole system in minutes', 10, y + 33);
+    ctx.fillText(onScreen ? 'The cruise drive crosses a whole system' : 'Z    engage cruise drive — crosses a', 10, y + 20);
+    ctx.fillText(onScreen ? 'in minutes.' : '     whole system in minutes', 10, y + 33);
     /* T is the one autopilot key: a station on the lock is a dock, a
      * planet or moon is an orbit (orbitKey). Both cruise the long leg. */
-    ctx.fillText('T T  dock with a station, or orbit a', 10, y + 50);
-    ctx.fillText('     planet or moon (cruises the leg)', 10, y + 63);
+    ctx.fillText(onScreen ? 'Docking with a station, or orbiting a' : 'T T  dock with a station, or orbit a', 10, y + 50);
+    ctx.fillText(onScreen ? 'planet or moon, cruises the long leg.' : '     planet or moon (cruises the leg)', 10, y + 63);
     ctx.fillText('Shift+T  match orbit    Shift+L  follow', 10, y + 79);
     ctx.fillStyle = nav ? MFD_INK : '#ff8a76';
     ctx.fillText(nav ? ('locked: ' + clipText(nav.name, 26))
-                     : 'no lock — [ ] to pick a destination', 10, y + 95);
+                     : onScreen ? 'no lock' : 'no lock — [ ] to pick a destination', 10, y + 95);
 
     var lock = cruiseLock();
     ctx.fillStyle = lock.can ? '#7dffb0' : '#ffb86b';
@@ -26196,21 +26222,32 @@
    * the cost. The last of those is the point: a plan that reads 4.2 km/s is
    * not obviously impossible, but one that reads "11.4 t of 12 t" is, and
    * the ship carries only so much reaction mass. */
-  function drawNodePage(ctx) {
+  function drawNodePage(ctx, xf) {
     /* The hint names the SCREEN, not the keys, because this page can also be
      * pinned to a console panel in the cockpit — and the node keys only
      * answer on the planner now. A readout on the dashboard telling you to
      * press I, while I does nothing where you are sitting, is the greyed-out
      * button problem with the label still lit. */
-    mfdShell(ctx, 'MANOEUVRE', (modeId() === 'system' || modeId() === 'node')
-      ? 'I place/axis  − = adjust  ; \' snap  \\ fly  Y polar  ⇧I clear'
-      : 'F2 orbit map to plan');
+    /* (2027-01-01: and on the planner, or the orbit map, the header over it
+     * says them, so there the page has no strip and, with no node up, only
+     * what the header has no room for.) */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'MANOEUVRE', onScreen ? null : 'F2 orbit map to plan');
     var y = MFD_BODY_TOP + 14;
 
     if (!G.node) {
       mfdRow(ctx, y, 'plan', 'NONE', MFD_DIM);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
+      if (onScreen) {
+        ctx.fillText('A node goes at the next apoapsis. Placing again', 10, y + 26);
+        ctx.fillText('steps the axis: pro / nor / rad / time.', 10, y + 40);
+        ctx.fillText('Adjusting: shift fine, ctrl coarse.', 10, y + 58);
+        ctx.fillText('Snapping goes to periapsis or apoapsis.', 10, y + 76);
+        ctx.fillStyle = MFD_HOT;
+        ctx.fillText('On the orbit map LEFT ALT drags the handles.', 10, y + 98);
+        return;
+      }
       ctx.fillText('I    place a node at the next apoapsis', 10, y + 26);
       ctx.fillText('I    again cycles pro / nor / rad / time', 10, y + 40);
       ctx.fillText('− =  adjust  (shift fine, ctrl coarse)', 10, y + 54);
@@ -26978,7 +27015,9 @@
   function drawWorldCard(ctx, nav, xf) {
     var body = nav.obj;
     var tab = G.lockTab === 'system' ? 'system' : 'world';
-    mfdShell(ctx, 'NAV', 'M world / system    [ ] cycle    L release');
+    /* The 3D view's card passes an xf too, and keeps its keys: only a tile
+     * on a full screen is under a header that has them (2027-01-01). */
+    mfdShell(ctx, 'NAV', xf && xf.screen ? null : 'M world / system    [ ] cycle    L release');
 
     /* The tabs, in the title bar's right end. */
     var tabs = [['world', 'WORLD', 300], ['system', 'SYSTEM', 378]];
@@ -27188,15 +27227,16 @@
       drawWorldCard(ctx, nav, xf);
       return;
     }
+    var onScreen = !!(xf && xf.screen);          // F3's header has them (2027-01-01)
     mfdShell(ctx, isShip ? 'TARGET' : 'NAV',
-             nav ? '[ ] cycle    L release    T clamp / auto-dock'
+             onScreen ? null : nav ? '[ ] cycle    L release    T clamp / auto-dock'
                  : '[ ] to lock something');
     if (!nav) {
       ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
       ctx.fillText('NO LOCK', 10, MFD_BODY_TOP + 24);
       ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillText('[ and ] step through everything', 10, MFD_BODY_TOP + 44);
+      ctx.fillText(onScreen ? 'Cycling steps through everything' : '[ and ] step through everything', 10, MFD_BODY_TOP + 44);
       ctx.fillText('in the system, nearest first.', 10, MFD_BODY_TOP + 58);
       return;
     }
@@ -27306,7 +27346,7 @@
   }
 
   /* --- SHIP: the two tanks, the hold, and the money ---------------------- */
-  function drawShipPage(ctx) {
+  function drawShipPage(ctx, xf) {
     var s = G.ship;
     /* Her own screen (panelShipFor): her name where your money would be,
      * and no keys, because none of them are yours to press here. */
@@ -27314,7 +27354,9 @@
     /* Docked, the middle key was "F refuel" until 2026-12-31. F refuels
      * only inside the trade console (handleMarketKey); in the seat it is
      * thrust. The yard's key is one the seat does answer. */
-    else mfdShell(ctx, 'SHIP', G.ship.docked ? 'F4 trade    B yard    U undock'
+    /* Docked on F5 the three are in the header (2027-01-01). In flight
+     * they are not, so the strip stays. */
+    else mfdShell(ctx, 'SHIP', G.ship.docked && xf && xf.screen ? null : G.ship.docked ? 'F4 trade    B yard    U undock'
                                              : 'T dock    F6 chart    Z cruise');
     var cargo = Sim.cargoMass(s);
     var y = MFD_BODY_TOP + 14;
@@ -32999,7 +33041,7 @@
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
-        run: function () { G.showHelp = true; G.helpPage = 0; G.showCatalogue = false; G.menu = null; } },
+        run: function () { G.showHelp = true; G.helpPage = 0; G.helpAt = null; G.showCatalogue = false; G.menu = null; } },
       { kind: 'action', label: 'Catalogue', key: 'Shift+C',
         run: function () { G.showCatalogue = true; G.showHelp = false; G.menu = null; } }
     ].filter(Boolean);
@@ -33807,8 +33849,23 @@
     return out;
   }
 
-  function drawHelp(ctx, w, h) {
-    var lines = [
+  /* The part of help that is about the screen you are on (2027-01-01), by
+   * its heading up to the first double space, or null for the first page.
+   * H sets G.helpAt to it and the next draw turns to its page. */
+  function helpFor() {
+    var id = modeId();
+    if (id === 'ship') {
+      return { status: 'THE HOLD', weapons: 'WEAPONS', fleet: 'FLEET', survey: 'THE SCANNER',
+               notes: 'NOTES', decks: 'DECKS' }[global.Screens.shipTabId(G.shipTab)] || 'THE HOLD';
+    }
+    if (id === 'node' && G.reentryUI.open) return 'RE-ENTRY TARGETING';
+    return { system: 'THE ORBIT MAP', navigation: 'NAVIGATION', comms: 'COMMS', galaxy: 'THE GALAXY MAP',
+             missions: 'MISSIONS', jump: 'SLIPSPACE', scanner: 'THE SCANNER', node: 'MANOEUVRE NODES',
+             panels: 'COCKPIT PANELS' }[id] || null;
+  }
+
+  function helpLines() {
+    return [
       ['GAME', ''],
       ['Esc', 'pause menu — save, load, options, quit to the main menu'],
       ['', 'and the main menu has Quit, which closes the window'],
@@ -33837,8 +33894,6 @@
       ['F5', 'Your ship: her cargo, weapons, fleet, survey, notes and decks'],
       ['', 'Tab steps along its tabs, Shift+Tab back'],
       ['F6', 'Galaxy map and course plotter'],
-      ['', 'on it: wheel or + / - zoom, drag pans, C centres on you,'],
-      ['', 'Shift+C on the selection; an edge arrow points to it off-chart'],
       ['F7', 'Mission status'],
       ['F8', 'Jump to hyperspace — engages the course F6 laid in'],
       ['F9', 'mouse aim on / off, where you are: on, the mouse points the nose;'],
@@ -33847,12 +33902,17 @@
       ['Shift+F2 / Shift+F3', 'Manoeuvre planning  /  the planetary scanner'],
       ['1…0', 'the same as F1 to F10, for keyboards that argue about F-keys'],
       ['Esc', 'back to the cockpit from any screen'],
+      ['H', 'this, open at the part about the screen you are on'],
       ['click', 'the icon bar and everything on a screen is clickable'],
       ['', ''],
-      ['NAVIGATION', ''],
+      ['NAVIGATION  (F3, and in the cockpit)', ''],
       ['[ and ]', 'step the lock through everything in the system'],
       ['L', 'release the lock'],
+      ['M', 'the locked world\'s card: WORLD, or the SYSTEM it is in'],
       ['T', 'assign the docking clamp to a locked station'],
+      ['T T', 'again: fly there and dock, or orbit a locked planet or moon'],
+      ['Z', 'cruise drive on / off  ·  , and . set its speed while it is on'],
+      ['', 'any burn of your own takes the ship back from the autopilot'],
       ['I', 'intercept assist on the lock: it flies to the pip and matches'],
       ['', 'speed; any stick input takes over (YOU), I again hands back (AUTO)'],
       ['Shift+I', 'stand the intercept assist down'],
@@ -33860,6 +33920,24 @@
       ['F6', 'slipspace chart'],
       ['Y', 'trade analyser (fitted): this port\'s month, or the locked port\'s'],
       ['', 'no fitting? the concourse has a public terminal — E at it'],
+      ['', ''],
+      ['THE ORBIT MAP  (F2)', ''],
+      ['drag  /  wheel', 'turn the view  /  zoom'],
+      ['Tab / Shift+Tab', 'the next body, or the one before  ·  C back to your ship'],
+      ['click', 'in the list of bodies: view one  ·  again: lock it'],
+      ['I  − =  ; \'  \\', 'plan a burn: see MANOEUVRE NODES, next'],
+      ['Y', 'plan a polar orbit, the one that surveys a whole world'],
+      ['Shift+Y', 'aim a re-entry'],
+      ['Shift+V', 'magnetic field lines  ·  Shift+I clears the node'],
+      ['Esc / H', 'back to the cockpit  /  help'],
+      ['', ''],
+      ['COMMS  (F4)', ''],
+      ['↑ ↓', 'pick a channel  ·  a * marks the police'],
+      ['Enter', 'hail it, or take the answer picked'],
+      ['Y', 'pay the fine you were just quoted'],
+      ['[ and ]', 'scroll the message log'],
+      ['H', 'beside the control cabinet of a ground port that has not'],
+      ['', 'cleared you: force its panel. Anywhere else H is this help'],
       ['', ''],
       ['SLIPSPACE WAKES  (red where a ship left, blue where one arrived)', ''],
       ['', 'they hang outside the last planet, each on the bearing of'],
@@ -33984,8 +34062,9 @@
       ['Home / End', 'buy as many as fit  /  sell the lot'],
       ['F', 'fill the tank at the local hydrogen price'],
       ['', ''],
-      ['THE HOLD  (F5)', ''],
-      ['↑ ↓', 'pick a cargo'],
+      ['THE HOLD  (F5, SHIP & CARGO)', ''],
+      ['F4 / B / U', 'docked: trade  /  the yard  /  undock'],
+      ['↑ ↓', 'pick a cargo  ·  Enter on hydrogen puts it in the jump tank'],
       ['Del', 'eject one tonne  ·  Shift+Del ejects the lot'],
       ['', 'radioactive waste goes the same way, and forfeits the fee'],
       ['', 'what you eject becomes a canister on your old trajectory —'],
@@ -33993,6 +34072,62 @@
       ['', 'it leaves 50 m astern and will not come back aboard until it'],
       ['', 'has drifted clear, so ejecting cargo is a decision you keep'],
       ['', 'fitted equipment is listed but has no eject control'],
+      ['click', 'a fitted gun: its other fire group  ·  the top rows: rename'],
+      ['', ''],
+      ['WEAPONS  (F5)', ''],
+      ['click', 'a gun: put it on the other trigger'],
+      ['↑ ↓', 'pick a mining charge'],
+      ['C', 'lift the launch guard, or drop it. Leaving the tab drops it'],
+      ['Enter', 'launch, with the guard up'],
+      ['D / X', 'disarm  /  detonate the last torpedo you launched'],
+      ['', ''],
+      ['FLEET  (F5)', ''],
+      ['↑ ↓', 'pick a ship of yours'],
+      ['Enter', 'follow me  ·  Backspace tells her to hold where she is'],
+      ['← →', 'the formation they fly  ·  Shift+↑ ↓ how far off they keep'],
+      ['→ or Enter', 'at a fleet console: to her orders; Enter gives one, ← goes back'],
+      ['', ''],
+      ['NOTES  (F5)', ''],
+      ['Enter / E', 'write  /  export them to a file'],
+      ['↑ ↓', 'scroll the log, PgUp and PgDn five at a time'],
+      ['', 'writing: Esc stops, Shift+arrows or a drag selects, Ctrl+A all,'],
+      ['', 'Ctrl+C copies, Ctrl+Z undoes: see TYPING'],
+      ['', ''],
+      ['DECKS  (F5)', ''],
+      ['↑ ↓', 'pick a deck, or click it  ·  the dot is where you are'],
+      ['', ''],
+      ['THE SCANNER  (Shift+F3, SURVEY on F5, the science station)', ''],
+      ['Shift+M', 'survey instruments on / off'],
+      ['Enter', 'field sweep: listen for powered sources in the system'],
+      ['R M B G I K W J', 'layer: ore, magnetic, both, gravity, interior, climate,'],
+      ['', 'weather, the star'],
+      ['[ and ]', 'on weather, the forecast by the hour; on the star, the next sun'],
+      ['1 2 3', 'on gravity and interior: which way the slice is cut'],
+      ['wheel, + / -, Z', 'zoom  ·  arrows pan, and turn the globe'],
+      ['O / V', 'globe or flat map  /  the ground under the reading'],
+      ['S / L / C', 'colours  /  magnetic field lines  /  show one kind of ore'],
+      ['T', 'the map: fixed, tracking your ship, or following her'],
+      ['click', 'pin a cell, for these:'],
+      ['D', 'a drone to the pinned cell on the next pass; Shift+D drops it now'],
+      ['E', 'a crewed pod to it, the same way'],
+      ['Shift+Y', 'aim a re-entry at it'],
+      ['Shift+B', 'survey power boost: off, half, all'],
+      ['', ''],
+      ['MISSIONS  (F7)', ''],
+      ['click', 'ACCEPT on a docked port\'s board signs for the work'],
+      ['', ''],
+      ['COCKPIT PANELS  (from Options)', ''],
+      ['click', 'a cockpit screen, then the page it should show'],
+      ['', 'Esc goes back to Options'],
+      ['', ''],
+      ['THE YARD  (B while docked)', ''],
+      ['↑ ↓ PgUp PgDn', 'move down the list  ·  Home and End its ends'],
+      ['Enter', 'press the row you chose  ·  on one you did not, it says which'],
+      ['← → or Tab', 'the next tab  ·  Shift+Tab back'],
+      ['V', 'your ship or the row\'s picture, in a narrow window'],
+      ['Esc or B', 'close a card, then the window'],
+      ['', 'paying off a bounty and bribing the harbourmaster are the last'],
+      ['', 'rows of each tab, under DOCKSIDE'],
       ['', ''],
       ['SALVAGE  (needs a cargo scoop fitted — any yard, 1,400 cr)', ''],
       ['', 'a destroyed ship comes apart, and some of the pieces carry'],
@@ -34002,12 +34137,13 @@
       ['', 'on the radar: amber cross is worth taking, grey dot is scrap'],
       ['', 'wreckage clears after about a minute and a half, or when you leave'],
       ['', ''],
-      ['MANOEUVRE NODES  (on the F2 orbit map: plan a burn, see the orbit, fly it)', ''],
+      ['MANOEUVRE NODES  (on the F2 orbit map, or Shift+F2: plan a burn, see the orbit, fly it)', ''],
       ['I', 'place a node at the next apoapsis  ·  again cycles pro/nor/rad/time'],
-      ['Shift + I', 'delete the node'],
+      ['Shift+I', 'delete the node'],
       ['− / =', 'adjust the selected axis   (Shift fine, Ctrl coarse)'],
       [';  /  \'', 'snap the node to the next periapsis / apoapsis'],
       ['\\', 'fly it — the autopilot aligns, waits, burns, and hands back'],
+      ['Y', 'plan a polar orbit  ·  Shift+Y aims a re-entry'],
       ['hold Left Alt', 'the mouse becomes a cursor: drag the coloured handles'],
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
@@ -34015,15 +34151,26 @@
       ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
       ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
       ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['Shift+Y', 'back to the node planner'],
       ['B', 'braking on / off  ·  on, the autopilot slows her and stops 5 km over it'],
       ['', 'the page then shows where she really comes down, and how far off'],
       ['', 'with braking off it is a fall with nobody flying: slow her down before the air, or'],
       ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
       ['', ''],
-      ['SLIPSPACE', ''],
+      ['THE GALAXY MAP  (F6)', ''],
+      ['↑ ↓ or a click', 'pick a star  ·  PgUp and PgDn ten at a time, Home the nearest'],
+      ['Enter', 'lay in the course  ·  F8 engages it'],
+      ['wheel or + / −', 'zoom'],
+      ['drag', 'turns the map  ·  shift-drag or a right-drag pans it'],
+      ['C', 'centres on you, Shift+C on the selection; an edge arrow'],
+      ['', 'points to it off-chart'],
+      ['L / K', 'level the map  /  stretch its height, Shift+K less'],
+      ['V', 'view the selected star  ·  Shift+V your own'],
+      ['', ''],
+      ['SLIPSPACE  (F6, then F8)', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
-      ['F8', 'engage the drive on the course you laid in'],
+      ['F8', 'the jump page  ·  Enter on it engages the course you laid in'],
       ['', 'range comes out of the same tank — a full hold shortens your reach'],
       ['', 'days pass in transit, and the markets move while you are gone'],
       ['', ''],
@@ -34098,7 +34245,12 @@
       ['', 'the star map is F6; a new career is Esc, quit to menu'],
       ['', 'manoeuvre nodes — place, nudge, snap, burn — are on the F2 orbit map']
     ]);
-    /* PAGES (2026-12-24). It was two columns split at the middle of the list,
+  }
+
+  function drawHelp(ctx, w, h) {
+    var lines = G.helpLines = helpLines();
+    /* PAGES (2026-12-24; and H opens it at the page about the screen you are
+     * on, 2027-01-01, helpFor). It was two columns split at the middle of the list,
      * with a note that "a controls list you have to scroll is a controls
      * list nobody reads" - and then the list went on growing, and every row
      * past the foot of the card was skipped without a word. At 1080 lines
@@ -34120,6 +34272,12 @@
     var columns = helpColumns(lines, rowsPer);
     var pages = Math.ceil(columns.length / colsPer);
     G.helpPages = pages;
+    if (G.helpAt) {
+      for (var hc = 0; hc < columns.length; hc++) {
+        if (columns[hc].some(function (l) { return !l[1] && l[0].split('  ')[0] === G.helpAt; })) { G.helpPage = Math.floor(hc / colsPer); break; }
+      }
+      G.helpAt = null;
+    }
     var page = Math.max(0, Math.min(pages - 1, G.helpPage || 0));
     G.helpPage = page;
     var show = columns.slice(page * colsPer, (page + 1) * colsPer), tall = 0;
@@ -34377,6 +34535,7 @@
       /* The console's page assignment, handed over whole: the list of pages
        * there are, what each mount is showing, and the one way to change
        * it. The COCKPIT PANELS page is the only writer. */
+      canForcePanel: canForcePanel,
       dash: { pages: DASH_PAGES, pageFor: dashPageFor, set: setDashPage },
       doJump: doJump, complyWithDemand: complyWithDemand,
       /* The comms panel's buttons and its keyboard have to be the SAME
@@ -34543,6 +34702,7 @@
   G.exitTransfer = exitTransfer;
   /* For test/autores.test.js: the Options page's rows, as the page builds them. */
   G.optionRows = optionRows;
+  G.dashPageList = function () { return DASH_PAGES; };   // for test/fewerscreens.test.js
   /* For shieldbrakeplay.test.js: coming out of the corridor without flying
    * a whole jump each time, and reading the brake she is on. */
   G.startArrival = startArrival;

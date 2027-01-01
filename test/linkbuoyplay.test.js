@@ -70,8 +70,11 @@ G.commsSel = at; H.frame(16);
 check('on COMMS it is one row of its own kind', at >= 0 && list.filter(function (c) { return c.obj === b; }).length === 1);
 G.message = ''; H.key('Enter');
 check('Enter says what it is', said(/^Mirven link buoy  \u2014  FTL link buoy  \u00b7  (LIT|DARK)/), G.message);
-G.message = ''; H.key('h');
-check('H finds no panel to force', said(/Nothing there answers to a ground channel/), G.message);
+/* H forces a panel only where there is one (2027-01-01); here it is help,
+ * as the line under the page's title says. */
+G.message = ''; G.showHelp = false; H.key('h');
+check('H finds no panel to force: it is help here', G.showHelp === true && !said(/ground channel|clearance|control/i), G.message);
+H.key('h'); check('and H again closes it', G.showHelp === false);
 check('no clearance was asked or given', !(G.ship.cleared && G.ship.cleared[b.id]));
 G.panel = 0; H.frame(16);
 

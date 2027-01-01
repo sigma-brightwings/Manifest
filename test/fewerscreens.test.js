@@ -16,7 +16,12 @@
  *   - the hold has what the cargo manifest had, and the eject buttons never
  *     give way to it;
  *   - the launch guard falls shut on every way off that tab;
- *   - the panel picker is a page opened from Options, and Esc goes back.
+ *   - the panel picker is a page opened from Options, and Esc goes back;
+ *   - a header's hints come most needed first, and one that does not fit is
+ *     left out whole; the panels under it do not say the same keys again,
+ *     and the same pages on a cockpit screen still do;
+ *   - every key a header can say is in help, and H opens help at the part
+ *     about the screen you are on.
  */
 'use strict';
 var H = require('./headless-boot.js');
@@ -350,6 +355,160 @@ G.showHelp = false;
 ok('help has F9 as the switch', /mouse aim on \/ off/.test(help));
 ok('and F10 as F5\'s first tab, not manoeuvre planning', !/F10 Manoeuvre/.test(help) && /F10 F5 on its first tab/.test(help));
 ok('and no longer counts ten screens', !/ten screens/.test(help));
+console.log('--- a header says its keys once, whole, and the rest is in help ---');
+/* Every screen with a header of its own, and the heading help opens at. */
+function onShip(tab) { return function () { G.openShipTab(tab); }; }
+function page(id) { return function () { G.panel = Sc.modeIndexOf ? Sc.modeIndexOf(id) : { node: 8, scanner: 9, panels: 10 }[id]; }; }
+var SCREENS = [
+  ['orbit map', 'THE ORBIT MAP', function () { key('F2'); }],
+  ['navigation', 'NAVIGATION', function () { key('F3'); }],
+  ['comms', 'COMMS', function () { key('F4'); G.commsSel = 0; }],
+  ['ship & cargo', 'THE HOLD', onShip('status')],
+  ['weapons', 'WEAPONS', onShip('weapons')],
+  ['fleet', 'FLEET', onShip('fleet')],
+  ['survey', 'THE SCANNER', onShip('survey')],
+  ['notes', 'NOTES', onShip('notes')],
+  ['decks', 'DECKS', onShip('decks')],
+  ['galaxy', 'THE GALAXY MAP', function () { key('F6'); }],
+  ['missions', 'MISSIONS', function () { key('F7'); }],
+  ['jump', 'SLIPSPACE', function () { key('F8'); }],
+  ['scanner', 'THE SCANNER', page('scanner')],
+  ['node planner', 'MANOEUVRE NODES', page('node')],
+  ['re-entry', 'RE-ENTRY TARGETING', function () { page('node')(); G.reentryUI.open = true; }],
+  ['cockpit panels', 'COCKPIT PANELS', page('panels')]
+];
+function clearAll() { G.reentryUI.open = false; G.showHelp = false; cockpit(); }
+function hintBoxes() { return (H.textBoxes || []).filter(function (b) { return b.y0 < 26 && b.y1 < 30; }); }
+/* A hint is a key and what it does: ['Enter', 'hail']. */
+function said1(h) { return (h[0] + ' ' + h[1]).trim(); }
+var everyHint = {};
+['flying', 'docked'].forEach(function (where) {
+  if (where === 'docked') dock(); else fly();
+  SCREENS.forEach(function (sc) {
+    var shownBy = {}, full = null, bad = [];
+    [[1600, 900], [1280, 720], [900, 600], [760, 640]].forEach(function (d) {
+      clearAll(); size(d[0], d[1]); G.modeHints = null; sc[2](); H.frame(16); H.frame(16);
+      var hints = G.modeHints || [], top = hintBoxes();
+      var right = top.filter(function (b) { return hints.length && b.s.indexOf(said1(hints[0])) === 0 && b.x1 > d[0] - 40; })[0];
+      if (!hints.length) { bad.push(d.join('x') + ' no hints'); return; }
+      if (!right) { bad.push(d.join('x') + ' nothing drawn: ' + top.map(function (b) { return b.s; }).join(' / ')); return; }
+      var parts = right.s.split(/\s+·\s+/), want = hints.map(said1);
+      if (/…/.test(right.s)) bad.push(d.join('x') + ' cut: ' + right.s);
+      if (parts.join('|') !== want.slice(0, parts.length).join('|')) bad.push(d.join('x') + ' not the first of the list: ' + right.s);
+      var title = top.filter(function (b) { return b !== right && b.x0 < 40; })[0];
+      if (title && title.x1 > right.x0) bad.push(d.join('x') + ' over the title');
+      shownBy[d[0]] = parts.length; full = hints;
+    });
+    ok(where + ', ' + sc[0] + ': its hints are the first of its list, whole, at every size', bad.length === 0, bad.join(' ; ') || JSON.stringify(shownBy));
+    if (full) everyHint[sc[1]] = (everyHint[sc[1]] || []).concat(full);
+  });
+});
+clearAll(); fly(); size(1600, 900);
+
+/* Help, by section. */
+G.showHelp = true; H.frame(16); G.showHelp = false;
+var lines = G.helpLines || [], sect = {}, cur = null;
+lines.forEach(function (l) {
+  if (!l[0] && !l[1]) { cur = null; return; }
+  if (cur === null) { cur = l[0].split('  ')[0]; sect[cur] = ''; return; }
+  sect[cur] += ' ' + l[0] + ' ' + l[1];
+});
+/* '⇧Y' is Shift+Y, '↑↓' is two keys, 'R/M/B' is three. */
+function keysOf(k) {
+  return k.replace(/⇧/g, 'Shift+').replace(/([↑↓←→])/g, ' $1 ').split(/[\s\/,]+|\bor\b/).filter(function (t) { return t && t !== '+'; });
+}
+Object.keys(everyHint).forEach(function (name) {
+  var has = {}; keysOf((sect[name] || '') + ' ' + (sect['SCREENS'] || '')).forEach(function (t) { has[t.toLowerCase()] = 1; });
+  var missing = [];
+  everyHint[name].forEach(function (h) { keysOf(h[0]).forEach(function (t) { if (!has[t.toLowerCase()] && missing.indexOf(t) < 0) missing.push(t); }); });
+  ok('help, ' + name + ': has every key that header can say', sect[name] !== undefined && missing.length === 0, missing.join(' ') || undefined);
+});
+
+/* H. */
+[[1600, 900], [1280, 720], [760, 640]].forEach(function (d) {
+  var bad = [];
+  SCREENS.forEach(function (sc) {
+    clearAll(); size(d[0], d[1]); sc[2](); H.frame(16); G.helpPage = 3; key('h'); H.frame(16);
+    var there = G.showHelp && texts(new RegExp('^' + sc[1].replace(/[-&]/g, '.') + '(  |$)')).length > 0;
+    if (!there) bad.push(sc[0] + ' (page ' + G.helpPage + ')');
+    key('h'); H.frame(16); if (G.showHelp) bad.push(sc[0] + ' will not close');
+  });
+  ok(d.join('x') + ': H opens help at the page about the screen you are on', bad.length === 0, bad.join(', '));
+  clearAll(); G.helpPage = 3; key('h'); H.frame(16);
+  ok(d.join('x') + ': and from the cockpit at the first', G.showHelp && G.helpPage === 0, String(G.helpPage));
+  key('PageDown'); H.frame(16); ok(d.join('x') + ': the page still turns', G.helpPages < 2 || G.helpPage === 1, G.helpPage + ' of ' + G.helpPages);
+  key('h');
+});
+/* H beside a ground port's cabinet still forces it, and the page says so. */
+(function () {
+  clearAll(); size(1600, 900);
+  var port = G.sys.ports.filter(function (p) { return p.surface && global.Gen.controlFor(p, G.sys); })[0];
+  if (!port) { ok('(no ground port in this system)', true); return; }
+  var inR = Sim.controlInRange, clr = Combat.isCleared, hack = Combat.hackControl, hit = null;
+  key('F4'); var list = Sc.commsContacts(); G.commsSel = -1;
+  Combat.isCleared = function () { return false; };
+  Combat.hackControl = function (g, p) { hit = p; return { ok: false }; };
+  try {
+    var real = Sc.commsContacts, at = -1;
+    list.forEach(function (c, k) { if (at < 0 && c.kind === 'station' && c.obj.surface) at = k; });
+    if (at < 0) { ok('(no ground port on the channel list from here)', true); return; }
+    G.commsSel = at;
+    Sim.controlInRange = function () { return true; };
+    H.frame(16); ok('beside a ground port the header says H forces it', texts(/H force the panel/).length === 1 && texts(/^H help/).length === 0, texts(/H (force|help)/).join(' | '));
+    key('h'); ok('and H does', hit === list[at].obj && !G.showHelp);
+    hit = null; Sim.controlInRange = function () { return false; };
+    H.frame(16); key('h'); ok('out of its reach H is help', hit === null && G.showHelp);
+  } finally { Sim.controlInRange = inR; Combat.isCleared = clr; Combat.hackControl = hack; clearAll(); }
+})();
+
+/* What the panels no longer repeat, and what they keep. */
+clearAll(); fly(); G.navTarget = null; G.node = null;
+key('F3'); H.frame(16);
+ok('NAV: the panels do not say the header\'s keys again', texts(/\[ \] cycle    L|T then T again|engage cruise drive|\[ and \] step|\[ \] to (pick|lock)/).length === 0, texts(/\[ \]|T then/).join(' | '));
+ok('and keep what only they say', texts(/any burn cancels/).length === 1 && texts(/Shift\+T  match orbit/).length === 1);
+G.navTarget = { kind: 'body', id: G.sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0].id }; H.frame(16);
+ok('nor with a world locked', texts(/M world \/ system    /).length === 0 && texts(/M world \/ system/).length === 1, texts(/M world/).join(' | '));
+[['F2', 'the orbit map'], [null, 'the node planner']].forEach(function (p) {
+  clearAll(); if (p[0]) key(p[0]); else page('node')(); H.frame(16);
+  ok(p[1] + ': MANOEUVRE does not list the keys again', texts(/^MANOEUVRE$/).length === 1 && texts(/I place\/axis|snap to periapsis|place a node at/).length === 0, texts(/I place|snap to/).join(' | '));
+  ok(p[1] + ': and still says how the axis and the handles work', texts(/pro \/ nor \/ rad \/ time/).length === 1 && texts(/LEFT ALT/).length === 1);
+});
+clearAll(); key('F6'); H.frame(16);
+ok('the chart: no lines of keys at its foot', texts(/PgUp\/PgDn ten/).length <= 1 && texts(/^wheel or \+ \/ − zoom · drag turns/).length === 0 && texts(/^↑↓ or click a star · /).length === 0);
+clearAll(); G.openShipTab('weapons'); H.frame(16);
+ok('the guns board keeps its own instruction', texts(/click a gun: other group/).length === 1);
+dock(); G.openShipTab('status'); H.frame(16);
+ok('docked, SHIP & CARGO says trade, yard and undock once', texts(/B yard/).length === 1 && texts(/U undock/).length === 1 && texts(/F4 trade/).length === 1, texts(/B yard|U undock|\(B\)$/).join(' | '));
+fly();
+/* The same pages on a cockpit screen: nothing but the page tells you. */
+var mfd = {}; (G.dashPageList ? G.dashPageList() : []).forEach(function (p) { mfd[p.id] = p; });
+var cx0 = cv.getContext('2d');
+function stripOf(id) { H.texts = []; cx0.save(); mfd[id].draw(cx0); cx0.restore(); return (H.texts || []).slice(); }
+G.navTarget = null; G.node = null;
+ok('in the cockpit AUTO keeps its strip', !!mfd.auto && stripOf('auto').some(function (t) { return /Z cruise    T then T again/.test(t); }));
+ok('and NAV', !!mfd.target && stripOf('target').some(function (t) { return /\[ \] to lock something/.test(t); }));
+ok('and SHIP', !!mfd.ship && stripOf('ship').some(function (t) { return /T dock    F6 chart/.test(t); }));
+ok('and NODE says where to plan', !!mfd.node && stripOf('node').some(function (t) { return /F2 orbit map to plan/.test(t); }) && stripOf('node').some(function (t) { return /snap to periapsis/.test(t); }));
+clearAll();
+
+console.log('--- words that ran out of their panels ---');
+[[1600, 900], [1280, 720]].forEach(function (d) {
+  var tag = d.join('x'); clearAll(); size(d[0], d[1]); key('F2'); H.frame(16);
+  var head = at(/^BODIES/), say = at(/click views/), listW = Math.min(230, d[0] * 0.24);
+  ok(tag + ': the list of bodies says what a click does, inside its box', !!head && !!say && say.x0 >= d[0] - listW - 10 && say.x1 <= d[0] - 10 - 4 && !/…/.test(say.s) && /again locks/.test(say.s), say && say.s);
+  clearAll(); key('F6'); H.frame(16);
+  var n = G.starMap.list.length, over = [], seen = 0, met = 0, seenWas = G.visited;
+  for (var k = 0; k < Math.min(n, 12); k++) {
+    G.starMap.sel = k; H.frame(16);
+    var right = d[0] / 2 + Math.min(1080, d[0] - 40) / 2;
+    (H.textBoxes || []).forEach(function (b) { if (b.x0 > d[0] / 2 && b.y0 > 60 && b.y1 < d[1] - 40 && b.x1 > right - 4) over.push(b.s); });
+    var all = (H.texts || []).join(' ');
+    if (/remote spectroscopy/.test(all)) { seen++; if (!/nothing on the ground/.test(all)) over.push('spectroscopy cut'); }
+    if (texts(/^\[Fe\/H\]/).length) { met++; if (texts(/^\[Fe\/H\].*…$/).length) over.push(texts(/^\[Fe\/H\]/)[0]); }
+  }
+  ok(tag + ': the chart\'s readout stays in its panel', seen > 0 && met > 0 && over.length === 0, over.slice(0, 2).join(' | ') || seen + ' by spectroscope, ' + met + ' metal lines');
+});
+clearAll(); size(1600, 900);
 ok('no frame fell back to the cockpit for want of a page', !fellBack);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

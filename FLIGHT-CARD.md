@@ -22,9 +22,9 @@ ends them early, and you still get the picker and the *Patience*. A career
 started with an explicit difficulty and focus (`Game.newGame(seed, {…})`)
 has no lessons: it is taken at its word.
 
-**Press `H` in game for the authoritative control list** — it is generated from the
-real bindings, so it cannot drift from what the code actually does. What follows is
-a suggested route through the features, not a manual.
+**Press `H` in game for the authoritative control list.** On a screen it opens at
+the part about that screen; the wheel, or `PgUp` and `PgDn`, turn its pages. What
+follows is a suggested route through the features, not a manual.
 
 ---
 
@@ -40,8 +40,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F2` | Orbit map — the boot view: system from outside, orbit lines on. **Manoeuvre nodes are planned here:** `I` place / cycle axis, `−` `=` adjust (Shift fine, Ctrl coarse), `;` `'` snap to peri / apo, `\` fly it (again to stand down), `Shift+I` clear |
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
-| `F5` | Ship status & inventory. `Tab` walks its tabs (`Shift`+`Tab` back): **ship & cargo**, weapons, fleet, survey, notes, decks |
-| `B` *docked* | **The yard**, in a window of its own over whatever you were looking at: FITTING, BUY, HULLS, CREW, FLEET, INDUSTRY, and MODULES where crates are sold. The F5 page has a button for it too, named for the port, and the hull and crew counters on a concourse open it on their tab. `↑` `↓` move the cursor down the list, `PgUp` `PgDn` a page, `Home` `End` the ends, the wheel scrolls; `←` `→` or `Tab` / `Shift`+`Tab` change tab; `Enter` does what a click on the row does, on a row you chose: where the window or a changed list left the cursor (it is pale there, gold where you put it) the first `Enter` says which row it is on and the second presses it. What the yard answers is printed in the window, at the foot of the list. The card beside the list (under it in a small window) says the whole of the row the cursor is on, with its picture where it has one. `Esc` closes a card first, then the window; `B` closes it too. In flight `B` is still the missile. |
+| `F5` | Your ship. `Tab` walks its tabs (`Shift`+`Tab` back): **ship & cargo**, weapons, fleet, survey, notes, decks |
+| `B` *docked* | **The yard**, in a window of its own over whatever you were looking at: FITTING, BUY, HULLS, CREW, FLEET, INDUSTRY, and MODULES where crates are sold. The F5 page has a button for it too, named for the port, and the hull and crew counters on a concourse open it on their tab. `↑` `↓` move the cursor down the list, `PgUp` `PgDn` a page, `Home` `End` the ends, the wheel scrolls; `←` `→` or `Tab` / `Shift`+`Tab` change tab; `Enter` does what a click on the row does, on a row you chose: where the window or a changed list left the cursor (it is pale there, gold where you put it) the first `Enter` says which row it is on and the second presses it. What the yard answers is printed in the window, at the foot of the list. The card beside the list (under it in a small window) says the whole of the row the cursor is on, with its picture where it has one. Repairs come first when she is hurt; paying off a bounty and bribing the harbourmaster are the last rows of each tab, under **DOCKSIDE**. `Esc` closes a card first, then the window; `B` closes it too. In flight `B` is still the missile. |
 | F5 → **NOTES** | Your notepad, who owes whom, and the ship's log. `Enter` or a click writes, `Esc` stops. **Copy and paste:** select with `Shift`+arrows (and `Home`, `End`, `PgUp`, `PgDn`), a drag, a `Shift`+click, or `Ctrl`+`A`; then `Ctrl`+`C`, `Ctrl`+`X`, `Ctrl`+`V`, or the **CUT**, **COPY** and **PASTE** buttons over the page. `Ctrl`+`Z` puts back the last selection you took out |
 | *Anywhere you type* | `Ctrl`+`C`, `X` and `V` work on every typed line as well: pilot, ship and save names, a registration, a new career's seed, messages, and calls and letters on the FTL radio, where `Ctrl`+`C` on an open letter copies the letter. One line has one selection, all of it (`Ctrl`+`A`). **It is the game's own clipboard:** text from another program can't be pasted in, and text copied here can't be pasted outside. It lasts until you close the game, and carries over to another career |
 | F5 → **FLEET** | Every ship you own, read-only on a ship with a fleet room (it says where that is), and live from the seat of a small ship, whose fleet console is beside you: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
@@ -52,7 +52,7 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
 | *On foot, at a station:* `E` at a console behind the shops | Through a door marked **SERVICE**, in the cargo hall by the freight office or in the concourse between the counters. The **reactor control console** reads the reactor's load and how long its fissiles will last; the **station administration console** turns a page each press: traffic, arrivals, market, harbour master, staff. The low hatch in each of those two rooms is the **cable crawl** between them: hold `Ctrl` or `C` to crouch in |
 | `Shift`+`Y` *in the seat* | **Fold her wings, or open them.** Four hulls have the hinges: the Heron Heavy Shuttle, Enforcer and Syndicate Heavy (▲ up) and the Corsair Runner (▶◀ in). Six seconds; press again part-way and they turn round. In flight, docked or landed. It changes her shape and nothing else. Also a button on F5 → SHIP & CARGO |
-| `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
+| `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; a drag turns it, `Shift`+drag or a right-drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |
 | `F9` | Mouse aim on / off, wherever you are. On, the mouse points the nose; off, it turns your head. Its sensitivity is in Options |
@@ -68,7 +68,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
 `1`–`0` do the same as `F1`–`F10`, for browsers with opinions about F1 and F5. `Esc`
-always comes back to the cockpit. **The icon bar along the bottom is clickable,
+always comes back to the cockpit. Each screen says its keys once, along the top, the
+ones you need most first; a narrow window shows fewer, and `H` has them all. **The icon bar along the bottom is clickable,
 and so is everything on a screen** — the nav list, the star chart, the eject
 buttons.
 
@@ -560,7 +561,9 @@ robbed at all. Wanted means police shoot on sight and that faction's stations
 refuse you dock (surface pads still work — the smuggler's route). Pay the
 bounty off at 160% somewhere that still takes your calls.
 
-**Forcing a ground panel (`F4` → pick a port → `H`).** A surface port's doors
+**Forcing a ground panel (`F4` → pick a port → `H`).** (Beside its cabinet, and
+not cleared there; the page's header says `H force the panel` when it will. Anywhere
+else `H` is help.) A surface port's doors
 are not commanded on the port. They answer to a control cabinet standing out
 on the rock beside the works, and it is exposed — you can set down next to it,
 and so can somebody who was never granted anything. Standing decides whether
