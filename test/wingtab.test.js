@@ -442,7 +442,18 @@ function ord(id) { return FD.orders(G, gull, G.t).filter(function (o) { return o
 var ord0 = ord('send:' + home9);
 var of12 = ord('wing:follow');
 check('Follow me is on her list of orders', !!of12 && of12.ok && of12.label === 'FOLLOW ME', of12 && of12.detail);
-check('and is drawn there', H.texts.indexOf('FOLLOW ME') >= 0 && H.texts.indexOf('ON YOUR WING') >= 0);
+/* The list is longer than its column and is drawn about the row picked
+ * (screens.js drawFleetBody). With 15 ports to send her to, Follow me was
+ * in sight with the first row picked; the sea terminals (2026-12-29) made
+ * it 17 in this system and it is two rows below the column's foot. So it
+ * is picked before it is looked for, as you would come to it. */
+(function () {
+  var was = [G.fleetUI.col, G.fleetUI.sel];
+  G.fleetUI.sel = FD.current(G, G.t).map(function (o) { return o.id; }).indexOf('wing:follow');
+  H.frame(16);
+  check('and is drawn there', H.texts.indexOf('FOLLOW ME') >= 0 && H.texts.indexOf('ON YOUR WING') >= 0);
+  G.fleetUI.col = was[0]; G.fleetUI.sel = was[1]; H.frame(16);
+})();
 check('the orders that were there first still lead the list', /^send:/.test(FD.orders(G, gull, G.t)[0].id), FD.orders(G, gull, G.t)[0].id);
 check('with a wing to form, the formations are offered', !!ord('form:' + Wing.FORMATIONS[0].id) && !!ord('form:wider') && !!ord('form:closer'));
 var list12 = FD.current(G, G.t), at12 = list12.map(function (o) { return o.id; }).indexOf('wing:follow');
