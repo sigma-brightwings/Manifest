@@ -179,14 +179,18 @@ ov = F.overview(G, G.sys, G.t);
 check('undocked: nothing is "berthed here", and the flying row says in flight',
       ov.ships.every(function (r) { return !r.berthedHere; }) && /^in flight/.test(ov.flying.where), ov.flying.where);
 
-/* Tab cycles to it (main.js), after SURVEY. */
-G.shipTab = 'survey';
+/* Tab cycles to it (Screens.SHIP_TABS), after WEAPONS since 2027-01-01. */
+G.shipTab = 'weapons';
 key('Tab');
-check('Tab goes from SURVEY to FLEET', G.shipTab === 'fleet', G.shipTab);
+check('Tab goes from WEAPONS to FLEET', G.shipTab === 'fleet', G.shipTab);
+key('Tab');
+check('...then SURVEY', G.shipTab === 'survey', G.shipTab);
+key('Tab');
+check('...then NOTES', G.shipTab === 'notes', G.shipTab);
 key('Tab');
 check('...then DECKS, her deck map (2026-12-22)', G.shipTab === 'decks', G.shipTab);
 key('Tab');
-check('...and round to STATUS', G.shipTab === 'status', G.shipTab);
+check('...and round to SHIP & CARGO', G.shipTab === 'status', G.shipTab);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

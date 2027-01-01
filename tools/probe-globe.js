@@ -25,7 +25,7 @@ G.lock = w; G.focus = w; G.navTarget = { kind: 'body', id: w.id };
 const skey = Sv.keyOf(G, w.id);
 G.surveys = G.surveys || {};
 G.surveys[skey] = { key: skey, cov: 0.67, covM: 0.67, cells: packed, cellsM: packed, t: G.t || 0, grade: 2 };
-G.panel = 11;
+G.panel = 9;
 G.scanUI = { layer: 'res', filter: 0, lines: false, style: 0, sweep: 1, zoom: 0, plane: 'xy', base: 1 };
 const press = async (k, code) => {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: code, bubbles: true }));

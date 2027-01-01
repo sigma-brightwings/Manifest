@@ -30,7 +30,7 @@ const lock = (b, swept) => {
   G.surveys = G.surveys || {};
   G.surveys[key] = swept ? { key, cov: 0, covM: 1, cells: '', cellsM: full, t: G.t || 0, grade: 0 } : undefined;
 };
-G.panel = 11;
+G.panel = 9;
 async function cut(b, g, m, tag, plane) {
   if (!b) { out.push(tag + ': none in ' + G.sys.name); return; }
   grav = g; mag = m;
