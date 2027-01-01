@@ -40,46 +40,36 @@ before they update.
 
 ## Unreleased
 
-### Added (2027-01-01, ships with something to do)
+### Added (2027-01-01, music)
 
-- **Ships in the roads are alive.** Most ships you ever see are waiting for a
-  berth, and they used to hang there like cut-outs. Now they shift their
-  station under their own drives, move over if you are about to pass too
-  close (and may tell you what they think of it), and clear out when there is
-  shooting nearby. Some turn to look when you come in close.
-- **Captains show what they think of you.** One who is fond of you rocks her
-  wings as you pass. One you have wronged, or whose flag has a price on you,
-  edges off and keeps her nose on you.
-- **It depends who she is.** Every rule reads the captain's own temper: the
-  nervous go early and go far, the brave stay put.
-- **Patrols move on.** A patrol that had read your papers used to sit off your
-  beam until you docked. Now she looks over another ship or two, then goes
-  back to her beat. The contacts panel says which.
-- **Attackers circle you** at their gun range with their noses on you, where
-  they used to stop dead at six kilometres. Crossing you makes them a little
-  harder to hit, and their own shooting a little worse.
-- Timetables, berths and markets are untouched: a ship is always back on her
-  timetable before her berth comes free.
-- **Saves:** existing careers carry on. None of this is saved.
+- **The game has a score.** Four slow, lonely tracks made out of the
+  trailer's music: *Coasting* (the theme, at a third of its speed),
+  *Callsign* (a beacon calling, and the turning figure losing notes each time
+  round), *Nobody on This Channel* (D going to D minor, and an open channel's
+  hiss) and *Far Side* (the raised fourth, held). Each lasts a couple of
+  minutes and is followed by a minute or two of quiet.
+- **It stands aside.** It fades out while somebody with guns is on you and
+  for twenty seconds after, and in a station's bar, which has its own band.
+- **Options, SOUND: Music and Music track.** Music is its own level, under
+  Volume; 0% is the game as it was. Choosing a track plays it there and then.
+- No audio files: like every other sound it is synthesised as it plays
+  (`src/music.js`). `node tools/render-music.js <folder>` writes the tracks
+  out as .wav files.
 
-### Added (2027-01-01, hands for the ship beside you)
+**Saves:** unaffected. The two new settings are kept with the other
+preferences.
 
-- **Hire for a ship you aren't flying.** With another ship of yours berthed
-  at the same port, the shipyard's CREW tab asks at the top which one you are
-  hiring for, and everything on the page is then about her: who she has, what
-  she still wants, and who will sign. The FLEET tab has HIRE CREW FOR HER on
-  each ship berthed with you, and someone you talk into signing in the
-  concourse asks which ship.
-- **Move a hand across.** Anyone aboard one of them can change ships from the
-  same page, free.
-- The tutorial's wording follows: her pilot no longer has to be signed from
-  her own deck.
+### Fixed (2027-01-01, controls nothing told you about)
 
-### Fixed (2027-01-01)
+- **Help (`H`) lists five working keys that were written down nowhere in the
+  game:** `Shift`+`Z` arms the military drive, `Shift`+`X` is silent running,
+  `Shift`+`K` the grav-drive, `G` a tug's grab arms, and `K` the cockpit
+  chrome. Help used to say cockpit chrome had no key.
+- Help sent a docked pilot to `M` for the market. It is `F4`, then `Enter`.
+- In a short window, the highlight on an Options row sits round its words
+  instead of cutting across them, and Vector assist's ON or off is legible.
 
-- **A new hand isn't owed for days before signing on.** A ship's wage clock is
-  brought up to date when somebody joins her.
-- **Saves:** existing careers carry on.
+**Saves:** unaffected.
 
 ### Fixed (2027-01-01, a platform down from a high bay door)
 
@@ -96,7 +86,6 @@ before they update.
   at a 2.8 km spine, 102 to 117 s at a 2.1 km navy cylinder.
 - **Saves:** unaffected. A ship saved at a berth is where she was.
 
-
 ### Fixed (2027-01-01, no long taxi across a ring's bay)
 
 - **At a ring station she stands straight in from her door again.** The
@@ -106,7 +95,6 @@ before they update.
   their side walls are near, and the covered walkways are built to them.
 - **Saves:** unaffected. A ship saved at a ring is at the new spot when it
   loads.
-
 
 ### Changed (2027-01-01, fewer screens)
 
@@ -163,7 +151,6 @@ before is gone.
 ### Saves (2027-01-01, fewer screens)
 
 Unaffected. Nothing new is saved and the save version is unchanged (6).
-
 
 ### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
 
@@ -233,6 +220,47 @@ Unaffected. Nothing new is saved and the save version is unchanged (6).
 Nothing new is saved and the save version is unchanged (6). The old
 equipment ids still load and still mean the same guns.
 
+### Added (2027-01-01, ships with something to do)
+
+- **Ships in the roads are alive.** Most ships you ever see are waiting for a
+  berth, and they used to hang there like cut-outs. Now they shift their
+  station under their own drives, move over if you are about to pass too
+  close (and may tell you what they think of it), and clear out when there is
+  shooting nearby. Some turn to look when you come in close.
+- **Captains show what they think of you.** One who is fond of you rocks her
+  wings as you pass. One you have wronged, or whose flag has a price on you,
+  edges off and keeps her nose on you.
+- **It depends who she is.** Every rule reads the captain's own temper: the
+  nervous go early and go far, the brave stay put.
+- **Patrols move on.** A patrol that had read your papers used to sit off your
+  beam until you docked. Now she looks over another ship or two, then goes
+  back to her beat. The contacts panel says which.
+- **Attackers circle you** at their gun range with their noses on you, where
+  they used to stop dead at six kilometres. Crossing you makes them a little
+  harder to hit, and their own shooting a little worse.
+- Timetables, berths and markets are untouched: a ship is always back on her
+  timetable before her berth comes free.
+- **Saves:** existing careers carry on. None of this is saved.
+
+### Added (2027-01-01, hands for the ship beside you)
+
+- **Hire for a ship you aren't flying.** With another ship of yours berthed
+  at the same port, the shipyard's CREW tab asks at the top which one you are
+  hiring for, and everything on the page is then about her: who she has, what
+  she still wants, and who will sign. The FLEET tab has HIRE CREW FOR HER on
+  each ship berthed with you, and someone you talk into signing in the
+  concourse asks which ship.
+- **Move a hand across.** Anyone aboard one of them can change ships from the
+  same page, free.
+- The tutorial's wording follows: her pilot no longer has to be signed from
+  her own deck.
+
+### Fixed (2027-01-01)
+
+- **A new hand isn't owed for days before signing on.** A ship's wage clock is
+  brought up to date when somebody joins her.
+- **Saves:** existing careers carry on.
+
 ### Changed (2026-12-31, the yard has a window of its own)
 
 The yard was the lower right of the F5 ship page: a narrow list in small
@@ -291,7 +319,6 @@ smaller type.
 
 **Saves:** unaffected. The window is screen state and is not written;
 no new saved field, save version stays 6.
-
 
 ### Added (2027-01-01, spare reactor power speeds a survey)
 

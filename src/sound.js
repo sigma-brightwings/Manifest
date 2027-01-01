@@ -451,7 +451,15 @@
    * happening, and that is how 'alarm' and 'blip' stayed missing. */
   function has(name) { return Object.prototype.hasOwnProperty.call(FX, name); }
 
-  var Sound = { fx: fx, thrust: thrust, poke: poke, setVolume: setVolume,
+  /* Where the score plugs in (music.js, 2027-01-01): this context and this
+   * master, so Volume and Mute are over the music too. Null until the first
+   * keypress has woken the context, since a note written on a stopped clock
+   * sounds when it starts, all of them together. */
+  function bus() {
+    return enabled && ctx && ctx.state === 'running' ? { ctx: ctx, out: master } : null;
+  }
+
+  var Sound = { fx: fx, bus: bus, thrust: thrust, poke: poke, setVolume: setVolume,
                 mute: mute, has: has, ambience: ambience, AMB: AMB, SHOT_VOICE: SHOT_VOICE };
   global.Sound = Sound;
   if (typeof module !== 'undefined' && module.exports) module.exports = Sound;
