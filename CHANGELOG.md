@@ -40,6 +40,64 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
+
+- **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
+  DRIVES, SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS, FITTINGS.
+  Survey equipment has each family on a line of its own (surface and ore
+  survey; gravity, for interiors; atmosphere; magnetic field), classes in
+  order, and each row says its class. A heading with nothing under it at
+  this port is not shown, and the cursor steps over headings: they cannot
+  be chosen or pressed.
+- **The card says what the thing under the cursor would change on your
+  ship**, in signed numbers, green where she gains and red where she
+  loses: hull points, shield, jump reach (on a full tank), top speed in
+  cruise, free reactor power, free fit mass, acceleration and hold. A
+  figure that would not change has no line. On BUY it is buying it; on
+  FITTING, selling it; on HULLS, trading in for her. The figures come from
+  making the purchase on a copy of the ship, by the same code that makes
+  it for real, so the card and the till cannot disagree. A thing you
+  cannot afford still shows them; a thing that will not fit shows none. A
+  hull built to order is set against yours by her papers (hull points and
+  hold), and the card says so.
+- **Your own ship is in view**, from her side, from above and from ahead,
+  with the guns she carries. Beside the window she is at the foot of the
+  card. In a narrow window, where the card is a strip, the YOUR SHIP
+  button on the budget bar (or `V`) turns the strip over to her, and ROW
+  DETAILS (or `V`) turns it back.
+
+### Changed (2027-01-01)
+
+- **The catalogue's SENSORS group is three groups**, the ones the shop is
+  sold under: SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS.
+- **Nothing in the yard's window is printed under 12 px.** The foot with
+  its keys and counter, the tabs, the showroom strip on HULLS and its
+  buttons (the strip is taller for it), the item card, the crate card and
+  the order sheet's NAME field were 10 and 11.
+- **The wheel takes the cursor with it.** Rolling the list no longer
+  leaves the cursor behind on a row out of view: it rests on the nearest
+  row showing, and the first Enter there names the row, as it does
+  anywhere the cursor was not put by you.
+
+### Fixed (2027-01-01)
+
+- **A port's stock listed the same gun two or three times** (three PHOTON
+  PULSE LASER rows at Threshold Dock). Nine guns are kept under their old
+  ids as well as their new ones so that old saves still load, and the
+  shelf was reading every name. It was one gun each time, at one price:
+  one row now.
+- **Enter after the wheel could press a row that was not on the page.**
+- **The wheel turned the list under an open item or crate card.**
+- **Esc held down** shut the card, then the window, then opened the pause
+  menu behind it. One press now shuts one thing.
+- **The order sheet's NAME field stayed up over another tab** and went on
+  taking every key.
+
+### Saves (2027-01-01)
+
+Nothing new is saved and the save version is unchanged (6). The old
+equipment ids still load and still mean the same guns.
+
 ### Changed (2026-12-31, the yard has a window of its own)
 
 The yard was the lower right of the F5 ship page: a narrow list in small
