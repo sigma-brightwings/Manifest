@@ -5486,6 +5486,12 @@
      * And each is cut to what is left of the bar (2026-12-31), so the last
      * one cannot run out of a narrow window. */
     var barX = x + 12, barGap = 16, barEnd = x + pw - 12;
+    /* YOUR SHIP, in a window too narrow for the card to stand beside it
+     * (2027-01-01, see YOUR OWN SHIP IN VIEW): a button at the end of this
+     * bar, which the figures are cut short of. */
+    var shipBtnW = 124;
+    if (!side && pw >= 420) barEnd -= shipBtnW + 10; else if (!side) shipBtnW = 0;
+    if (side) yd.shipView = false;
     function budget(text, ink) {
       var shown = fitText(ctx, text, barEnd - barX);
       if (!shown) return;
@@ -5500,6 +5506,10 @@
     budget('MASS ' + sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t', mTight ? '#ffb86b' : '#7fd6c0');
     budget('SLOTS ' + sum.slots + ' / ' + sum.slotsTotal, MFD_DIM);
     ctx.restore();
+    if (!side && shipBtnW) {
+      btn(ctx, x + pw - 12 - shipBtnW, barY, shipBtnW, 20, yd.shipView ? 'ROW DETAILS (V)' : 'YOUR SHIP (V)',
+          function () { if (G.yard) G.yard.shipView = !G.yard.shipView; }, { font: 12, hot: !!yd.shipView });
+    }
 
     /* The tabs, a row of their own, sharing the window's width. A tab the
      * port will not open is drawn dark and still takes the click, to say
@@ -5708,9 +5718,9 @@
     /* ---- the card ---- */
     var card = side ? { x: x + pw + YARD_GAP, y: y, w: YARD_SIDE_W, h: ph }
                     : { x: x + 12, y: y + ph - footH - inH, w: pw - 24, h: inH };
-    var picture = drawYardCard(ctx, rows[yd.sel] || null, card, side);
+    var picture = drawYardCard(ctx, rows[yd.sel] || null, card, side, !side && yd.shipView && shipBtnW > 0);
 
-    YARD_LAY = { win: { x: x, y: y, w: pw, h: ph },
+    YARD_LAY = { win: { x: x, y: y, w: pw, h: ph }, ship: YARD_SHIP_AT,
                  list: { x: listX, y: listY, w: rowW, h: perPage * pitch },
                  card: card, cardSide: side, cardPicture: picture,
                  cardScrolls: !!frameState('yard-card').over,
@@ -5771,7 +5781,39 @@
    * words go through textFrame, so a row with more to say than the card
    * holds scrolls in a frame rather than printing past its foot.
    * Returns whether a picture was drawn. */
-  function drawYardCard(ctx, r, c, side) {
+  /* ---- YOUR OWN SHIP IN VIEW (2027-01-01) ---------------------------------
+   * The owner's decision of 2026-12-31: the window shows the ship you are
+   * fitting out, from her side with her plan and her front, by the drawing
+   * the hull card already uses (Render.drawHullProfile; a ship of your own
+   * design is a hull like any other to it). She is handed over as the ship
+   * she is, so the guns on her hardpoints are the ones drawn.
+   *
+   * WHERE. Beside the window the card is the window's height and a row's
+   * words fill the top of it: she has the foot, always. Inside a narrow
+   * window the card is a strip five lines high and is where a cut row is
+   * read in full, so it cannot be given up for good: a button on the
+   * budget bar, YOUR SHIP, turns the strip over to her, and ROW DETAILS
+   * turns it back (V does both). The window never opens on her there.
+   * Returns the box she was drawn in, or null. */
+  var YARD_SHIP_AT = null;
+  function drawYardShip(ctx, bx, by, bw, bh, s) {
+    var hid = (s && s.hullId) || 'talon', hull = Combat.HULLS[hid];
+    if (!hull || !Render.drawHullProfile || bw < 80 || bh < 50) return null;
+    ctx.save();
+    ctx.fillStyle = '#030a0f';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = 'rgba(74,151,176,0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = '#7fd6c0';
+    ctx.fillText(fitText(ctx, 'YOUR SHIP  ·  ' + String(hull.name || '').toUpperCase(), bw - 16), bx + 8, by + 16);
+    ctx.restore();
+    var lay = Render.drawHullProfile(ctx, bx + 6, by + 24, bw - 12, bh - 30, hid, s.paint || null, { ship: s, front: true });
+    return lay ? { x: bx, y: by, w: bw, h: bh } : null;
+  }
+
+  function drawYardCard(ctx, r, c, side, shipView) {
     ctx.save();
     ctx.fillStyle = '#06121a';
     ctx.fillRect(c.x, c.y, c.w, c.h);
@@ -5782,10 +5824,20 @@
     if (side && Render.claimOverlay) Render.claimOverlay(c.x, c.y, c.w, c.h);
     var key = G.yardTab + '|' + (r ? r.label : '');
     if (key !== YARD_CARD_KEY) { YARD_CARD_KEY = key; frameState('yard-card').pos = 0; }
-    if (!r) return false;
-
     var pad = side ? 14 : 8;
     var tx = c.x + pad, ty = c.y + pad, tw = c.w - pad * 2, th = c.h - pad * 2;
+    YARD_SHIP_AT = null;
+    if (side) {
+      /* A third of the card, and no more than reads well at its width. */
+      var shipH = Math.max(120, Math.min(190, Math.round(th * 0.3)));
+      YARD_SHIP_AT = drawYardShip(ctx, tx, ty + th - shipH, tw, shipH, G.ship);
+      if (YARD_SHIP_AT) th -= shipH + 10;
+    } else if (shipView) {
+      YARD_SHIP_AT = drawYardShip(ctx, tx - 4, ty - 4, tw + 8, th + 8, G.ship);
+      if (YARD_SHIP_AT) return false;
+    }
+    if (!r) return false;
+
     /* THE PICTURE. Wall clock, as the showroom's: it is a display. */
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     var ikey = r.icon && Render.itemKey ? Render.itemKey(r.icon) : null;
@@ -5929,6 +5981,9 @@
       if (yardSetTab(ids[(at + dir + ids.length) % ids.length])) yd.follow = true;
       return true;
     }
+    /* V: the strip is the ship's, or the row's (2027-01-01). Only where
+     * there is a button for it; beside the window she is always in view. */
+    if (key === 'v' && !e.repeat && YARD_LAY && !YARD_LAY.cardSide) { yd.shipView = !yd.shipView; return true; }
     if (key === 'enter') {
       var r = rows[sel];
       if (!r || e.repeat) return true;

@@ -398,7 +398,86 @@ if (shipyard) {
 }
 G.closeYard(); dockAt(rich);
 
-/*@C@*/
+/* ======================================================================= */
+/* C. YOUR OWN SHIP IN VIEW. The window shows the ship you are in, from her
+ * side, from above and from ahead, by Render.drawHullProfile: the drawing
+ * the hull card uses, given this ship so she wears her own guns. */
+var R = global.Render, realProfile = R.drawHullProfile, drawn = [];
+R.drawHullProfile = function (c, x, y, w, h, id, paint, opts) {
+  var lay = realProfile.apply(R, arguments);
+  drawn.push({ x: x, y: y, w: w, h: h, id: id, opts: opts || null, lay: lay });
+  return lay;
+};
+function mine() { return drawn.filter(function (d) { return d.opts && d.opts.ship === G.ship; }); }
+function look(tab) { G.closeYard(); G.openYard(tab); H.frame(16); drawn.length = 0; H.frame(16); return Sc.yardLayout(); }
+function within(a, b) { return a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5; }
+
+console.log('\nC1. beside the window, where the card has the room');
+dockAt(rich);
+[[1440, 900], [1280, 720]].forEach(function (dm) {
+  size(dm[0], dm[1]);
+  var tag = dm.join('x');
+  ['fit', 'buy', 'hull', 'crew'].forEach(function (tab) {
+    var L = look(tab), d = mine()[0];
+    ok(tag + ' ' + tab + ': she is drawn, by the hull card\'s drawing, as the ship she is', L.cardSide && mine().length === 1 && d.id === G.ship.hullId && !!d.lay,
+       mine().length + ' drawings');
+    ok(tag + ' ' + tab + ': from her side, from above and from ahead', !!d && !!d.lay && !!d.lay.top && !!d.lay.side && !!d.lay.front && d.opts.front === true);
+    ok(tag + ' ' + tab + ': on the card, in the place the layout gives', !!d && !!L.ship && within(d, L.ship) && within(L.ship, L.card) && d.w >= 200 && d.h >= 90, d ? d.w + 'x' + d.h : '');
+    var title = yardBoxes().filter(function (b) { return /^YOUR SHIP\b/.test(b.s); })[0];
+    ok(tag + ' ' + tab + ': under her name, in type no smaller than 12 px', !!title && title.px >= 12 && title.s.indexOf(Combat.HULLS[G.ship.hullId].name.toUpperCase()) > 0 &&
+       !!d && title.y1 <= d.y + 0.5, title ? title.s : 'no title');
+    /* The card's words keep clear of her. */
+    var words = yardBoxes().filter(function (b) { return b !== title && b.x0 >= L.card.x && b.x1 <= L.card.x + L.card.w; });
+    ok(tag + ' ' + tab + ': and the card\'s words do not run over her', !!L.ship && words.every(function (b) { return b.y1 <= L.ship.y + 0.5 || b.y0 >= L.ship.y + L.ship.h - 0.5; }),
+       L.ship ? words.filter(function (b) { return !(b.y1 <= L.ship.y + 0.5 || b.y0 >= L.ship.y + L.ship.h - 0.5); }).map(function (b) { return b.s; }).slice(0, 2).join(' | ') : 'no place for her');
+  });
+});
+
+console.log('\nC2. in a narrow window, behind a button that says what it is');
+[[1024, 768], [900, 600], [760, 640]].forEach(function (dm) {
+  size(dm[0], dm[1]);
+  var tag = dm.join('x');
+  G.yard && (G.yard.shipView = false);
+  var L = look('buy');
+  var spot = G.hotspots.filter(function (h) { return /^YOUR SHIP/.test(h.hint || ''); })[0];
+  var label = yardBoxes().filter(function (b) { return /^YOUR SHIP/.test(b.s); })[0];
+  ok(tag + ': the card is inside the window and she is not drawn yet', !L.cardSide && mine().length === 0 && !L.ship);
+  ok(tag + ': there is a button for her, labelled, in 12 px, inside the window', !!spot && !!label && label.px >= 12 &&
+     spot.x >= L.win.x && spot.x + spot.w <= L.win.x + L.win.w && spot.y >= L.win.y && spot.y + spot.h <= L.win.y + L.win.h, label ? label.s : 'no label');
+  var clash = label ? yardBoxes().filter(function (b) { return b !== label && b.x0 < spot.x + spot.w && b.x1 > spot.x && b.y0 < spot.y + spot.h && b.y1 > spot.y; }) : [];
+  ok(tag + ': nothing is printed under it', clash.length === 0, clash.map(function (b) { return b.s; }).join(' | '));
+  if (spot) spot.fn();
+  H.frame(16); drawn.length = 0; H.frame(16);
+  L = Sc.yardLayout();
+  var d = mine()[0];
+  ok(tag + ': pressed, she is drawn in the card\'s place, three views', mine().length === 1 && !!d.lay && !!d.lay.front && d.id === G.ship.hullId && !!L.ship && within(d, L.ship) && within(L.ship, L.card),
+     mine().length + ' drawings');
+  var back = G.hotspots.filter(function (h) { return /^ROW DETAILS/.test(h.hint || ''); })[0];
+  ok(tag + ': and the button now says how to have the row\'s card back', !!back && yardBoxes().some(function (b) { return /^ROW DETAILS/.test(b.s) && b.px >= 12; }));
+  H.key('v'); H.frame(16); drawn.length = 0; H.frame(16);
+  ok(tag + ': V does the same as the button: the row\'s card is back', mine().length === 0 && !Sc.yardLayout().ship && yardBoxes().some(function (b) { return /^YOUR SHIP/.test(b.s); }));
+  H.key('v'); H.frame(16); drawn.length = 0; H.frame(16);
+  ok(tag + ': and again shows her', mine().length === 1);
+  H.key('v'); H.frame(16);
+});
+size(1440, 900);
+
+console.log('\nC3. a ship of your own design is drawn the same way');
+var CH = global.CustomHull, SPl = global.ShipPlans;
+var plan = SPl.fromHull('mule').plan; plan.name = 'Test Barge';
+var reg = CH.register(plan);
+ok('(a design is built)', reg.ok && CH.isCustom(reg.id), reg.why || reg.id);
+var wasHull = G.ship.hullId;
+G.ship.hullId = reg.id;
+var Lc = look('fit'), dc = mine()[0];
+ok('she is drawn under her own id, three views, inside the box', !!dc && dc.id === reg.id && !!dc.lay && !!dc.lay.front && !!Lc.ship && within(dc, Lc.ship), dc ? dc.id : 'not drawn');
+ok('and named', yardBoxes().some(function (b) { return /^YOUR SHIP\b.*TEST BARGE/.test(b.s); }));
+G.ship.hullId = wasHull;
+G.closeYard();
+R.drawHullProfile = realProfile;
+
+/*@D@*/
+
 
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
