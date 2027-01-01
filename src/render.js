@@ -14562,6 +14562,75 @@
         break;
       }
     }
+    /* A CURTAIN IS THE BAY'S DOORWAY, NOT THE BAY (2027-01-01). Astra, at a
+     * ring: she came to rest half inside the doorway instead of in the bay.
+     * The anchor of a curtained berth is the sheet of its force field
+     * (Sim.curtainDepth's note, where the same sheet measured as a bay 4 m
+     * deep), and its middle was taken for the middle of the room, so at
+     * every ring, cylinder, spine, skimmer, refinery and fab the stand was
+     * built on the threshold with the hull across it. The room is behind
+     * the sheet: measured straight in at the doorway's own height, 0.27 to
+     * 0.64 radii deep in every one of them, and wider than it is deep/2.
+     *
+     * A QUARTER OF THE WAY IN (CURTAIN_IN): her whole stand is well past the
+     * door at the smallest station there is, and the door is still what is
+     * in front of her. Then the floor there, which at the spines' and
+     * cylinders' upper doors is 0.12 to 0.27 under the sill.
+     *
+     * The yards' curtain bays are carriages (above) and the pods rolled on
+     * their side have pads built in them; neither comes this way. */
+    var onEdge = b.up && Math.abs(b.up[2]) < 0.7;
+    if (!STAND_IN[key] && b.kind === 'curtain' && !onEdge && nrm && Math.abs(nrm[2]) < 0.3) {
+      var nl = Math.sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1]), ux = -nrm[0] / nl, uy = -nrm[1] / nl;
+      var mz = (Math.max(z, b.min[2]) + b.max[2]) / 2, wall = Infinity;
+      var from = [b.mid[0], b.mid[1], mz], into = [ux, uy, 0];
+      for (var tw = 0; tw < T.length; tw += 3) {
+        if (tw % 9000 === 0) yield 0;
+        var hw = boomHit(from, into, T[tw], T[tw + 1], T[tw + 2]);
+        /* The sheet itself, and the frame it hangs in, are not the far wall. */
+        if (hw > 0.01 && hw < wall) wall = hw;
+      }
+      /* Nothing within the boom's reach is as good as its reach. */
+      var dC = Math.min(wall, BOOM_REACH) * CURTAIN_IN;
+      var qx = b.mid[0] + ux * dC, qy = b.mid[1] + uy * dC;
+      yield 0;
+      var dnC = castZ([qx, qy, mz], -1), zC = mz - dnC;
+      /* AND BESIDE ITS SIDE WALL, NOT OUT IN THE MIDDLE OF IT. The covered
+       * walkway off the stand (standWay) is built to a wall on her beam, and
+       * the middle of these rooms is 200 m from one at the smallest station:
+       * every walkway went. So she stands CURTAIN_BY from the nearer side
+       * wall, about what the doorway's own jamb was, or the further one, or
+       * in the middle where there is floor beside neither. */
+      var beside = [];
+      if (isFinite(dnC)) for (var sd = 1; sd >= -1; sd -= 2) {
+        var lat = [-uy * sd, ux * sd, 0], gap = Infinity;
+        /* The nearest of it along the whole of her stand: the rings' rooms
+         * are wedges, and their side walls come in at 31 degrees. */
+        for (var al = -1; al <= 1; al++) {
+          var foot = [qx + ux * al * CURTAIN_ALONG, qy + uy * al * CURTAIN_ALONG, zC + 0.004];
+          for (var tl = 0; tl < T.length; tl += 3) {
+            if (tl % 9000 === 0) yield 0;
+            var hl2 = boomHit(foot, lat, T[tl], T[tl + 1], T[tl + 2]);
+            if (hl2 > 0 && hl2 < gap) gap = hl2;
+          }
+        }
+        if (gap > CURTAIN_BY && gap < BOOM_REACH) beside.push({ by: gap - CURTAIN_BY, lat: lat });
+      }
+      beside.sort(function (p, q) { return Math.abs(p.by - q.by) < 0.005 ? 0 : p.by - q.by; });
+      beside.push({ by: 0, lat: [0, 0, 0] });
+      for (var bs = 0; dC > 0.02 && bs < beside.length; bs++) {
+        var wx = qx + beside[bs].lat[0] * beside[bs].by, wy = qy + beside[bs].lat[1] * beside[bs].by;
+        yield 0;
+        var dnW = castZ([wx, wy, mz], -1), zW = mz - dnW;
+        if (!isFinite(dnW) || Math.abs(zW - zC) > 0.004) continue;
+        if (!(castZ([wx, wy, zW + 1e-4], 1) >= mz - zW)) continue;
+        /* ...and the sill she comes in over (Sim.orbitalPath), and how far
+         * round her is open (Sim.berthRoom). */
+        STAND_IN[key] = [wx - b.mid[0], wy - b.mid[1], z, Math.min(dC * 0.8, CURTAIN_BY * 0.95)];
+        z = zW;
+        break;
+      }
+    }
     DECK[key] = z;
     return z;
   }
@@ -14700,6 +14769,15 @@
   /* 0.02 radii: 84 m at Waypoint Dock's size, three hull lengths - the
    * stand clear of the wall's foot and the door's lamps. */
   var STAND_IN_LEAD = 0.02;
+  /* How much of the room behind a curtain she is brought in by. */
+  var CURTAIN_IN = 0.25;
+  /* Radii from its side wall. The stand is 37 m to the outside of its kerb
+   * and a walkway is 9 to 50 m long (standWay), so this fits the stand at
+   * the smallest station (1.29 km) and gives every one from 1.5 to 2.8 km
+   * with a square side wall its walkway, where the doorway's jamb gave them
+   * from 1.8. */
+  var CURTAIN_BY = 0.031;
+  var CURTAIN_ALONG = 0.043;   // and half its length, at that same station
   function berthStandIn(role, i) {
     var lib = libPort(role), mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb || !mb.length) return null;
@@ -15199,7 +15277,12 @@
      * berths.test.js's buried threshold — which was measured against this
      * exact number — keeps meaning what it measured. */
     var BOOM_LIFT = 0.012;
-    var o = [b.mid[0], b.mid[1], deck + BOOM_LIFT];
+    /* And from her stand where that is in from the box (berthStandIn): from
+     * the middle of a high door at her floor's height it was measured in the
+     * wall under the door, and every one of those bays was refused as too
+     * tight for anyone (2027-01-01). */
+    var inBy = berthStandIn(role, k) || [0, 0];
+    var o = [b.mid[0] + inBy[0], b.mid[1] + inBy[1], deck + BOOM_LIFT];
 
     var T = boomTris(lib, o);
     var d = new Float32Array(BOOM_YAW * BOOM_PITCH);

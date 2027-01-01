@@ -471,6 +471,15 @@
      * answer wherever the art has one. */
     var g = (Gen && Gen.bayGeometry) ? Gen.bayGeometry(port) : null;
     var head = (g && g.ceilZ > g.floorZ) ? (g.ceilZ - g.floorZ) : (b.max[2] - b.min[2]);
+    /* A curtain's box is its doorway, and she stands in the room behind it,
+     * with as much open round her as Render.berthDeck measured (CURTAIN_BY). */
+    var inBy = b.kind === 'curtain' ? standInOf(port, k) : null;
+    if (inBy && inBy.length > 3) {
+      var half = inBy[3];
+      return { x0: b.mid[0] + inBy[0] - half, x1: b.mid[0] + inBy[0] + half,
+               y0: b.mid[1] + inBy[1] - half, y1: b.mid[1] + inBy[1] + half,
+               z0: deck, z1: deck + head };
+    }
     return { x0: b.min[0], x1: b.max[0],
              y0: b.min[1], y1: b.max[1],
              z0: deck, z1: deck + head };
@@ -876,6 +885,10 @@
 
   /* The stand of a high wall door, moved in off its box (Render.berthStandIn),
    * or null. */
+  /* Radii down from a curtained bay's sill to its floor, past which the door
+   * is up a wall and not a step: the steps are 0.001 to 0.004, the walls
+   * 0.12 to 0.27. */
+  var SILL_DROP = 0.03;
   function standInOf(port, i) {
     var R = global.Render;
     if (!R || !R.berthStandIn || !R.portModelFor || !port || port.surface) return null;
@@ -1005,7 +1018,7 @@
     var sol = stationSolidity(port);
     if (sol && R.solidityAt) {
       var cell = R.solidityAt(sol, x, y, z);
-      return cell === R.SOLID_WALL && inLayBy(port, x, y, z) ? R.SOLID_IN : cell;
+      return cell === R.SOLID_WALL && (inLayBy(port, x, y, z) || onCurtainStand(port, x, y, z)) ? R.SOLID_IN : cell;
     }
 
     /* NO MODEL TO VOXELISE — ports.js absent, or a station wearing nothing.
@@ -8926,6 +8939,27 @@
     }
     return false;
   }
+  /* ...AND THE SAME FOR A STAND IN FROM A CURTAIN (2027-01-01; Render.berthDeck,
+   * CURTAIN_BY), which was found by asking the art too: at a small cylinder
+   * her cell has the bay's floor in it, and the sky came back over her on
+   * her own stand. Over its floor, and the last three quarters of the way
+   * to it from the door: under a high door the first of it is the wall. */
+  function onCurtainStand(port, x, y, z) {
+    var Gen = global.Gen, r = port.radius || 1;
+    if (!Gen || !Gen.bayGeometry || !Gen.berthOffset) return false;
+    var g = Gen.bayGeometry(port), n = g ? g.berths : 0;
+    for (var i = 0; i < n; i++) {
+      var sIn = standInOf(port, i);
+      /* A level pad's stand too (levelPads): its slab is in her cell. */
+      if (!sIn || (sIn.length < 4 && !global.Render.berthPad(global.Render.portModelFor(port), i))) continue;
+      var m = Gen.berthOffset(port, i, true), up = (z - m.z - (g.lift || 0)) * r;
+      if (up < -0.01 || up > LAY_ROOM_KM) continue;
+      var dx = x - m.x, dy = y - m.y, L2 = sIn[0] * sIn[0] + sIn[1] * sIn[1];
+      var u = Math.max(0, Math.min(0.75, -(dx * sIn[0] + dy * sIn[1]) / L2));
+      if (Math.hypot(dx + sIn[0] * u, dy + sIn[1] * u) * r < LAY_ROOM_KM) return true;
+    }
+    return false;
+  }
   /* What was planned for this berth while a place was being tried in it. */
   function forgetRail(port, i, role) {
     var mine = port.id + '|' + role + '|' + port.radius + '|' + i + '|';
@@ -10322,6 +10356,18 @@
           p10.carriage = cg.node;
         }
         if (!cg) padLanding(port, berth || 0, p10.through, Ls, stand);
+        /* IN BY THE MIDDLE OF ITS DOORWAY (2027-01-01), now that the stand
+         * of a curtained bay is in the room behind it (Render.berthDeck,
+         * CURTAIN_IN) and not on its threshold: over the sill at the height
+         * she rolls at, and on to her stand. Where the floor is down a wall
+         * from the door she goes on level until she is over it and then
+         * down, as the high wall doors are flown below. */
+        var inBy = !cg ? standInOf(port, berth || 0) : null;
+        if (inBy && inBy.length > 2 && ap && ap.mid) {
+          var overSill = Math.max(stand.z, inBy[2] + stand.z - global.Render.berthDeck(global.Render.portModelFor(port), berth || 0));
+          p10.through.push({ x: ap.mid[0], y: ap.mid[1], z: overSill });
+          if (overSill - stand.z > SILL_DROP) p10.through.push({ x: stand.x, y: stand.y, z: overSill });
+        }
         if (clearTransfer(port, berth || 0, p10)) extraRides(port, p10);
         return p10;
       }
