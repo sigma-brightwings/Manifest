@@ -9543,6 +9543,7 @@
    * part-way is not made right by riding it part-way (see liftcarry.test's
    * sweep for where that still happens). */
   var EXTRA_RIDE_MIN = 0.02;       // radii of travel: less is a step, not a ride
+  var ON_LINE = 0.004;             // radii off the line to a corner that is still on it (spine-l: 0.001)
   var SLAB_NEAR = 0.02;            // radii round a slab that are still its shaft (measured, see below)
   function extraRides(port, p10) {
     p10.rides = null;
@@ -9615,7 +9616,21 @@
        * slab's own footprint, over its own run - the one column of the
        * station that is clear by construction. */
       var cx = (sl.min[0] + sl.max[0]) / 2, cy = (sl.min[1] + sl.max[1]) / 2;
-      var seq = [PA];
+      /* NOT PAST IT AND BACK (2027-01-01). Where the way climbs the shaft by
+       * its far side, the corner it was routed round is beyond the slab's
+       * middle: at the spines she rolled 95 to 150 m past the lift, stopped
+       * and backed up on to it, and off it the other way about. The line to
+       * that corner runs over the middle already, so she stops there. */
+      function over(P, from) {
+        var ax = P.x - from.x, ay = P.y - from.y, l = Math.sqrt(ax * ax + ay * ay);
+        if (l < 1e-6) return false;
+        ax /= l; ay /= l;
+        var t = (cx - from.x) * ax + (cy - from.y) * ay;
+        return t > 0 && t < l && Math.abs((cx - from.x) * ay - (cy - from.y) * ax) < ON_LINE && Math.abs(P.z - from.z) < 1e-4;
+      }
+      var line = [p10[T]].concat(th, [p10[T + 1]]);
+      var skipA = over(PA, line[fi - 1]), skipB = line[fi + 2] ? over(PB, line[fi + 2]) : false;
+      var seq = [skipA ? { x: cx, y: cy, z: PA.z } : PA];
       function add(P) {
         var L0 = seq[seq.length - 1];
         if (Math.abs(L0.x - P.x) + Math.abs(L0.y - P.y) + Math.abs(L0.z - P.z) > 1e-5) seq.push(P);
@@ -9625,7 +9640,7 @@
       var board = seq.length - 1;                  // of seq: the boarding corner
       seq.push({ x: cx, y: cy, z: seB.at.z });
       add({ x: cx, y: cy, z: PB.z });
-      add(PB);
+      if (!skipB) add(PB);
       var added = seq.length - 2;
       th.splice.apply(th, [fi - 1, 2].concat(seq));
       rides.forEach(function (q) { q.at += added; });
@@ -9639,6 +9654,31 @@
       p10.rideSlab = first.slab; p10.rideRun = null; p10.rideFoot = -1;
     }
     p10.rides = rides.length ? rides : null;
+  }
+
+  /* THE PLATFORM UNDER HER BAY'S DOOR (2027-01-01, Render.bayHoists), the
+   * last ride of a way that has one: the leg of the routed way that runs
+   * down its column, found again because the router and the other lifts add
+   * corners before it. She sets down on the deck for the ride and lifts off
+   * it at the foot, by the stops put in here: after the routing, as
+   * extraRides' are, because the router takes a stop part way down a plumb
+   * leg for a corner it can do without. The platform waits at the sill (home
+   * 0), so she is never held for it, and its run is `travel` down. */
+  function bayHoist(port, p10, ho) {
+    var th = p10.through, pl = [p10[ROUTED_TRANSFER_LEG]].concat(th, [p10[ROUTED_TRANSFER_LEG + 1]]);
+    for (var i = pl.length - 3; i >= 1; i--) {
+      var A = pl[i], B = pl[i + 1], on = ho.sill + global.Gen.bayGeometry(port).standoff;
+      if (A.z - B.z < ho.travel * 0.9 || Math.abs(A.x - ho.mid[0]) + Math.abs(A.y - ho.mid[1]) > 1e-6 ||
+          Math.abs(A.x - B.x) + Math.abs(A.y - B.y) > 1e-6) continue;
+      var S = [0, -ho.travel], x = ho.mid[0], y = ho.mid[1];
+      th.splice(i, 0, { x: x, y: y, z: on }, { x: x, y: y, z: on - ho.travel });   // after A, which is th[i - 1]
+      if (!(p10.rideAt >= 1) || !p10.rideS) {
+        p10.rideAt = i + 1; p10.rideMover = ho.node; p10.rideS = S; p10.rideHome = 0;
+        p10.rideSlab = 0; p10.rideRun = null; p10.rideFoot = -1;
+      } else (p10.rides = p10.rides || []).push({ at: i + 1, node: ho.node, S: S, home: 0, slab: 0, run: null });
+      return true;
+    }
+    return false;
   }
 
   /* THE HOIST IS THE RIDE THAT IS SEATED (2026-12-21). A route names one
@@ -10489,9 +10529,26 @@
         if (inBy && inBy.length > 2 && ap && ap.mid) {
           var overSill = Math.max(stand.z, inBy[2] + stand.z - global.Render.berthDeck(global.Render.portModelFor(port), berth || 0));
           p10.through.push({ x: ap.mid[0], y: ap.mid[1], z: overSill });
-          if (overSill - stand.z > SILL_DROP) p10.through.push({ x: stand.x, y: stand.y, z: overSill });
+          /* ...and where the floor is a storey or ten below the sill she
+           * goes down to it on the door's own platform (Render.bayHoists):
+           * out over it, set down on its deck (she comes through the door at
+           * the height her stand holds her, 6.4 m over that at the medium
+           * spine), down, up to that height again and across to her stand,
+           * as she takes every other lift. Flown
+           * down through the air over her stand only where a model has no
+           * room for one, and none of them is short of it. */
+          if (overSill - stand.z > SILL_DROP) {
+            var ho = global.Render.berthHoist ? global.Render.berthHoist(global.Render.portModelFor(port), berth || 0) : null;
+            if (ho) {
+              p10.through.push({ x: ho.mid[0], y: ho.mid[1], z: overSill });
+              p10.through.push({ x: ho.mid[0], y: ho.mid[1], z: stand.z });
+            } else p10.through.push({ x: stand.x, y: stand.y, z: overSill });
+          }
         }
-        if (clearTransfer(port, berth || 0, p10)) extraRides(port, p10);
+        if (clearTransfer(port, berth || 0, p10)) {
+          extraRides(port, p10);
+          if (ho) bayHoist(port, p10, ho);
+        }
         return p10;
       }
     }
@@ -13599,7 +13656,7 @@
     arrivalPath: arrivalPath, arrivalTotal: arrivalTotal,
     /* The transfer leg's phases, the hull along them and the car they send
      * for (2026-11-09) — for the tests that hold the car to its promise. */
-    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, carsLeft: carsLeft, CAR_EARLY: CAR_EARLY,
+    routePhases: routePhases, ridePoint: ridePoint, moverAt: moverAt, carsCalled: carsCalled, carsLeft: carsLeft, CAR_EARLY: CAR_EARLY,
     RIDE_SETTLE: RIDE_SETTLE,
     ARRIVAL_LEGS: ARRIVAL_LEGS,
     ARRIVAL_ENCLOSED_FROM: ARRIVAL_ENCLOSED_FROM,

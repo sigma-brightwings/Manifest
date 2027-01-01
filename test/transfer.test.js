@@ -383,7 +383,7 @@ console.log('--- the airlock, then the lift ---');
    * across: while the hull is boarding, riding and getting off, the car
    * the renderer draws (Render.moverPose, keel at the rail's standoff) has
    * its top at the keel, not above it. It was up to 0.42 radii above. */
-  var seen = {}, rides = 0, above = 0, worstR = 0, worstAt = '';
+  var seen = {}, rides = 0, hoisted = 0, above = 0, worstR = 0, worstAt = '';
   var frame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
   for (var s6 = 0; s6 < gal.stars.length; s6++) {
     var sy6 = Gen.generateSystem(gal.stars[s6].seed, optsFor(gal.stars[s6]));
@@ -397,8 +397,8 @@ console.log('--- the airlock, then the lift ---');
       for (var b = 0; b < g6.berths; b++) {
         var path = Sim.arrivalPath(p, b);
         if (!path || !(path.rideAt >= 1) || !path.rideMover) continue;
-        var mv = lib.movers.filter(function (m) { return m.node === path.rideMover; })[0];
-        var tot = Sim.arrivalTotal(p, b);
+        var tot = Sim.arrivalTotal(p, b), legs6 = Sim.legsFor(p, b), ph6 = Sim.routePhases(path, r);
+        var from6 = tot - legs6[legs6.length - 1].dur;
         for (var el = 0; el <= tot; el += tot / 300) {
           var pose = Sim.arrivalPose(p, sy6, 0, b, el);
           if (!pose || !(pose.ride === 'board' || pose.ride === 'ride' || pose.ride === 'alight')) continue;
@@ -407,9 +407,15 @@ console.log('--- the airlock, then the lift ---');
           Render.setMoverRiders([{ pos: loc, keelKm: g6.standoff }]);
           /* The car's DECK (Render.libPort movers, 2026-11-03), not its box:
            * an inclined car's box top is far over the deck it carries on. */
-          var mvR = (Render.libPort(id).movers || []).filter(function (m) { return m.node === mv.node; })[0] || mv;
+          /* THE LIFT THAT HAS HER (2027-01-01). This held every ride against
+           * the way's named one, and a way may take more: at the cylinders
+           * the arm's car and then the platform under her bay's door. */
+          var on6 = ph6 && Sim.ridePoint(ph6, el - from6);
+          var mvR = (Render.libPort(id).movers || []).filter(function (m) { return on6 && m.node === on6.node; })[0];
+          if (!mvR) continue;              // a slab, drawn as a car and not a mover
+          if (mvR.bay !== undefined) hoisted++;
           var sp = Render.moverPose(mvR, frame, 1);
-          var top = (typeof mvR.deck === 'number' ? mvR.deck : mv.max[2]) + mv.axis[2] * sp;
+          var top = (typeof mvR.deck === 'number' ? mvR.deck : mvR.max[2]) + mvR.axis[2] * sp;
           var gap = (loc.z - g6.standoff) - top;
           rides++;
           if (gap < -0.002) { above++; if (-gap > worstR) { worstR = -gap; worstAt = id + ' b' + b; } }
@@ -419,6 +425,7 @@ console.log('--- the airlock, then the lift ---');
   }
   Render.setMoverRiders([]);
   check('there are ridden lifts to check', rides > 0, rides + ' samples');
+  check('the platforms under the high bay doors among them', hoisted > 100, hoisted + ' samples');
   check('and no car is ever above the keel of the hull it carries', above === 0,
         above + ' above, worst ' + worstR.toFixed(3) + ' radii at ' + worstAt);
 
