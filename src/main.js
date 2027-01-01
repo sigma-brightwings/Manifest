@@ -33429,13 +33429,16 @@
    * that carries a second line under it (the start rows). */
   function menuRow(ctx, box, i, y, label, value, selected, onPick, dim, tall) {
     var x = box.x + 18, rw = box.w - 36, rh = 24 + (tall || 0);
+    /* A row closed up below 24 px comes in from the top and the bottom
+     * alike, so the bar stays on its own words and off the row above. */
+    var ry = y - 15 + Math.round(Math.max(0, -(tall || 0)) * 0.55);
     if (selected) {
       ctx.save();
       ctx.fillStyle = 'rgba(120,190,235,0.16)';
-      ctx.fillRect(x, y - 15, rw, rh);
+      ctx.fillRect(x, ry, rw, rh);
       ctx.strokeStyle = 'rgba(140,210,245,0.5)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y - 14.5, rw - 1, rh - 1);
+      ctx.strokeRect(x + 0.5, ry + 0.5, rw - 1, rh - 1);
       ctx.restore();
     }
     ctx.save();
@@ -33458,7 +33461,7 @@
       ctx.textAlign = 'left';
     }
     ctx.restore();
-    if (onPick) hot(x, y - 15, rw, rh, onPick);
+    if (onPick) hot(x, ry, rw, rh, onPick);
   }
 
   function drawEditField(ctx, box, edit) {

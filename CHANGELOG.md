@@ -983,7 +983,8 @@ built.
 - **Every row of Options can be seen in a small window.** The last ones, the
   key list and the missile mount keys among them, were drawn past the bottom
   of a browser tab on a laptop. The rows close up, and past that the list
-  moves with the cursor.
+  moves with the cursor. The bar on the chosen row stays on its own words
+  when they do.
 - **Options says why it refused a cockpit filter key.** The reason was worked
   out and never drawn.
 - **Vector assist shows whether it is on.** Its name in Options ran under its

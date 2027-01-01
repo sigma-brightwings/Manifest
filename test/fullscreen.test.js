@@ -185,7 +185,7 @@ else {
     global.innerHeight = h; (H.listeners.resize || []).forEach(function (f) { f(); });
     H.boxes = true;
     G.title = null; G.menu = { page: 'options', sel: at, edit: null, note: null };
-    var off = 0, unseen = 0, clash = 0, over = null;
+    var off = 0, unseen = 0, clash = 0, offBar = 0, over = null;
     G.menu.note = G.fullScreen.howOut();
     for (var i = 0; i < rows.length * 2; i++) {
       H.key('ArrowDown'); H.frame(16);
@@ -195,6 +195,10 @@ else {
       else if (hit.some(function (b) { return b.y1 > h - 30 - 24 || b.y0 < 30; })) off++;
       var foot = (H.textBoxes || []).filter(function (b) { return /^up\/down moves/.test(b.s); })[0];
       if (foot && hit.some(function (b) { return b.y1 > foot.y0; })) clash++;
+      /* The bar is where a click lands: round its own words, and not over the
+       * words of the row above. */
+      var bar = hit.length && (G.hotspots || []).filter(function (z) { return z.y <= hit[0].y0 + 6 && z.y + z.h >= hit[0].y1 - 2 && z.w > 400; });
+      if (hit.length && !bar.length) offBar++;
       /* And nothing on the card is written over anything else on it. */
       var card = (H.textBoxes || []).filter(function (b) { return b.x0 >= 540 && b.x1 <= 1060; });
       for (var p = 0; p < card.length && !over; p++) for (var q = p + 1; q < card.length; q++) {
@@ -204,6 +208,7 @@ else {
       G.menu.note = 'Full screen on  -  ' + G.fullScreen.howOut();
     }
     check('at ' + h + ' px every row can be reached and seen', !off && !unseen && !clash, 'off ' + off + ', unseen ' + unseen + ', on the footer ' + clash);
+    check('...and its bar is on its own words', !offBar, offBar + ' rows');
     check('...and nothing on the card is written over anything else', !over, over || '');
     H.boxes = false;
   });
