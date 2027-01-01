@@ -92,6 +92,8 @@
     title: null,
     soundVolume: 0.5,     // matches sound.js's own default, so boot is silent about it
     soundMuted: false,
+    musicVolume: 0.5,     // the score, under the volume above (music.js)
+    musicTrack: 'shuffle',
     trajectory: null,
     trajectoryStale: 0,
     /* The prediction in progress, if any — see advancePrediction. Runtime
@@ -11230,7 +11232,31 @@
    * jump silently carried a decaying orbit straight into the star. */
   var IMPACT_REACTION_SECONDS = 2.5;
 
+  /* THE SCORE STANDS ASIDE for two things: a fight, and a bar, which has a
+   * band of its own (sound.js ambience). A fight is somebody with guns who
+   * means you and is near enough to use them; twenty seconds after the last
+   * of that it comes back, so a lull between passes is not scored. Asked
+   * twice a second, not sixty: it walks the patrols. */
+  var HUSH_RANGE = 200, HUSH_MS = 20000;       // km, and real ms
+  var hushAsk = -1e9, hushUntil = -1e9;
+  function tickMusic() {
+    if (!global.Music) return;
+    var now = performance.now();
+    if (G.title) hushUntil = -1e9;
+    else if (now - hushAsk > 500) {
+      hushAsk = now;
+      var s = G.ship, near = !!(s && G.sys && !s.docked && !s.landed) && (G.sys.patrols || []).some(function (sp) {
+        return sp.live && !sp.dead && !sp.surrendered && Combat.shootsAtYou(sp) && V.dist(sp.live.pos, s.pos) < HUSH_RANGE;
+      });
+      if (near) hushUntil = now + HUSH_MS;
+    }
+    var room = G.walk && !G.walk.ship && !G.walk.outside && G.walk.plan && global.Walk && !G.title ? global.Walk.roomOf(G.walk) : null;
+    global.Music.tick({ title: !!G.title, hush: now < hushUntil || !!(room && global.Sound.AMB[room.kind] && global.Sound.AMB[room.kind].music) });
+  }
+
   function update(dtReal) {
+    /* Above the menu's return: it plays on under Esc and on the title. */
+    tickMusic();
     /* The menu stops the world. Not G.paused — that is the player's own
      * pause and has to still be however they left it when the menu closes —
      * but a genuine early return, so nothing ages, no fuel burns and nobody
@@ -33012,6 +33038,22 @@
       { kind: 'toggle', label: 'Mute', key: '',
         get: function () { return !!G.soundMuted; },
         set: function (v) { G.soundMuted = !!v; applyAudioPrefs(); } },
+      /* The score (music.js, 2027-01-01). Under Volume, not beside it: at 0%
+       * the game is as it was before it had one. Choosing a track plays it
+       * there and then, so the row is also how you hear them. */
+      { kind: 'range', label: 'Music', key: '',
+        get: function () { return G.musicVolume; },
+        set: function (v) { G.musicVolume = clamp01(v); applyAudioPrefs(); },
+        step: 0.1,
+        show: function () { return Math.round(G.musicVolume * 100) + '%'; } },
+      !global.Music ? null :
+      { kind: 'choice', label: 'Music track', key: '',
+        options: ['All of them, with quiet between'].concat(global.Music.TRACKS.map(function (t) { return t.name; })),
+        get: function () { return 1 + global.Music.TRACKS.findIndex(function (t) { return t.id === G.musicTrack; }); },
+        set: function (i) {
+          G.musicTrack = i > 0 && global.Music.TRACKS[i - 1] ? global.Music.TRACKS[i - 1].id : 'shuffle';
+          applyAudioPrefs();
+        } },
 
       /* The key hints are gone from four of these because the keys are gone.
        * A hint naming a binding that no longer exists is worse than no hint:
@@ -33092,8 +33134,7 @@
       { kind: 'toggle', label: 'Flight assist', key: 'Shift+/',
         get: function () { return G.assist; },
         set: function (v) { G.assist = v; } },
-      /* Short enough that its key and ON / off both fit on the row. */
-      { kind: 'toggle', label: 'Vector assist (follows the nose)',
+      { kind: 'toggle', label: 'Vector assist (momentum on the nose)',
         key: 'Shift+]',
         get: function () { return G.vector; },
         set: function (v) { G.vector = v; G.hoverAlt = null; } },
@@ -33192,12 +33233,14 @@
     if (!global.Sound) return;
     global.Sound.setVolume(G.soundMuted ? 0 : G.soundVolume);
     global.Sound.mute(!!G.soundMuted);
+    if (global.Music) { global.Music.setLevel(G.musicVolume); global.Music.choose(G.musicTrack); }
   }
 
   function storePrefs() {
     if (!global.Save || !global.Save.savePrefs) return;
     global.Save.savePrefs({
       soundVolume: G.soundVolume, soundMuted: !!G.soundMuted,
+      musicVolume: G.musicVolume, musicTrack: G.musicTrack,
       showOrbits: !!G.showOrbits, showPrediction: !!G.showPrediction,
       showGrid: !!G.showGrid, showTraffic: !!G.showTraffic,
       fieldLines: G.fieldLines,
@@ -33217,6 +33260,8 @@
     if (p) {
       if (typeof p.soundVolume === 'number') G.soundVolume = clamp01(p.soundVolume);
       if (typeof p.soundMuted === 'boolean') G.soundMuted = p.soundMuted;
+      if (typeof p.musicVolume === 'number' && isFinite(p.musicVolume)) G.musicVolume = clamp01(p.musicVolume);
+      if (global.Music && global.Music.TRACKS.some(function (t) { return t.id === p.musicTrack; })) G.musicTrack = p.musicTrack;
       if (typeof p.showOrbits === 'boolean') G.showOrbits = p.showOrbits;
       if (typeof p.showPrediction === 'boolean') G.showPrediction = p.showPrediction;
       if (typeof p.showGrid === 'boolean') G.showGrid = p.showGrid;
@@ -33429,16 +33474,16 @@
    * that carries a second line under it (the start rows). */
   function menuRow(ctx, box, i, y, label, value, selected, onPick, dim, tall) {
     var x = box.x + 18, rw = box.w - 36, rh = 24 + (tall || 0);
-    /* A row closed up below 24 px comes in from the top and the bottom
-     * alike, so the bar stays on its own words and off the row above. */
-    var ry = y - 15 + Math.round(Math.max(0, -(tall || 0)) * 0.55);
+    /* Round the words, whatever its height: measured down from a fixed 15
+     * above them, a closed-up row's box cut their feet off (2027-01-01). */
+    var top = Math.round(y - 3 - rh / 2);
     if (selected) {
       ctx.save();
       ctx.fillStyle = 'rgba(120,190,235,0.16)';
-      ctx.fillRect(x, ry, rw, rh);
+      ctx.fillRect(x, top, rw, rh);
       ctx.strokeStyle = 'rgba(140,210,245,0.5)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, ry + 0.5, rw - 1, rh - 1);
+      ctx.strokeRect(x + 0.5, top + 0.5, rw - 1, rh - 1);
       ctx.restore();
     }
     ctx.save();
@@ -33461,7 +33506,7 @@
       ctx.textAlign = 'left';
     }
     ctx.restore();
-    if (onPick) hot(x, ry, rw, rh, onPick);
+    if (onPick) hot(x, top, rw, rh, onPick);
   }
 
   function drawEditField(ctx, box, edit) {
@@ -34073,6 +34118,10 @@
       ['', 'is near, or else the world. W and S change it, and so do'],
       ['', 'Shift + = and Shift + - while either of the two is on'],
       ['X', 'cut thrust, and let go of both'],
+      ['Shift+Z', 'military drive armed / shut down: a jump takes half the time, burns'],
+      ['', 'slugs from its own tank and leaves waste. TO DRIVE, on F5, fills it'],
+      ['Shift+K', 'grav-drive on / off: holds her to a rock to land on. Gear down first'],
+      ['G', 'a tug\'s grab arms: take hold of what is in the jaws, or let it go'],
       ['', ''],
       ['ATTITUDE  (where the nose points — independent of the burn above)', ''],
       ['Arrow Up / Down', 'pitch'],
@@ -34091,8 +34140,10 @@
       ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],
       ['O', 'decoy, fired aft at a seeker that is chasing you'],
       ['Shift+O', 'ECM jammer on / off: seekers near you may lose lock, and it runs hot'],
-      ['', 'with F9 mouse aim on: mouse 1 and 2 are the two groups,'],
-      ['', 'and the nose follows the mouse'],
+      ['Shift+X', 'silent running on / off (shroud suite): transponder dark, radiators shut,'],
+      ['', 'so heat builds. Firing, or burning past half throttle, breaks cover'],
+      ['F9', 'mouse aim: the nose follows the mouse, and mouse 1 and 2 are'],
+      ['', 'the two fire groups'],
       ['', 'a beam strips shields, a pulse opens hulls — carry both'],
       ['', 'every shot heats your own hull; a bare one sheds 18/s'],
       ['', 'the turret, once fitted, fires itself at hostiles'],
@@ -34167,7 +34218,7 @@
       ['', 'it changes her shape and nothing else: guns, drag and speed are the same'],
       ['', ''],
       ['TRADE  (jump fuel is a commodity — reach depends where you buy it)', ''],
-      ['M', 'open the trade console while docked'],
+      ['F4, then Enter', 'docked: the port\'s own channel, and Market on it'],
       ['↑ ↓ / ← →', 'select a commodity  ·  sell / buy one tonne'],
       ['Shift + ← →', 'ten tonnes at a time'],
       ['Home / End', 'buy as many as fit  /  sell the lot'],
@@ -34230,6 +34281,7 @@
       ['COCKPIT PANELS  (from Options)', ''],
       ['click', 'a cockpit screen, then the page it should show'],
       ['', 'Esc goes back to Options'],
+      ['', 'TRADE is the page a fitted market survey array reports on'],
       ['', ''],
       ['THE YARD  (B while docked)', ''],
       ['↑ ↓ PgUp PgDn', 'move down the list  ·  Home and End its ends'],
@@ -34313,6 +34365,7 @@
       ['VIEW', ''],
       ['V', 'predicted trajectory'],
       ['`', 'station cutaway on / off (docked, exterior view)'],
+      ['K', 'cockpit chrome: instrument band, band stowed, canopy only'],
       ['Shift+T', 'match orbit with the lock (kill relative velocity)'],
       ['Shift+L', 'follow the lock and hold station off it'],
       ['Shift+M', 'survey instruments on / off  —  off by default; warp held to 500× while on'],
@@ -34355,9 +34408,8 @@
       ['Shift+C', 'CATALOGUE — every item in the game, its icon, numbers and copy'],
       ['', ''],
       ['NOT ON THE KEYBOARD ANY MORE', ''],
-      ['', 'orbit lines, ecliptic grid, traffic, cockpit chrome and render'],
-      ['', 'scale are all in Options (Esc) — they were keys duplicating'],
-      ['', 'settings that were already there'],
+      ['', 'orbit lines, ecliptic grid, traffic and render scale are all in'],
+      ['', 'Options (Esc) — they were keys duplicating settings already there'],
       ['', 'the market is on F4, the channel for the port you are docked at'],
       ['', 'the star map is F6; a new career is Esc, quit to menu'],
       ['', 'manoeuvre nodes — place, nudge, snap, burn — are on the F2 orbit map']

@@ -107,7 +107,7 @@ var GROUPS = {
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js', 'test/linkbuoyplay.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/doorstencil.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
-    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/fewerscreens.test.js', 'test/yardwindow.test.js', 'test/yardshelf.test.js', 'test/stationberths.test.js', 'test/curtainberth.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
+    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/fewerscreens.test.js', 'test/yardwindow.test.js', 'test/yardshelf.test.js', 'test/stationberths.test.js', 'test/curtainberth.test.js', 'test/bayhoist.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
   berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js', 'test/ridetimetable.test.js'],
@@ -164,7 +164,7 @@ var GROUPS = {
     'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/tutorialfleet.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
     'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js', 'test/fleettradewords.test.js', 'test/fleettradeload.test.js',
-    'test/readerrules.test.js', 'test/orbitassist.test.js'
+    'test/readerrules.test.js', 'test/orbitassist.test.js', 'test/music.test.js'
   ]
 };
 

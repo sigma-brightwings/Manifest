@@ -40,6 +40,52 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, music)
+
+- **The game has a score.** Four slow, lonely tracks made out of the
+  trailer's music: *Coasting* (the theme, at a third of its speed),
+  *Callsign* (a beacon calling, and the turning figure losing notes each time
+  round), *Nobody on This Channel* (D going to D minor, and an open channel's
+  hiss) and *Far Side* (the raised fourth, held). Each lasts a couple of
+  minutes and is followed by a minute or two of quiet.
+- **It stands aside.** It fades out while somebody with guns is on you and
+  for twenty seconds after, and in a station's bar, which has its own band.
+- **Options, SOUND: Music and Music track.** Music is its own level, under
+  Volume; 0% is the game as it was. Choosing a track plays it there and then.
+- No audio files: like every other sound it is synthesised as it plays
+  (`src/music.js`). `node tools/render-music.js <folder>` writes the tracks
+  out as .wav files.
+
+**Saves:** unaffected. The two new settings are kept with the other
+preferences.
+
+### Fixed (2027-01-01, controls nothing told you about)
+
+- **Help (`H`) lists five working keys that were written down nowhere in the
+  game:** `Shift`+`Z` arms the military drive, `Shift`+`X` is silent running,
+  `Shift`+`K` the grav-drive, `G` a tug's grab arms, and `K` the cockpit
+  chrome. Help used to say cockpit chrome had no key.
+- Help sent a docked pilot to `M` for the market. It is `F4`, then `Enter`.
+- In a short window, the highlight on an Options row sits round its words
+  instead of cutting across them, and Vector assist's ON or off is legible.
+
+**Saves:** unaffected.
+
+### Fixed (2027-01-01, a platform down from a high bay door)
+
+- **At the spines and the cylinders she no longer falls into her bay.** Those
+  bays have their door high up a wall. The berth fix below moved her berth
+  from the doorway to the floor of the room, and the way in dropped her to it,
+  400 to 490 m in four seconds with nothing under her. Each of those doors
+  now has a platform, level with its sill, on two rails up the wall. She
+  rolls on, rides it down at the other lifts' speed and rolls off to her
+  stand, and leaves the same way. It stays at the floor while she is in.
+- **She stops on the spines' hub lift, not past it.** At the medium and large
+  spines she rolled 95 to 150 m beyond it, stopped and backed up on to it.
+- **The ride takes 15 to 17 s longer** where there is a platform: 110 to 125 s
+  at a 2.8 km spine, 102 to 117 s at a 2.1 km navy cylinder.
+- **Saves:** unaffected. A ship saved at a berth is where she was.
+
 ### Fixed (2027-01-01, no long taxi across a ring's bay)
 
 - **At a ring station she stands straight in from her door again.** The
@@ -270,6 +316,7 @@ no new saved field, save version stays 6.
   the second row of buttons. It is now cut short of them.
 - **Saves:** unaffected. The setting is saved with the ship; an older save
   loads with the boost OFF. The save version is unchanged.
+
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The
@@ -491,6 +538,16 @@ audio. The voices are first numbers and want an ear.
 
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
+
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
 
 ### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
 
@@ -983,12 +1040,9 @@ built.
 - **Every row of Options can be seen in a small window.** The last ones, the
   key list and the missile mount keys among them, were drawn past the bottom
   of a browser tab on a laptop. The rows close up, and past that the list
-  moves with the cursor. The bar on the chosen row stays on its own words
-  when they do.
+  moves with the cursor.
 - **Options says why it refused a cockpit filter key.** The reason was worked
   out and never drawn.
-- **Vector assist shows whether it is on.** Its name in Options ran under its
-  own ON / off. It is now *Vector assist (follows the nose)*.
 
 **Saves**: unaffected. Full screen is kept with this browser's settings, not
 with the career.

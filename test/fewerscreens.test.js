@@ -573,6 +573,14 @@ ok('the pilot\'s scanner does not offer 1/2/3', shown() === 'scanner' && texts(/
 G.showHelp = true; H.frame(16); G.showHelp = false; var HL = G.helpLines;
 ok('help says where the burn keys are, and not "next"', !HL.some(function (l) { return /MANOEUVRE NODES, next/.test(l[1]); }));
 ok('no key label on a Cockpit panels row runs into its words', HL.filter(function (l) { return /Cockpit panels/.test(l[0]); }).length === 0);
+/* Controls that worked and were written down nowhere (2027-01-01): each is on
+ * no screen's hint line, so H is the only place a pilot could learn of it. */
+[['Shift+Z', /military drive/], ['Shift+X', /silent running/], ['Shift+K', /grav-drive/], ['G', /grab arms/], ['K', /cockpit chrome/]].forEach(function (c) {
+  ok('help has ' + c[0], HL.some(function (l) { return l[0] === c[0] && c[1].test(l[1]); }));
+});
+ok('and does not send a docked pilot to M for the market', !HL.some(function (l) { return l[0] === 'M' && /trade console/.test(l[1]); }));
+var chromeWas = G.cockpitChrome || 0; clearAll(); fly(); key('k');
+ok('K is the cockpit chrome, as help says', G.cockpitChrome === (chromeWas + 1) % 3, String(G.cockpitChrome)); key('k'); key('k');
 G.openShipTab('decks'); H.frame(16);
 var dkTitle = at(/^DECKS  ·/), dkRow = G.hotspots.filter(function (h) { return h.hint === 'tab' && dkTitle && h.y > dkTitle.y0 - 2; }).sort(function (a, b) { return a.y - b.y; })[0];
 ok('the first deck\'s row starts below the panel\'s title bar', !!dkRow && dkRow.y >= dkTitle.y1 + 4, dkRow && dkRow.y + ' under ' + dkTitle.y1);

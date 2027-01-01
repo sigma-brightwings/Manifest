@@ -34,6 +34,8 @@
  * the ships holding for a pad: 0.1 km off the edge, and a second ring 0.3 km
  * past that. Aircraft keep AIR_FLOOR_KM of height as well, above a waiting
  * hull's tail and above the hold over an open dome (Sim SEA_HOLD_KM, 90 m).
+ * The one place they go under it is a town's own pad: a shuttle on a run
+ * comes down onto that deck, kilometres from the rig.
  * The column over the pads, where you and every trader come down, has
  * nothing of this in it.
  *
