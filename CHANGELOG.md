@@ -40,6 +40,51 @@ before they update.
 
 ## Unreleased
 
+### Changed (2026-12-31, each kind of gun fires as itself)
+
+Astra: "make individual weapons fire unique to each type of weapon."
+A shot used to say its delivery (one bolt, a burst, a beam) and its
+colour, and every laser made the same one report. Now the particle shows,
+drawn from the same physics its numbers come from.
+
+- **Photon:** a short hard dash that does not stretch as it flies, a
+  lens-spike flash, a clean high note.
+- **Proton:** a bunch that fattens and stretches down its run, leaves on
+  an opening ring, lands as a splash. A buzz with a crack on it. The
+  intermittent linac fires two bolts, its two tubes.
+- **Pion and kaon:** fat and ragged, throwing sparks sideways all the way
+  and dimmer by the far end. A low rough thump.
+- **And it arcs** (Astra: "add arcing bolts of electricity along the
+  length of the blast and which erupt from the surface so struck"). Bolts
+  of electricity crawl along every pion and kaon shot, re-striking a dozen
+  times a second, and erupt across whatever it hits: for a third of a
+  second after a bolt lands, and for as long as a beam is held on.
+- **Muon:** tight and long, its path glowing behind it for a moment, a
+  ring where it lands. A deep thrum with a high ping over it.
+- **How spent a shot looks is how spent it is.** A tracer dims down its
+  run by the gun's own falloff over the share of its reach it covered, the
+  curve the damage uses. A photon arrives as bright as it left.
+- **A beam hums for as long as it is held**, in its particle's voice. It
+  was the pulse's report eight times a second.
+- **The mining laser** wavers like the heat lamp it is and sizzles; **the
+  mining cannon** is one fat shot and its capacitors heard climbing back.
+- **A bootleg emitter sputters**, no two shots the same brightness, and a
+  misfire is now seen: sparks off the housing and no bolt.
+- **Other ships' guns too:** a pirate's photon pulse, the law's proton
+  burst, the Syndicate's muon beam, a freighter's popgun, the navy's
+  lance, a station's battery, your auto-turret and a ship on your wing's
+  own fit each have their look.
+- **A mixed fire group is heard as what it is**, one report per kind of
+  gun, three at most. Several of the same gun are still one report.
+- **Nothing but the picture and the sound changed.** No damage, range,
+  cooldown, heat or hit test reads the new table (`src/shotlook.js`).
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game from the seat, staged broadside at 1.6 km,
+for every catalogue laser and each other look. Not looked at: a real fight
+at range, and no sound was listened to, since the cloud machine has no
+audio. The voices are first numbers and want an ear.
+
 ### Added (2026-12-29, the pad shuttle at a sea platform)
 
 - **Every sea platform has a pad shuttle.** There is a stop in the hub's
