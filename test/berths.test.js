@@ -300,9 +300,17 @@ section('your own hulls, at their own size', function* () {
     return h + ' (' + Object.keys(refused[h]).length + ' of ' + MODELS.length + ' models)';
   }).join(', ') || 'none'));
   /* Measured 2026-12-24: the Carrier, 98 x 100 x 300 m, at 19 of the 63
-   * models (20 once the yard above turns her away), at 1.26 km only. */
-  check('only the Carrier is ever too big, and only at the smallest stations',
-        who.join() === 'carrier' && small === 0, who.join(', ') + '; ' + small + ' at larger ones');
+   * models (20 once the yard above turns her away), at 1.26 km only.
+   *
+   * And since 2027-01-01 the Capital, 72 m wide, at the large spine's three
+   * liveries: its one bay her size has 35.6 m to the wall and she needs
+   * 36.2. That was so before, and waived, because every small bay there was
+   * measured from its doorway and refused to everyone, and the rule is
+   * waived where no bay is on offer. They are on offer now. She is clear
+   * from 1.28 km, and the smallest large spine in 150 systems is 1.30. */
+  var cap = Object.keys(refused.capital || {}).filter(function (id) { return !/^spine-(navy-|syn-)?l$/.test(id); });
+  check('only the Carrier is ever too big, but for the Capital at the large spine, and only at the smallest stations',
+        who.filter(function (h) { return h !== 'capital'; }).join() === 'carrier' && !cap.length && small === 0, who.join(', ') + '; ' + small + ' at larger ones');
 });
 
 /* THE INVARIANT THAT MATTERS MOST, and the one that would fail silently.

@@ -2666,7 +2666,7 @@
         }
       });
       /* THE MINING GUILD BUYS SURVEYS (mining rung 1). At any desk, for
-       * what you have mapped in this system that it has not already paid
+       * what you have mapped, anywhere, that it has not already paid
        * for - priced on what is there, how much you saw, the instrument,
        * and how old the reading is. Sold on the deck, like the charts. */
       var Sv = global.Survey;
@@ -2677,8 +2677,9 @@
         label: 'Sell survey data',
         enabled: docked && svTotal > 0,
         note: !docked ? 'sold on the deck'
-            : !sv.length ? 'nothing mapped here the Guild has not paid for'
-            : 'Mining Guild: ' + svTotal + ' cr for ' + sv.length + ' survey' + (sv.length === 1 ? '' : 's'),
+            : !sv.length ? 'nothing on file the Guild has not paid for'
+            : 'Mining Guild: ' + svTotal + ' cr for ' + sv.length + ' survey' + (sv.length === 1 ? '' : 's') +
+              (sv.some(function (s) { return s.away; }) ? ', other systems\u2019 too' : ''),
         fn: function () {
           var got = Sv.sell(G, G.sys, G.t);
           if (!got.total) return;
@@ -2706,7 +2707,7 @@
           enabled: !!(docked && sheet1),
           note: !docked ? 'filed on the deck'
               : !sheet1 ? Ch.why(G, G.sys, G.galaxy)
-              : sheet1.name + ' at ' + Math.round(sheet1.cov * 100) + '% - ' +
+              : sheet1.name + (sheet1.away ? ' (' + sheet1.away + ')' : '') + ' at ' + Math.round(sheet1.cov * 100) + '% - ' +
                 sheet1.price + ' cr' +
                 (sheet1.was > 0.01 ? ' for the ground they have not got' : '') +
                 (sheet1.guild > 0
@@ -12029,9 +12030,8 @@
    * with your eye and your eye is looking at the plane.
    *
    * CACHED, because the field is thousands of nearest-star searches and it
-   * changes only when you chart something new or the window resizes. The
-   * key is exactly the set of inputs: how much you know, and how big the
-   * plot is.
+   * changes only when you chart something new, zoom, turn or tilt the
+   * chart, or the window resizes. The key is exactly the set of inputs.
    */
   function factionRgb(hex) {
     var n = parseInt(String(hex || '#888888').slice(1), 16);
@@ -12072,25 +12072,44 @@
    * right of where (0, 0) is drawn. Panning moves the origin, the cells move
    * with it, and the cached picture is simply blitted somewhere else.
    *
-   * The field covers the view plus a margin on each side, so a drag stays
-   * inside what was computed for a while; it is rebuilt when the view
-   * leaves that, when the scale changes, or when you chart something. With
+   * Once you pan, the field covers the view plus a margin on each side, so
+   * a drag stays inside what was computed for a while; it is rebuilt when
+   * the view leaves that, when the scale or the camera's angles change, or
+   * when you chart something. With
    * the chart zoomed all the way out there is nowhere to pan, so no margin
    * is paid for.
    *
-   * xf is the chart transform (chartXf): scale in px per ly, and (ox, oy)
-   * the screen position of the galaxy's origin. plot is the plot square. */
+   * xf is the chart transform (chartXf): scale in px per ly, (ox, oy) the
+   * screen position of the galaxy's origin, and cam, the turn and tilt.
+   * plot is the plot square.
+   *
+   * THE CAMERA IS PART OF THIS (2026-12-28). When 1.4.0 let the chart turn
+   * and tilt, the stars went through chartProj and this went on placing
+   * them at (x, -y) times the scale, with neither angle in the cache key:
+   * drag the chart round and the stars turned while the borders stood
+   * still, over somebody else's systems. Even at rest the default tilt had
+   * them out by 7% of their height. The search is done on the FLOOR
+   * PLANE, turned but not tilted, because that is where a reach in light
+   * years is a circle; a cell's row is stretched back out of the tilt
+   * (divided by sin e) to be asked about. So a tilted region is squashed on
+   * the screen exactly as the disc is, and a level chart is as it was. */
   function territoryField(plot, xf, pannable) {
     var stars = chartedStars();
     var cell = TERRITORY_CELL, scale = xf.scale;
     var c0 = Math.floor((plot.x0 - xf.ox) / cell), c1 = Math.ceil((plot.x0 + plot.size - xf.ox) / cell);
     var r0 = Math.floor((plot.y0 - xf.oy) / cell), r1 = Math.ceil((plot.y0 + plot.size - xf.oy) / cell);
-    var base = stars.length + '|' + Math.round(scale * 1000) + '|' + (G.seed || '');
+    var cam = xf.cam, se = cam.se;
+    var base = stars.length + '|' + Math.round(scale * 1000) + '|' + (G.seed || '') +
+               '|' + cam.yaw.toFixed(4) + '|' + cam.el.toFixed(4);
     if (terrCache && terrCache.base === base &&
         c0 >= terrCache.c0 && c1 <= terrCache.c0 + terrCache.nc &&
         r0 >= terrCache.r0 && r1 <= terrCache.r0 + terrCache.nr) return terrCache;
 
-    var mg = pannable ? Math.ceil(plot.size / 4 / cell) : 0;
+    /* The margin is for a PAN, so it is paid for only when the last field
+     * was this same one run off its edge. A turn or a zoom throws the field
+     * away on the next frame, and a border of cells nobody will see is more
+     * than half the work (1.5 x 1.5 the area) sixty times a second. */
+    var mg = pannable && terrCache && terrCache.base === base ? Math.ceil(plot.size / 4 / cell) : 0;
     c0 -= mg; r0 -= mg; c1 += mg; r1 += mg;
     var nc = Math.max(2, c1 - c0), nr = Math.max(2, r1 - r0);
     var reachPx = TERRITORY_REACH_LY * scale;
@@ -12106,15 +12125,16 @@
      * that is a few dozen of the galaxy's charted hundreds, which is what
      * keeps a rebuild in the middle of a drag cheap. */
     var fx0 = c0 * cell - reachPx, fx1 = (c0 + nc) * cell + reachPx;
-    var fy0 = r0 * cell - reachPx, fy1 = (r0 + nr) * cell + reachPx;
+    var fy0 = r0 * cell / se - reachPx, fy1 = (r0 + nr) * cell / se + reachPx;
     for (i = 0; i < stars.length; i++) {
-      var sx = stars[i].x * scale, sy = -stars[i].y * scale;
+      var st = stars[i];
+      var sx = (st.x * cam.ca - st.y * cam.sa) * scale, sy = -(st.x * cam.sa + st.y * cam.ca) * scale;
       if (sx < fx0 || sx > fx1 || sy < fy0 || sy > fy1) continue;
-      gx.push(sx); gy.push(sy); near.push(stars[i]);
+      gx.push(sx); gy.push(sy); near.push(st);
     }
 
     for (var r = 0; r < nr; r++) {
-      var py2 = (r0 + r + 0.5) * cell;
+      var py2 = (r0 + r + 0.5) * cell / se;
       for (var c = 0; c < nc; c++) {
         var px2 = (c0 + c + 0.5) * cell;
         var best = -1, bestD = reachPx * reachPx;
@@ -12147,8 +12167,8 @@
    * and took a fully-charted galaxy from 77 fps to 15. The field was
    * already cached; the PICTURE of it now is too, on an offscreen surface
    * keyed the same way, so a frame costs one drawImage and the whole thing
-   * is rebuilt only when you chart something new, the scale changes, or a
-   * pan runs off the edge of what was painted.
+   * is rebuilt only when you chart something new, the chart is zoomed,
+   * turned or tilted, or a pan runs off the edge of what was painted.
    *
    * Falls back to drawing straight onto the chart when there is no document
    * to make a canvas from — the headless test harness, which cares that the
