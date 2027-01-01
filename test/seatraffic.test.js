@@ -78,7 +78,7 @@ console.log('--- on rails ---');
 var open = 0, jump = 0, worstStep = 0;
 plats.forEach(function (x) {
   ST.plan(x.p).craft.forEach(function (c) {
-    var lap = ST.circuitLength(c) / c.speed, a = ST.localAt(c, 500), b = ST.localAt(c, 500 + lap);
+    var lap = ST.lapSeconds(c), a = ST.localAt(c, 500), b = ST.localAt(c, 500 + lap);
     if (Math.hypot(a.e - b.e, a.n - b.n) > 1e-6 || Math.abs(a.alt - b.alt) > 1e-6) open++;
     var dt = lap / 400, prev = ST.localAt(c, 0);
     for (var k = 1; k <= 400; k++) {
@@ -97,7 +97,7 @@ var inLaunch = 0, inClear = 0, low = 0, nearest = 9;
 plats.forEach(function (x) {
   var pl = ST.plan(x.p);
   pl.craft.forEach(function (c) {
-    var lap = ST.circuitLength(c) / c.speed;
+    var lap = ST.lapSeconds(c);
     for (var k = 0; k < 240; k++) {
       var q = ST.localAt(c, k / 240 * lap), r = Math.hypot(q.e, q.n);
       nearest = Math.min(nearest, r);
@@ -160,13 +160,80 @@ plats.forEach(function (x) {
       if (Math.abs(d) > 0.31) astray++;
       if (ST.farthestKm(c) > ct.km - ct.r - ST.CITY_OFF_KM + 1e-9) through++;
     }
-    var lap = ST.circuitLength(c) / c.speed;
+    var lap = ST.lapSeconds(c);
     for (var k = 0; k < 120; k++) { var q = ST.localAt(c, k / 120 * lap); if (Math.hypot(q.e, q.n) < pl.launchRing - 1e-6) cityInRing++; }
   });
 });
 check('given a city, the ferries and shuttles run at it', lanes > 0 && astray === 0, lanes + ' lanes');
 check('they turn short of it, and no boat or circling aircraft goes through it', through === 0, cityBoats + ' boats');
 check('and the rig is as clear as it was', cityInRing === 0);
+
+console.log('--- the town\'s landings ---');
+/* The record as generate.js gives it: the quay 0.40 km from the town's
+ * middle on the side facing the rig, the pad over the middle, 60 m up. */
+Gen.seaCity = function (p) {
+  var a = (p.lat * 7 + p.lon * 3), ux = Math.cos(a), uy = Math.sin(a);
+  return { x: 4 * ux, y: 4 * uy, r: 0.5, bearing: a, dist: 4, quay: { x: 3.6 * ux, y: 3.6 * uy }, pad: { x: 4 * ux, y: 4 * uy }, padZ: 0.060 };
+};
+ST.forget();
+var notRun = 0, offQuay = 0, offPad = 0, twoUp = 0, nearLow = 0, runRing = 0, runOpen = 0, fast = 0, askew = 0, others = 0, ferriesN = 0, shuttlesN = 0, worstQuay = 0, worstPad = 0;
+plats.forEach(function (x, n) {
+  var pl = ST.plan(x.p), ct = pl.city;
+  var fs = pl.craft.filter(function (c) { return c.kind === 'ferry'; }), ss = pl.craft.filter(function (c) { return c.kind === 'shuttle'; });
+  ferriesN += fs.length; shuttlesN += ss.length;
+  fs.concat(ss).forEach(function (c) {
+    if (!c.run) { notRun++; return; }
+    var T = ST.lapSeconds(c), prev = ST.localAt(c, 0), stood = false;
+    var a = ST.localAt(c, 321), b = ST.localAt(c, 321 + T);
+    if (Math.hypot(a.e - b.e, a.n - b.n) > 1e-6 || Math.abs(a.alt - b.alt) > 1e-6) runOpen++;
+    for (var k = 1; k <= 600; k++) {
+      var q = ST.localAt(c, k / 600 * T), r = Math.hypot(q.e, q.n);
+      if (Math.hypot(q.e - prev.e, q.n - prev.n) > c.speed * T / 600 * 1.001) fast++;
+      if (Math.abs(Math.hypot(q.he, q.hn) - 1) > 1e-9) askew++;
+      if (r < pl.clearRing - 1e-6) runRing++;
+      if (c.air && r < pl.clearRing + 0.5 && q.alt < ST.AIR_FLOOR_KM - 1e-9) nearLow++;
+      if (q.standing && q.f === 1 && !stood) {
+        stood = true;
+        if (c.kind === 'ferry') {
+          /* Her bow: half her length ahead of her middle, along the run. */
+          var gap = Math.hypot(ct.quay.x - q.e, ct.quay.y - q.n) - c.size / 2;
+          worstQuay = Math.max(worstQuay, Math.abs(gap));
+          if (gap < 0.005 || gap > 0.02 || q.alt !== 0) offQuay++;
+        } else {
+          var off = Math.hypot(ct.pad.x - q.e, ct.pad.y - q.n), belly = q.alt - c.size * 0.14 - ct.padZ;
+          worstPad = Math.max(worstPad, off);
+          if (off > 1e-6 || belly < 0 || belly > 0.002) offPad++;
+        }
+      }
+      prev = q;
+    }
+    if (!stood) (c.kind === 'ferry' ? offQuay++ : offPad++);
+  });
+  /* Never two at one landing: sampled through a whole period. */
+  [fs, ss].forEach(function (list) {
+    if (list.length < 2 || !list[0].run) return;
+    var T = ST.lapSeconds(list[0]);
+    for (var k = 0; k < 900; k++) {
+      var at = list.filter(function (c) { var q = ST.localAt(c, k / 900 * T); return Math.hypot(q.e - c.run.bx, q.n - c.run.by) < 0.030; }).length;
+      if (at > 1) twoUp++;
+    }
+  });
+  pl.craft.forEach(function (c) { if (!c.run && (!c.air || c.kind === 'flyer') && ST.nearestTo(c, ct.x, ct.y) < ct.r + ST.CITY_OFF_KM - 1e-9) others++; });
+  if (n % 9 === 0) fs.concat(ss).forEach(function (c) {
+    for (var k = 0; k < 40; k++) {
+      var st = ST.stateAt(x.p, x.sys, c, 77 + k * ST.lapSeconds(c) / 40);
+      if (Math.abs(V.len(st.fwd) - 1) > 1e-6 || Math.abs(V.dot(st.fwd, st.up)) > 1e-6 || !(V.len(st.pos) > 0)) askew++;
+    }
+  });
+});
+check('with a quay and a pad, every ferry and shuttle is on a run to them', notRun === 0 && ferriesN > 100 && shuttlesN > 400, ferriesN + ' ferries, ' + shuttlesN + ' shuttles');
+check('a ferry stands with her bow ten metres off the quay', offQuay === 0, 'furthest from ten metres: ' + (Math.abs(worstQuay - 0.010) * 1000).toFixed(2) + ' m');
+check('a shuttle sets down on the pad\'s middle, belly on the deck', offPad === 0, 'furthest off centre ' + (worstPad * 1000).toFixed(3) + ' m');
+check('no landing ever has two craft at it', twoUp === 0);
+check('a run closes, and she is never faster than her top speed', runOpen === 0 && fast === 0);
+check('she has a heading standing still, and stands square on the sea', askew === 0);
+check('the rig\'s ring is as clear as it was, and no shuttle is low beside it', runRing === 0 && nearLow === 0);
+check('and nothing else goes through the town', others === 0);
 if (hadCity) Gen.seaCity = hadCity; else delete Gen.seaCity;
 ST.forget();
 check('without one, the plan is what it was', plats.map(function (x) { return JSON.stringify(ST.plan(x.p)); }).join() === (hadCity ? plats.map(function (x) { return JSON.stringify(ST.plan(x.p)); }).join() : first.join()));
