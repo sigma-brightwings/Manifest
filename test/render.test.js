@@ -189,6 +189,9 @@ require('../src/hulls.js');
 require('../src/weather.js');
 /* The captain's notes and log (F5 NOTES). */
 require('../src/journal.js');
+/* The scanner page is drawn below since 2027-01-01, and main.js asks where
+ * she would come down while it is up. */
+require('../src/reentry.js');
 /* Captain Halloway's lessons: a fresh career opens with his card up, so
  * every frame below draws it. */
 require('../src/tutorial.js');
@@ -622,7 +625,8 @@ console.log('--- dashboard panels ---');
    * because it's too easy to change your MFDs right now." The old target
    * was the bounding box of a projected quad, so at any oblique angle it
    * covered canopy that was not the panel and an instrument changed under a
-   * stray reach. Assignment moved to F5 → PANELS. */
+   * stray reach. Assignment moved to F5 → PANELS, and on 2027-01-01 to a
+   * page of its own. */
   var panelHots = G.hotspots.filter(function (s) { return s.hint === 'click to change this panel'; });
   check('a panel in the cockpit is not a button', panelHots.length === 0,
         panelHots.length + ' targets');
@@ -657,16 +661,18 @@ console.log('--- dashboard panels ---');
   G.look.yaw = 0;
   frame();
 
-  /* ---- F5 → PANELS is where the assignment lives now -------------------
+  /* ---- COCKPIT PANELS is where the assignment lives now ----------------
+   *
+   * (F5's PANELS tab until 2027-01-01; a page opened from Options since.)
    *
    * The layout is read off Render.MFD_MOUNTS rather than typed out here, so
    * a console that grows a screen grows a tile; what this pins is that
    * EVERY mount is reachable and that picking a page actually assigns it —
-   * the two halves that make the tab a replacement rather than a picture. */
-  G.panel = 4; G.shipTab = 'panels'; G.panelPick = 'centre';
+   * the two halves that make the page a replacement rather than a picture. */
+  G.openShipTab('panels'); G.panelPick = 'centre';
   var panelsMark = drawn.texts.length;
   frame();
-  check('the PANELS tab renders without error', errorsSince(panelsMark).length === 0,
+  check('the COCKPIT PANELS page renders without error', errorsSince(panelsMark).length === 0,
         errorsSince(panelsMark)[0]);
 
   var mountHots = G.hotspots.filter(function (s) { return s.hint === 'select this mount'; });
@@ -704,7 +710,10 @@ console.log('--- every screen, in both views ---');
   /* The user-facing layout, in order. If this list and the one in main.js
    * ever disagree, one of them is a lie about what F5 does. */
   var labels = ['FLIGHT', 'SYSTEM', 'NAV', 'COMMS', 'SHIP', 'GALAXY',
-                'MISSIONS', 'JUMP', 'AIM', 'NODES'];
+                'MISSIONS', 'JUMP', 'NODES', 'SCANNER', 'PANELS'];
+  /* (2027-01-01: AIM and MANIFEST are gone, and the last three are the
+   * pages off the bar, which this loop had never reached as such: it drew
+   * index 9, the manifest, and called it NODES.) */
   ['cockpit', 'orbit'].forEach(function (mode) {
     G.viewMode = mode;
     for (var p = 0; p < labels.length; p++) {
@@ -722,8 +731,12 @@ console.log('--- every screen, in both views ---');
   G.panel = 0;
   keydown({ key: 'F5', shiftKey: false, preventDefault: function () {} });
   check('F5 opens ship status and inventory', G.panel === 4, String(G.panel));
+  /* (8 and not 9 since 2027-01-01: 9 has no page now, and is mouse aim.) */
+  keydown({ key: '8', shiftKey: false, preventDefault: function () {} });
+  check('the number row does the same thing', G.panel === 7, String(G.panel));
   keydown({ key: '9', shiftKey: false, preventDefault: function () {} });
-  check('the number row does the same thing', G.panel === 8, String(G.panel));
+  check('and 9 turns no page', G.panel === 7 && G.mouseAim === true, G.panel + ' ' + G.mouseAim);
+  keydown({ key: '9', shiftKey: false, preventDefault: function () {} });
   keydown({ key: 'Escape', shiftKey: false, preventDefault: function () {} });
   check('Escape comes back to the cockpit from anywhere', G.panel === 0, String(G.panel));
 
@@ -779,7 +792,7 @@ console.log('--- every screen, in both views ---');
 })();
 
 console.log('--- F1 flips the camera, F2 is the orbit map ---');
-var MODES_COUNT = 10;   // slots in the icon bar; hotspots beyond these are content
+var MODES_COUNT = 8;   // slots in the icon bar; hotspots beyond these are content
 (function () {
   var keydown = listeners.keydown[0];
   function press(k) { keydown({ key: k, shiftKey: false, preventDefault: function () {} }); }
@@ -2025,7 +2038,7 @@ console.log('--- the guns panel ---');
   var beforePanel = G.panel, beforeTab = G.shipTab;
   G.viewMode = 'cockpit';
   keydown({ key: 'F5', shiftKey: false, preventDefault: function () {} });
-  G.shipTab = 'guns';
+  G.shipTab = 'weapons';        // the guns board's tab since 2027-01-01
 
   var mark = drawn.texts.length;
   frame();
@@ -2098,9 +2111,9 @@ console.log('--- the guns panel ---');
   G.viewMode = 'cockpit';
   press('F5');
   var shipPanel = G.panel;
-  G.shipTab = 'panels';
+  G.shipTab = 'survey';
   press('Tab');
-  check('Tab goes on from PANELS to NOTES', G.shipTab === 'notes', G.shipTab);
+  check('Tab goes on from SURVEY to NOTES', G.shipTab === 'notes', G.shipTab);
   var mark = drawn.texts.length;
   frame();
   var texts = drawn.texts.slice(mark);
@@ -2140,25 +2153,9 @@ console.log('--- the guns panel ---');
         t3.some(function (t) { return /Fuelled the Test Barge/.test(t); }), t3.join(' | ').slice(0, 200));
   check('and still draws cleanly', errorsSince(m3).length === 0, errorsSince(m3)[0]);
 
-  /* The SURVEY tab (2026-12-12) is after NOTES: the planetary scanner,
-   * hosted in F5, with the survey switch on it. */
-  press('Tab');
-  var m4 = drawn.texts.length;
-  frame();
-  check('Tab goes on to SURVEY, the scanner hosted in F5', G.shipTab === 'survey');
-  check('which draws cleanly, with the survey switch on it', errorsSince(m4).length === 0 &&
-        drawn.texts.slice(m4).some(function (t) { return /^SURVEY (OFF|ON)|^SURVEY  ·/.test(t); }),
-        errorsSince(m4)[0] || drawn.texts.slice(m4).filter(function (t) { return /SURVEY/.test(t); }).join(' | ').slice(0, 160));
-  /* The FLEET tab (2026-12-12) is after SURVEY: every ship you own,
-   * read-only, with the one you are flying marked. */
-  press('Tab');
-  var m5 = drawn.texts.length;
-  frame();
-  check('Tab goes on to FLEET, every ship you own', G.shipTab === 'fleet');
-  check('which draws cleanly, marking the ship you are flying', errorsSince(m5).length === 0 &&
-        drawn.texts.slice(m5).some(function (t) { return /YOU ARE FLYING HER/.test(t); }),
-        errorsSince(m5)[0] || drawn.texts.slice(m5).filter(function (t) { return /FLEET|FLYING/.test(t); }).join(' | ').slice(0, 160));
-  /* The DECKS tab (2026-12-22) is after FLEET: her deck map. */
+  /* (The order is Screens.SHIP_TABS since 2027-01-01: after NOTES is
+   * DECKS, then round to the first, WEAPONS, FLEET and SURVEY.)
+   * The DECKS tab (2026-12-22): her deck map. */
   press('Tab');
   var m6 = drawn.texts.length;
   frame();
@@ -2167,7 +2164,27 @@ console.log('--- the guns panel ---');
         drawn.texts.slice(m6).some(function (t) { return /^DECKS  ·/.test(t); }),
         errorsSince(m6)[0] || drawn.texts.slice(m6).filter(function (t) { return /DECKS/.test(t); }).join(' | ').slice(0, 160));
   press('Tab');
-  check('and Tab comes round to STATUS again', G.shipTab === 'status');
+  check('and Tab comes round to SHIP & CARGO again', G.shipTab === 'status');
+  press('Tab');
+  check('then WEAPONS', G.shipTab === 'weapons');
+  /* The FLEET tab (2026-12-12): every ship you own, read-only, with the
+   * one you are flying marked. */
+  press('Tab');
+  var m5 = drawn.texts.length;
+  frame();
+  check('Tab goes on to FLEET, every ship you own', G.shipTab === 'fleet');
+  check('which draws cleanly, marking the ship you are flying', errorsSince(m5).length === 0 &&
+        drawn.texts.slice(m5).some(function (t) { return /YOU ARE FLYING HER/.test(t); }),
+        errorsSince(m5)[0] || drawn.texts.slice(m5).filter(function (t) { return /FLEET|FLYING/.test(t); }).join(' | ').slice(0, 160));
+  /* The SURVEY tab (2026-12-12): the planetary scanner, hosted in F5, with
+   * the survey switch on it. */
+  press('Tab');
+  var m4 = drawn.texts.length;
+  frame();
+  check('Tab goes on to SURVEY, the scanner hosted in F5', G.shipTab === 'survey');
+  check('which draws cleanly, with the survey switch on it', errorsSince(m4).length === 0 &&
+        drawn.texts.slice(m4).some(function (t) { return /^SURVEY (OFF|ON)|^SURVEY  ·/.test(t); }),
+        errorsSince(m4)[0] || drawn.texts.slice(m4).filter(function (t) { return /SURVEY/.test(t); }).join(' | ').slice(0, 160));
   G.notes = ''; G.journal = [];
   G.panel = beforePanel;
   G.shipTab = beforeTab;
@@ -4359,9 +4376,10 @@ console.log('--- mouse aim ---');
   // Aim mode: the drag flies the ship and leaves your head alone.
   G.look.yaw = 0;
   keydown({ key: 'F9', shiftKey: false, preventDefault: function () {} });
-  keydown({ key: 'Enter', shiftKey: false, preventDefault: function () {} });
-  check('Enter on the aim screen switches modes', G.mouseAim === true);
-  keydown({ key: 'Escape', shiftKey: false, preventDefault: function () {} });
+  /* (A page with Enter on it until 2027-01-01.) */
+  check('F9 switches modes, and opens nothing', G.mouseAim === true && G.panel === 0);
+  /* (An Escape went here, to leave that page. In the cockpit it is the
+   * pause menu, which stops the world.) */
   frames(2);
 
   fwd0 = V.clone(G.ship.fwd);
@@ -6930,7 +6948,7 @@ console.log('--- manoeuvre nodes ---');
 
   /* Reached by its real binding rather than by index. This line used to be
    * `G.panel = 9`, which was the node page once and became the MANIFEST
-   * page when F10 was reassigned — so it had quietly been rendering the
+   * page when F10 was reassigned (and was no page from 2027-01-01) — so it had quietly been rendering the
    * wrong screen and asserting only that it did not throw. An index is a
    * thing that goes stale silently; a keystroke is not. */
   press('F2', { shiftKey: true });

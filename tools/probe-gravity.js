@@ -28,8 +28,8 @@ G.lock = best ? best.b : null;
 G.focus = G.lock;
 G.navTarget = best ? { kind: 'body', id: best.b.id } : null;
 
-/* MODES index 11 is the hidden SCANNER page (Shift+F3). */
-G.panel = 11;
+/* MODES index 9 is the hidden SCANNER page (Shift+F3). */
+G.panel = 9;
 await wait(200);
 
 /* Walk the four grades on one world, one shot each. */
