@@ -476,9 +476,189 @@ G.ship.hullId = wasHull;
 G.closeYard();
 R.drawHullProfile = realProfile;
 
-/*@D@*/
+/* ======================================================================= */
+/* D. WHAT THE FIRST REVIEW LEFT. (That nothing in the window is printed
+ * under 12 px, at five sizes, is test/textoverlap.test.js's.) */
+console.log('\nD1. one thing on the shelf is one row');
+/* Threshold Dock listed PHOTON PULSE LASER three times. The cause: the
+ * equipment table keeps every id the game has ever shipped as a second
+ * name for the same entry (pulse and c1pulse are phpulse), so that an old
+ * save still means something, and the port's stock was read by walking the
+ * table's names. Three names, one gun: not three in stock, and not three
+ * offers that differ. */
+var E = Combat.EQUIPMENT;
+ok('(an old id is still the same thing under another name, as saves need)', E.c1pulse === E.phpulse && E.pulse === E.phpulse && E.beam === E.piint);
+var twice = [], rowsTwice = [], byOwnId = true;
+ports.forEach(function (port) {
+  var seen = [];
+  Combat.stockAt(G, port).forEach(function (e) {
+    if (seen.indexOf(e.item) >= 0) twice.push(port.name + ': ' + e.item.name); else seen.push(e.item);
+  });
+  dockAt(port); G.closeYard(); G.openYard('buy'); H.frame(16);
+  var labels = {};
+  Sc.yardRows().forEach(function (r) {
+    if (r.head) return;
+    if (labels[r.label]) rowsTwice.push(port.name + ': ' + r.label); labels[r.label] = 1;
+    var m = /^eq_(.+)$/.exec(r.icon || '');
+    if (m && E[m[1]] && E[m[1]].id !== m[1]) byOwnId = false;
+  });
+  G.closeYard();
+});
+ok('no port\'s stock holds a thing twice', twice.length === 0, twice.length + ' repeats' + (twice.length ? ': ' + twice.slice(0, 3).join(' // ') : ''));
+ok('no BUY list has two rows that read the same', rowsTwice.length === 0, rowsTwice.length + ' repeats' + (rowsTwice.length ? ': ' + rowsTwice.slice(0, 2).join(' // ') : ''));
+ok('and each row sells the thing under its own id', byOwnId);
+dockAt(rich);
 
+console.log('\nD2. the wheel and the cursor stay together');
+size(760, 640);
+G.closeYard(); G.openYard('buy'); H.frame(16);
+H.key('ArrowDown'); H.key('ArrowDown'); H.frame(16);
+var L0 = Sc.yardLayout(), chosenAt = G.yard.sel, chosenRow = Sc.yardRows()[chosenAt].label;
+ok('(a row is chosen with the keys, near the top of a long list)', G.yard.armed === true && Sc.yardRows().length > L0.perPage * 3, chosenRow);
+for (var wn = 0; wn < 12; wn++) ev('wheel', L0.list.x + 30, L0.list.y + 30, { deltaY: 120 });
+/* Enter at once, before a frame is drawn: the row it would have pressed
+ * is the one chosen, which is no longer on the page. */
+var purseD = G.ship.credits; forget();
+H.key('Enter');
+ok('Enter straight after the wheel presses nothing: the row chosen is off the page', !G.yardItem && G.ship.credits === purseD, String(G.yardItem));
+H.frame(16);
+var L1 = Sc.yardLayout();
+ok('the list turned under the wheel', L1.first > chosenAt, 'first row ' + L1.first);
+ok('the cursor came with it: it is on a row of the page', G.yard.sel >= L1.first && G.yard.sel < L1.first + L1.perPage && !Sc.yardRows()[G.yard.sel].head, G.yard.sel + ' on a page from ' + L1.first);
+ok('and the list was not pulled back to where the cursor had been', L1.first === G.yardScroll && G.yardScroll > 0);
+G.yardItem = null; forget();
+/* Fresh from the wheel, with a frame drawn: the cursor is at rest. */
+ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 }); ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 });
+ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 }); ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 });
+ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 }); ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 });
+ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 }); ev('wheel', L1.list.x + 30, L1.list.y + 30, { deltaY: 120 });
+H.frame(16);
+var L2 = Sc.yardLayout(), restRow = Sc.yardRows()[G.yard.sel];
+ok('a row the wheel brought the cursor to is not a row chosen', G.yard.armed === false && G.yard.sel >= L2.first && G.yard.sel < L2.first + L2.perPage);
+H.key('Enter'); H.frame(16);
+/* (A row that cannot be pressed says its reason instead, as it always did.) */
+ok('so Enter names it and presses nothing', !G.yardItem && G.ship.credits === purseD && (restRow.disabled ? said(/./) : said(/Enter again to choose it/)), lastSaid());
+var namedAt = G.yard.sel;
+H.key('Enter'); H.frame(16);
+ok('and Enter again is that same row, in view', G.yard.sel === namedAt && G.ship.credits === purseD && (restRow.disabled ? !G.yardItem : !!G.yardItem), String(G.yardItem));
+G.yardItem = null;
+/* Back up: the cursor comes back up with the page. */
+for (wn = 0; wn < 40; wn++) ev('wheel', L2.list.x + 30, L2.list.y + 30, { deltaY: -120 });
+H.frame(16);
+var L3 = Sc.yardLayout();
+ok('wheeled back to the top, the cursor is on the page there too', L3.first === 0 && G.yard.sel < L3.perPage && !Sc.yardRows()[G.yard.sel].head, String(G.yard.sel));
+/* The keys still turn the list to the cursor. */
+H.key('End'); H.frame(16);
+var L4 = Sc.yardLayout();
+ok('End still takes the cursor to the last row and the list with it', G.yard.sel === Sc.yardRows().length - 1 && L4.first + L4.perPage === Sc.yardRows().length);
 
+console.log('\nD3. the wheel does not turn the list under an open card');
+[[760, 640], [1440, 900]].forEach(function (dm) {
+  size(dm[0], dm[1]);
+  var tag = dm.join('x');
+  G.closeYard(); G.openYard('buy'); H.frame(16);
+  var Lw = Sc.yardLayout();
+  ev('wheel', Lw.list.x + 30, Lw.list.y + 30, { deltaY: 120 }); H.frame(16);
+  var scrolled = G.yardScroll, all = Sc.yardRows(), item = null;
+  all.forEach(function (r) { var it = eqOf(r); if (!item && it && r.preview) item = it.id; });
+  G.yardItem = item; H.frame(16); H.frame(16);
+  ok(tag + ': (the list was turned, and an item card is open over it)', scrolled > 0 && G.yardItem === item);
+  var selW = G.yard.sel;
+  ev('wheel', Lw.list.x + 30, Lw.list.y + 30, { deltaY: 120 });
+  ev('wheel', Lw.list.x + 30, Lw.list.y + 30, { deltaY: -120 }); ev('wheel', Lw.list.x + 30, Lw.list.y + 30, { deltaY: -120 });
+  ev('wheel', Lw.card.x + 30, Lw.card.y + Lw.card.h / 2, { deltaY: 120 });
+  H.frame(16);
+  ok(tag + ': the wheel over the list moves nothing', G.yardScroll === scrolled && G.yard.sel === selW && G.yardItem === item, scrolled + ' -> ' + G.yardScroll);
+  ok(tag + ': and nothing is left to take it', Sc.wheelAt(Lw.list.x + 30, Lw.list.y + 30, 1) === false && Sc.wheelAt(Lw.card.x + 30, Lw.card.y + Lw.card.h / 2, 1) === false);
+  G.yardItem = null; H.frame(16);
+  ev('wheel', Lw.list.x + 30, Lw.list.y + 30, { deltaY: 120 }); H.frame(16);
+  ok(tag + ': with the card shut the wheel turns the list again', G.yardScroll > scrolled);
+});
+if (shipyard) {
+  size(760, 640); dockAt(shipyard); G.closeYard(); G.openYard('modules'); H.frame(16);
+  var Lm = Sc.yardLayout();
+  ev('wheel', Lm.list.x + 30, Lm.list.y + 30, { deltaY: 120 }); H.frame(16);
+  var scM = G.yardScroll;
+  G.yardModule = global.Construction.CRATES[0].id; H.frame(16); H.frame(16);
+  ev('wheel', Lm.list.x + 30, Lm.list.y + 30, { deltaY: -120 }); H.frame(16);
+  ok('nor under a crate card', G.yardScroll === scM && !!G.yardModule, scM + ' -> ' + G.yardScroll);
+  G.yardModule = null; dockAt(rich);
+}
+
+console.log('\nD4. Esc held down closes one thing');
+size(1440, 900);
+G.closeYard(); G.openYard('buy'); H.frame(16);
+var anItem = null; Sc.yardRows().forEach(function (r) { var it = eqOf(r); if (!anItem && it && r.preview) anItem = it.id; });
+G.yardItem = anItem; H.frame(16);
+keydown('Escape'); H.frame(16);
+ok('Esc shuts the open card', G.yardItem === null && !!G.yard);
+for (var rp = 0; rp < 6; rp++) { keydown('Escape', { repeat: true }); H.frame(16); }
+ok('held, it does not go on to shut the window', !!G.yard && !G.menu);
+keyup('Escape');
+keydown('Escape'); H.frame(16);
+ok('let go and pressed again, it shuts the window', !G.yard && !G.menu);
+for (rp = 0; rp < 6; rp++) { keydown('Escape', { repeat: true }); H.frame(16); }
+ok('held, it does not go on to open the pause menu', !G.menu && !G.yard, G.menu ? 'the menu is up' : '');
+keyup('Escape');
+keydown('Escape'); H.frame(16);
+ok('let go and pressed again, it is the pause menu\'s, as anywhere', !!G.menu);
+keyup('Escape');
+G.menu = null; G.paused = false; H.frame(16);
+/* Another key between: a held Esc that was let go without the keyup being
+ * heard (the window lost the keyboard) must not swallow Esc for ever. */
+G.openYard('buy'); H.frame(16);
+keydown('Escape'); H.frame(16);
+keydown('Escape'); H.frame(16);
+ok('Esc pressed afresh with no keyup heard is still a press', !!G.menu);
+keyup('Escape'); G.menu = null; G.paused = false; H.frame(16);
+
+console.log('\nD5. the order sheet\'s NAME field goes when the tab changes');
+if (shipyard) {
+  dockAt(shipyard); G.closeYard(); G.openYard('hull'); H.frame(16);
+  var toBuild = Combat.orderList(G, shipyard).filter(function (e) { return !e.why; })[0];
+  function openName() {
+    G.yardHull = toBuild.id; G.yardBuild = true; H.frame(16);
+    var nr = Sc.yardRows().filter(function (r) { return /^  NAME:/.test(r.label); })[0];
+    if (nr) nr.fn();
+    H.frame(16);
+    return Sc.editing();
+  }
+  ok('(the NAME field is up on the order sheet)', !!toBuild && openName());
+  var crewTab = G.hotspots.filter(function (h) { return h.hint === 'CREW'; }).pop();
+  if (crewTab) crewTab.fn();
+  H.frame(16);
+  ok('a click on another tab turns to it and puts the field away', G.yardTab === 'crew' && !Sc.editing(), G.yardTab + (Sc.editing() ? ', still editing' : ''));
+  ok('and no field is drawn over the new tab', !yardBoxes().some(function (b) { return b.s === 'HER NAME'; }));
+  keydown('ArrowDown'); H.frame(16);
+  ok('the keys are the window\'s again', G.yard.armed === true);
+  G.yardTab = 'hull'; H.frame(16);
+  ok('(and up again)', openName());
+  G.yardTab = 'fleet'; H.frame(16);
+  ok('a tab turned by anything else puts it away too', !Sc.editing());
+  G.yardBuild = false; G.yardOrder = null; G.yardHull = null;
+  G.closeYard(); dockAt(rich);
+}
+console.log('\nD6. a dark port\'s refusal is said whole, inside the window');
+/* It already was when this was written (2027-01-01): wrapped into the band
+ * for what the yard says, two lines at every size. Held here so that it
+ * stays so, at the port with the longest name in the system. */
+var longest = ports.slice().sort(function (a, b) { return b.name.length - a.name.length; })[0];
+dockAt(longest); longest.dark = true;
+[[1440, 900], [1280, 720], [1024, 768], [900, 600], [760, 640]].forEach(function (dm) {
+  size(dm[0], dm[1]);
+  G.closeYard(); G.message = null; G.openYard('fit'); H.frame(16);
+  var shut = G.hotspots.filter(function (h) { return h.hint === 'BUY'; }).pop();
+  if (shut) shut.fn();
+  H.frame(16); H.frame(16);
+  var Ld = Sc.yardLayout(), tag = dm.join('x');
+  var inBand = yardBoxes().filter(function (b) { return Ld.say && b.y0 >= Ld.say.y - 0.5 && b.y1 <= Ld.say.y + Ld.say.h + 0.5 && b.x0 >= Ld.say.x - 0.5 && b.x1 <= Ld.say.x + Ld.say.w + 0.5; });
+  var whole = inBand.map(function (b) { return b.s; }).join(' ');
+  ok(tag + ': a shut tab, clicked, keeps you on INDUSTRY and says why', G.yardTab === 'works' && !!Ld.say && whole.indexOf(longest.name + ' is DARK') === 0, whole.slice(0, 40));
+  ok(tag + ': all of it, uncut, in 12 px or more', /pay her account up on INDUSTRY\.$/.test(whole) && whole.indexOf('\u2026') < 0 && inBand.every(function (b) { return b.px >= 12; }), whole.slice(-40));
+  ok(tag + ': and the band is inside the window', !!Ld.say && Ld.say.x >= Ld.win.x && Ld.say.x + Ld.say.w <= Ld.win.x + Ld.win.w && Ld.say.y >= Ld.win.y && Ld.say.y + Ld.say.h <= Ld.win.y + Ld.win.h);
+});
+longest.dark = false; G.message = null; G.closeYard(); dockAt(rich);
+size(1440, 900);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -3790,6 +3790,12 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The Esc that closed the yard's window, still held (2027-01-01, see
+       * handleYardKey). */
+      if (yardEscHeld) {
+        if (e.key === 'Escape' && e.repeat) { e.preventDefault(); return; }
+        yardEscHeld = false;
+      }
       /* The star view's keys while it has the screen (2026-12-24): all
        * of them, since the game is paused behind it. */
       if (global.StarViewer && global.StarViewer.isOpen()) {
@@ -4709,6 +4715,7 @@
        * the keydown did — and a free-look that latches on because the
        * release came back as the wrong Alt is a ship that has stopped
        * answering the mouse for no visible reason. */
+      if (e.key === 'Escape') yardEscHeld = false;
       if (e.key === 'Alt') { setCursorMode(false); setFreeLook(false); return; }
       if (e.code === 'ControlLeft') G.keys.crouchCtrl = false;
       if (e.key.toLowerCase() === 'c') G.keys.crouchC = false;
@@ -8968,10 +8975,19 @@
 
   /* Escape with no card open, and B again, close it; everything else is
    * the window's (Screens.yardKey). */
+  /* ESC HELD DOWN CLOSES ONE THING (2027-01-01). A held key repeats. The
+   * window ignores a repeated Esc (Screens.yardKey), but the press that
+   * closes the window leaves nothing to ignore the repeats that follow,
+   * and the next one was the cockpit's: the pause menu, up behind a window
+   * the player had only meant to leave. So the press that closed the
+   * window is remembered until the key comes up, and its repeats are
+   * dropped at the head of the key handler. A fresh press (not a repeat)
+   * clears it too, in case the keyup was never heard. */
+  var yardEscHeld = false;
   function handleYardKey(e) {
     var key = String(e.key || '').toLowerCase();
     var took = global.Screens && global.Screens.yardKey ? global.Screens.yardKey(e) : false;
-    if (!took && key === 'escape') { closeYard(); return; }
+    if (!took && key === 'escape') { closeYard(); yardEscHeld = true; return; }
     if (key === 'b' && !e.shiftKey && !e.repeat && !G.yardItem && !G.yardModule) closeYard();
   }
 

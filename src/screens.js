@@ -350,7 +350,7 @@
 
   /* Draws the field wherever the caller wants it, with a blinking caret so
    * it is obvious the keyboard has gone somewhere. */
-  function drawEditField(ctx, x, y, w, h) {
+  function drawEditField(ctx, x, y, w, h, big) {
     if (!EDIT) return;
     ctx.save();
     ctx.fillStyle = 'rgba(8,26,34,0.96)';
@@ -359,7 +359,10 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 
-    ctx.font = 'bold 11px ui-monospace, monospace';
+    /* `big` (2027-01-01): the yard's window prints nothing under 12 px,
+     * and this field is drawn in it for the order sheet's NAME. The other
+     * pages that use the field keep the sizes they had. */
+    ctx.font = 'bold ' + (big ? 12 : 11) + 'px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
     ctx.fillText(EDIT.label, x + 8, y + 13);
 
@@ -375,7 +378,7 @@
     }
     ctx.fillText(line + caret, x + 8, y + 31);
 
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = 'bold ' + (big ? 12 : 10) + 'px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.6)';
     ctx.textAlign = 'right';
     ctx.fillText(EDIT.clipSay || EDIT.hint || 'Enter accepts  ·  Esc cancels', x + w - 8, y + 31);
@@ -5196,6 +5199,10 @@
     if (!yd) return false;
     var why = yardTabRefusal(yd.port, id);
     if (why) { say(why, 6); return false; }
+    /* The order sheet's NAME field is the HULLS tab's (2027-01-01): left
+     * up, it was drawn over the tab turned to and went on taking every
+     * key, so the window seemed dead until Esc was found. */
+    if (id !== G.yardTab) cancelEdit();
     G.yardTab = id;
     return true;
   }
@@ -5519,7 +5526,12 @@
       (function (id, label, tx) {
         var no = yardTabRefusal(port, id);
         btn(ctx, tx, tabY, tabStep - 6, 20, label, function () { yardSetTab(id); },
-            { font: tabStep < 84 ? 11 : 12, hot: G.yardTab === id, disabled: !!no });
+            /* 12 px at every width (2027-01-01; 11 below a step of 84
+             * before). The longest, INDUSTRY and FITTING, are 58 px wide
+             * in it, and the step is 42 at the window's least width: there
+             * the label is cut, which is the window being too narrow and
+             * not the type being too big. */
+            { font: 12, hot: G.yardTab === id, disabled: !!no });
         if (no) hot(tx, tabY, tabStep - 6, 20, function () { say(no, 6); }, label);
       })(tabs[ti][0], tabs[ti][1], x + 12 + ti * tabStep);
     }
@@ -5551,6 +5563,10 @@
      * position across from a list of ten hulls to a list of three would
      * open the page on nothing at all. The cursor goes with it. */
     if (G.yardScrollTab !== G.yardTab || yd.tab !== G.yardTab) {
+      /* And the NAME field does not go with you, whatever turned the tab
+       * (2027-01-01; yardSetTab, above, for the reason). Not on the frame
+       * the window opens: nothing of this window's can be up yet. */
+      if (yd.tab && yd.tab !== G.yardTab) cancelEdit();
       G.yardScrollTab = G.yardTab; G.yardScroll = 0;
       yd.tab = G.yardTab;
     }
@@ -5587,6 +5603,9 @@
       else if (yd.sel >= G.yardScroll + perPage) G.yardScroll = yd.sel - perPage + 1;
       G.yardScroll = Math.max(0, Math.min(maxScroll, G.yardScroll));
     }
+    /* ... and when the wheel or the scrollbar turned it, the cursor comes
+     * with the page (2027-01-01, yardCursorOnPage). */
+    yardCursorOnPage(yd, rows, G.yardScroll, perPage);
 
     /* TWO COLUMNS, EACH FROM ITS OWN LEFT EDGE, IN 13 PX (2026-12-31). The
      * thing and its price; then its figures. A row was one centred button
@@ -5701,18 +5720,18 @@
 
     /* The foot: the keys, and how much of the list is showing. */
     ctx.save();
-    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.font = 'bold 12px ui-monospace, monospace';      // 11 until 2027-01-01: nothing in the window is under 12
     var ctr = maxScroll > 0 ? (G.yardScroll + 1) + '-' + Math.min(rows.length, G.yardScroll + perPage) + ' of ' + rows.length : '';
     var ctrW = ctr ? Math.ceil(ctx.measureText(ctr).width) + 16 : 0;
     if (ctr) {
       ctx.fillStyle = 'rgba(160,185,220,0.7)';
       ctx.textAlign = 'right';
-      ctx.fillText(ctr, x + pw - 12, y + ph - 8);
+      ctx.fillText(ctr, x + pw - 12, y + ph - 7);
       ctx.textAlign = 'left';
     }
     ctx.fillStyle = 'rgba(160,185,220,0.6)';
     ctx.fillText(fitText(ctx, '↑↓ row  ·  PgUp PgDn page  ·  Enter choose  ·  ←→ or Tab: tab  ·  Esc or B close', pw - 24 - ctrW),
-                 x + 12, y + ph - 8);
+                 x + 12, y + ph - 7);
     ctx.restore();
 
     /* ---- the card ---- */
@@ -5738,7 +5757,7 @@
       ctx.fillRect(listX, ey, ew, 42);
       ctx.restore();
       hot(listX, ey, ew, 42, function () {}, null);
-      drawEditField(ctx, listX, ey, ew, 42);
+      drawEditField(ctx, listX, ey, ew, 42, true);
     }
 
     /* The item card goes on LAST so its hotspots sit above the rows' -
@@ -5748,9 +5767,14 @@
      * to that panel's foot and no further, and in a window shorter than
      * the screen the strip under it stayed live. */
     if (G.yardTab !== 'buy') G.yardItem = null;
-    else if (G.yardItem) drawItemCard(ctx, 0, 0, w, h, port);
     if (G.yardTab !== 'modules') G.yardModule = null;
-    else if (G.yardModule) drawModuleCard(ctx, 0, 0, w, h);
+    /* NOR THE WHEEL (2027-01-01): the card takes every click, but the
+     * list's wheel region and the row card's frame were still live under
+     * it, and the list could be rolled away behind a card that was opened
+     * from a row no longer there. With a card up the wheel is nobody's. */
+    if (G.yardItem || G.yardModule) { SCROLL = null; FRAMES.length = 0; }
+    if (G.yardItem) drawItemCard(ctx, 0, 0, w, h, port);
+    if (G.yardModule) drawModuleCard(ctx, 0, 0, w, h);
 
     /* What the yard says, last of all (see WHAT THE YARD SAYS). With a
      * card up the band's own place may be under the card: then it goes
@@ -5937,11 +5961,42 @@
    * still bought with the mouse, on purpose: Enter on her row chooses her,
    * as a click does, and the choosing click must not be the spending one
    * (see THE BUY BUTTON IS ITS OWN BUTTON, below). */
+  /* ---- THE WHEEL AND THE CURSOR STAY TOGETHER (2027-01-01) ----------------
+   * The keys turn the list to the cursor; the wheel and the scrollbar turn
+   * the list alone, "so the wheel can look further down without being
+   * pulled back" (2026-12-31). That left the cursor behind, off the page,
+   * and still chosen: wheel down a shelf of a hundred, press Enter, and
+   * the row pressed was one that could not be seen.
+   *
+   * The list is still never pulled back. The cursor comes with it: when
+   * its row has left the page it is put on the nearest row that is on the
+   * page (the first when the list went down, the last when it went up; a
+   * heading is stepped over, into the page), AT REST, not chosen, so Enter
+   * names it first (THE CURSOR IS A ROW). Done where the frame is laid
+   * out, and again by Enter itself, since a key can arrive after the wheel
+   * and before the next frame. True if the cursor was moved. */
+  function yardCursorOnPage(yd, rows, first, perPage) {
+    if (!yd || !rows.length || !(perPage > 0)) return false;
+    var last = Math.min(rows.length, first + perPage) - 1;
+    if (yd.sel >= first && yd.sel <= last) return false;
+    var below = yd.sel > last;
+    var k = yardRowAt(rows, below ? last : first, below ? -1 : 1);
+    if (k < first || k > last) k = yardRowAt(rows, below ? last : first, below ? 1 : -1);
+    if (k < first || k > last || !rows[k] || rows[k].head) return false;   // a page of headings: nowhere to stand
+    yardStand(yd, rows, k, false);
+    return true;
+  }
+
   function yardKey(e) {
     var yd = G.yard;
     if (!yd || !yd.port) return false;
     var key = String(e.key || '').toLowerCase();
     if (key === 'escape') {
+      /* One press, one thing shut (2027-01-01): a key held down repeats,
+       * and Esc held a moment too long shut the card, then the window,
+       * then opened the pause menu behind it. main.js holds the repeats
+       * off once the window has gone (handleYardKey). */
+      if (e.repeat) return true;
       if (G.yardItem) { G.yardItem = null; return true; }
       if (G.yardModule) { G.yardModule = null; return true; }
       return false;
@@ -5985,6 +6040,9 @@
      * there is a button for it; beside the window she is always in view. */
     if (key === 'v' && !e.repeat && YARD_LAY && !YARD_LAY.cardSide) { yd.shipView = !yd.shipView; return true; }
     if (key === 'enter') {
+      /* Never a row that is not in view (2027-01-01, yardCursorOnPage):
+       * the wheel may have turned the list since the last frame. */
+      if (!e.repeat && YARD_LAY && yardCursorOnPage(yd, rows, Math.max(0, Math.min(Math.max(0, n - page), G.yardScroll || 0)), page)) sel = yd.sel;
       var r = rows[sel];
       if (!r || e.repeat) return true;
       if (r.disabled) { yardStand(yd, rows, sel, true); say(String(r.sub || r.label).replace(/\s+/g, ' ').trim(), 5); }
@@ -6503,7 +6561,7 @@
     ctx.fillRect(0, 0, sw, y + h);
     ctx.restore();
     hot(0, 0, sw, y + h, function () { G.yardModule = null; }, 'close');
-    var cw = Math.min(640, sw - 32), ch = Math.min(300, h - 24);
+    var cw = Math.min(680, sw - 32), ch = Math.min(320, h - 24);     // 640 by 300 until the type went to 12 px (2027-01-01)
     var cx = Math.round(Math.max(16, Math.min(sw - 16 - cw, x + (w - cw) / 2)));
     var cy = Math.round(y + (h - ch) / 2);
     YARD_OVER = { x: cx, y: cy, w: cw, h: ch };     // for what the yard says (2026-12-31)
@@ -6533,23 +6591,24 @@
     ctx.save();
     ctx.font = 'bold 14px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText(clipText(c.name + ' crate', Math.floor(tw / 8.5)), tx, cy + 30);
+    ctx.fillText(fitText(ctx, c.name + ' crate', tw), tx, cy + 30);
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
     ctx.fillText(fmtCredits(c.price), tx, cy + 48);
     var specs = [['Size', c.size + '  ·  ' + Cn.PER_CUBE[c.size] + ' to a Crawler cube'],
                  ['On the slip', c.days + (c.days === 1 ? ' day' : ' days')]];
-    ctx.font = '11px ui-monospace, monospace';
-    for (var i = 0, ly = cy + 70; i < specs.length; i++, ly += 15) {
+    /* In 12 px (2027-01-01; 11 and 10 before), cut and wrapped by measure. */
+    ctx.font = '12px ui-monospace, monospace';
+    for (var i = 0, ly = cy + 70; i < specs.length; i++, ly += 16) {
       ctx.fillStyle = MFD_DIM;
       ctx.fillText(specs[i][0], tx, ly);
       ctx.fillStyle = MFD_INK;
-      ctx.fillText(clipText(specs[i][1], Math.floor((tw - 100) / 6.6)), tx + 100, ly);
+      ctx.fillText(fitText(ctx, specs[i][1], tw - 100), tx + 100, ly);
     }
-    ctx.font = 'italic 11px ui-monospace, monospace';
+    ctx.font = 'italic 12px ui-monospace, monospace';
     ctx.fillStyle = '#c9d8e6';
-    var lines = wrapText(c.blurb || '', Math.floor((tw) / 6.6));
-    for (var li = 0; li < lines.length && cy + 112 + li * 14 < cy + ch - 40; li++) ctx.fillText(lines[li], tx, cy + 112 + li * 14);
+    var lines = wrapPx(ctx, c.blurb || '', tw);
+    for (var li = 0; li < lines.length && cy + 114 + li * 15 < cy + ch - 42; li++) ctx.fillText(lines[li], tx, cy + 114 + li * 15);
     ctx.restore();
 
     var why = Cn.orderRefusal(G, c.id), by = cy + ch - 32;
@@ -6561,15 +6620,15 @@
     };
     /* Enter in the yard window is this button, or its reason (2026-12-31). */
     YARD_CARD_ACT = { fn: orderIt, why: why || null };
-    btn(ctx, cx + 14, by, 190, 22, 'ORDER  —  ' + fmtCredits(c.price), orderIt, { disabled: !!why, hot: !why, font: 11 });
+    btn(ctx, cx + 14, by, 190, 22, 'ORDER  —  ' + fmtCredits(c.price), orderIt, { disabled: !!why, hot: !why, font: 12 });
     if (why) {
       ctx.save();
-      ctx.font = '11px ui-monospace, monospace';
+      ctx.font = '12px ui-monospace, monospace';
       ctx.fillStyle = '#ffb86b';
-      ctx.fillText(clipText(why, Math.floor((cw - 330) / 6.6)), cx + 214, by + 15);
+      ctx.fillText(fitText(ctx, why, cw - 14 - 100 - 10 - 214), cx + 214, by + 15);
       ctx.restore();
     }
-    btn(ctx, cx + cw - 104, by, 90, 22, 'CLOSE  Esc', function () { G.yardModule = null; }, { font: 10 });
+    btn(ctx, cx + cw - 114, by, 100, 22, 'CLOSE  Esc', function () { G.yardModule = null; }, { font: 12 });
   }
 
   /* --- FLEET: the ships you own and are not sitting in --------------------
@@ -7980,7 +8039,7 @@
       line([-0.6, 0.7, -0.4], [0.6, 0.7, -0.4]); line([-0.6, 0.7, 0], [0.6, 0.7, 0]); line([-0.6, 0.7, 0.4], [0.6, 0.7, 0.4]);
     }
     ctx.stroke();
-    ctx.font = 'bold 9px ui-monospace, monospace';
+    ctx.font = 'bold 12px ui-monospace, monospace';       // 9 until 2027-01-01: it is drawn on the yard's cards
     ctx.fillStyle = 'rgba(127,214,255,0.45)';
     ctx.textAlign = 'center';
     ctx.fillText('ICON TO COME', cx, y + size - 8);
@@ -8004,7 +8063,12 @@
     ctx.restore();
     hot(0, 0, sw, y + h, function () { G.yardItem = null; }, 'close');
 
-    var cw = Math.min(640, sw - 32), ch = Math.min(340, h - 24);
+    /* IN 12 PX (2027-01-01). The table, the copy, the reason and both
+     * buttons were 11 and 10; the card is 40 px taller and 40 wider for
+     * the same words in the larger type (340 by 640 before), where the
+     * screen has it. The copy is wrapped by its measured width now, not
+     * by a count of characters. */
+    var cw = Math.min(680, sw - 32), ch = Math.min(380, h - 24);
     var cx = Math.round(Math.max(16, Math.min(sw - 16 - cw, x + (w - cw) / 2)));
     var cy = Math.round(y + (h - ch) / 2);
     YARD_OVER = { x: cx, y: cy, w: cw, h: ch };     // for what the yard says (2026-12-31)
@@ -8039,31 +8103,33 @@
     ctx.save();
     ctx.font = 'bold 14px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText(clipText(it.name, Math.floor(tw / 8.5)), tx, cy + 30);
+    ctx.fillText(fitText(ctx, it.name, tw), tx, cy + 30);
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
     ctx.fillText(fmtCredits(it.price) + (it.grey ? '  ·  grey market' : ''), tx, cy + 48);
     var specs = itemSpecs(it), ly = cy + 70;
-    ctx.font = '11px ui-monospace, monospace';
-    for (var i = 0; i < specs.length && ly < cy + ch - 120; i++, ly += 15) {
+    ctx.font = '12px ui-monospace, monospace';
+    /* The names' column is as wide as the longest name on this card. */
+    var nameW = 0;
+    for (var ni = 0; ni < specs.length; ni++) nameW = Math.max(nameW, ctx.measureText(specs[ni][0]).width);
+    nameW = Math.min(Math.ceil(nameW) + 14, Math.floor(tw * 0.45));
+    for (var i = 0; i < specs.length && ly < cy + ch - 120; i++, ly += 16) {
       ctx.fillStyle = MFD_DIM;
-      ctx.fillText(specs[i][0], tx, ly);
+      ctx.fillText(fitText(ctx, specs[i][0], nameW - 6), tx, ly);
       ctx.fillStyle = MFD_INK;
       /* Measured, not counted: the values mix digits, dots and arrows. */
-      var val = specs[i][1], room = tw - 100;
-      while (val.length > 2 && ctx.measureText && ctx.measureText(val).width > room) val = val.slice(0, -2) + '…';
-      ctx.fillText(val, tx + 100, ly);
+      ctx.fillText(fitText(ctx, specs[i][1], tw - nameW), tx + nameW, ly);
     }
     ctx.restore();
 
     /* The copy, all of it, under the portrait and the table, full width. */
     var prose = [it.pitch, it.blurb && it.blurb !== it.pitch ? it.blurb : null].filter(Boolean).join('  ');
-    var qy = Math.max(py + pic + 18, ly + 8);
+    var qy = Math.max(py + pic + 20, ly + 8);
     ctx.save();
-    ctx.font = 'italic 11px ui-monospace, monospace';
+    ctx.font = 'italic 12px ui-monospace, monospace';
     ctx.fillStyle = '#c9d8e6';
-    var lines = wrapText(prose ? '“' + prose + '”' : '', Math.floor((cw - 28) / 6.6));
-    for (var li = 0; li < lines.length && qy + li * 14 < cy + ch - 40; li++) ctx.fillText(lines[li], cx + 14, qy + li * 14);
+    var lines = prose ? wrapPx(ctx, '“' + prose + '”', cw - 28) : [];
+    for (var li = 0; li < lines.length && qy + li * 15 < cy + ch - 42; li++) ctx.fillText(lines[li], cx + 14, qy + li * 15);
     ctx.restore();
 
     /* WHETHER IT CAN BE BOUGHT, and why not, beside the button. */
@@ -8085,15 +8151,15 @@
     /* Enter in the yard window is this button, or its reason (2026-12-31). */
     YARD_CARD_ACT = { fn: buyIt, why: why || null };
     btn(ctx, cx + 14, by, 190, 22, 'BUY  —  ' + fmtCredits(dp && dp.ok ? dp.net : it.price),
-        buyIt, { disabled: !!why, hot: !why, font: 11 });
+        buyIt, { disabled: !!why, hot: !why, font: 12 });
     if (why) {
       ctx.save();
-      ctx.font = '11px ui-monospace, monospace';
+      ctx.font = '12px ui-monospace, monospace';
       ctx.fillStyle = '#ffb86b';
-      ctx.fillText(clipText(why, Math.floor((cw - 330) / 6.6)), cx + 214, by + 15);
+      ctx.fillText(fitText(ctx, why, cw - 14 - 100 - 10 - 214), cx + 214, by + 15);
       ctx.restore();
     }
-    btn(ctx, cx + cw - 104, by, 90, 22, 'CLOSE  Esc', function () { G.yardItem = null; }, { font: 10 });
+    btn(ctx, cx + cw - 114, by, 100, 22, 'CLOSE  Esc', function () { G.yardItem = null; }, { font: 12 });
   }
 
   /* --- HULLS -------------------------------------------------------------- */
@@ -8111,7 +8177,7 @@
    *
    * The card is drawn by drawYard, which owns the panel's geometry; this
    * only says how much room to keep for it. */
-  var HULL_CARD_H = 132;
+  var HULL_CARD_H = 170;             // 132 until 2027-01-01, when its type went from 10 px to 12 (drawHullCard)
 
   /* The name of the hull you are in, for "against your ...". */
   function hereName(s) { return ((Combat.HULLS[(s && s.hullId) || 'talon'] || {}).name) || 'ship'; }
@@ -8442,7 +8508,7 @@
    * it. Wall clock rather than sim time: a showroom model turns while the
    * game is paused, because it is a display and not a simulation. */
   var SHOWROOM_TURN = 14;            // seconds for a full revolution
-  var PROFILE_TEXT = 470;            // px the card's words and buttons keep beside her profile
+  var PROFILE_TEXT = 520;            // px the card's words and buttons keep beside her profile (470 while they were in 10 px)
   var PROFILE_MIN = 96, PROFILE_MAX_W = 380;   // the drawing is as tall as the card before it is as wide as this
 
   function drawHullCard(ctx, x, y, w, h) {
@@ -8466,7 +8532,7 @@
       : false;
     if (!drew) {
       ctx.save();
-      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
       ctx.fillText('no model', x + 22, y + h / 2);
       ctx.restore();
@@ -8484,25 +8550,34 @@
     if (dims && Render.drawHullProfile && pw >= PROFILE_MIN) {
       var px = x + w - 14 - pw;
       var sized = Math.round(dims.l) + ' m long  ·  ' + Math.round(dims.w) + ' across  ·  ' + Math.round(dims.h) + ' high';
-      if (sized.length * 6.1 > pw) sized = Math.round(dims.l) + ' x ' + Math.round(dims.w) + ' x ' + Math.round(dims.h) + ' m';
       ctx.save();
-      ctx.font = '10px ui-monospace, monospace';
+      ctx.font = '12px ui-monospace, monospace';
+      if (ctx.measureText(sized).width > pw) sized = Math.round(dims.l) + ' x ' + Math.round(dims.w) + ' x ' + Math.round(dims.h) + ' m';
       ctx.fillStyle = '#9fc7d2';
       ctx.textAlign = 'center';
-      ctx.fillText(sized, px + pw / 2, y + 14);
+      ctx.fillText(sized, px + pw / 2, y + 16);
       ctx.restore();
-      Render.drawHullProfile(ctx, px, y + 20, pw, h - 30, hull.id, sheet);
+      Render.drawHullProfile(ctx, px, y + 24, pw, h - 34, hull.id, sheet);
       tw = px - 12 - tx;
       dims = null;                 // said; the text need not say it again
     }
     ctx.save();
-    ctx.font = 'bold 12px ui-monospace, monospace';
+    /* EVERY LINE IN 12 PX OR MORE (2027-01-01). The strip was set in 10
+     * px, with its buttons in 10 and 11, and the design note of 2026-12-31
+     * kept it so (call 4 there); the owner's decision the same day is that
+     * nothing in the window is under 12. The strip is 38 px taller for it
+     * (HULL_CARD_H), each line is cut by its measured width, and the lines
+     * are placed from the head and from the foot so a strip squeezed by a
+     * short window gives up its prose, then the cockpit's description,
+     * before anything runs into anything. */
+    var tight = h < 150;               // no room for the cockpit's words
+    ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText(clipText(hull.name, Math.floor(tw / 7.7)), tx, y + 16);
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.fillText(fitText(ctx, hull.name, tw), tx, y + 17);
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
-    ctx.fillText(clipText((hull.maker || '') + (dims ? (hull.maker ? '  ·  ' : '') + Math.round(dims.l) + ' m long, ' + Math.round(dims.w) + ' across, ' +
-                          Math.round(dims.h) + ' high' : ''), Math.floor(tw / 6.6)), tx, y + 29);
+    ctx.fillText(fitText(ctx, (hull.maker || '') + (dims ? (hull.maker ? '  ·  ' : '') + Math.round(dims.l) + ' m long, ' + Math.round(dims.w) + ' across, ' +
+                          Math.round(dims.h) + ' high' : ''), tw), tx, y + 33);
     /* BUILD, BUY AND HANDS (2026-10-20). Astra: every hull gets "a cost to
      * build, to buy and what the default outfitting is", and "the number
      * of crew required to operate each one without the player flying it".
@@ -8510,23 +8585,24 @@
      * that holds the three numbers side by side. */
     var hands = Crew && Crew.crewNeeded ? Crew.crewNeeded(hull.id) : null;
     ctx.fillStyle = '#9fc7d2';
-    var cols = Math.floor(tw / 6.1);
     var bill = 'build ' + hull.price + ' cr  ·  buy ' + (Combat.buyPrice ? Combat.buyPrice(hull.id) : hull.price) + ' cr outfitted';
     var crewSays = hands ? '  ·  crew ' + hands.total + ' (' + (hands.total - hands.pilot) + ' with you flying)' : '';
     /* Where the line is too long for the column, the crew is one number
      * rather than a cut-off sentence. */
-    if (hands && (bill + crewSays).length > cols) crewSays = '  ·  crew ' + hands.total;
-    ctx.fillText(clipText(bill + crewSays, cols), tx, y + 42);
+    if (hands && ctx.measureText(bill + crewSays).width > tw) crewSays = '  ·  crew ' + hands.total;
+    ctx.fillText(fitText(ctx, bill + crewSays, tw), tx, y + 49);
 
-    ctx.font = 'bold 10px ui-monospace, monospace';
     ctx.fillStyle = MFD_INK;
-    var lines = wrapText(hull.about || hull.blurb || '', Math.floor(tw / 6.2));
+    var lines = wrapPx(ctx, hull.about || hull.blurb || '', tw);
     /* The prose stops short of the buy button rather than running under it.
      * A sentence with a button sitting on its last line reads as a rendering
      * fault, and this is the one panel where the player is about to spend
-     * everything they have. */
-    for (var li = 0; li < lines.length && y + 57 + li * 12 < y + h - 76; li++) {
-      ctx.fillText(lines[li], tx, y + 57 + li * 12);
+     * everything they have. (It stops short of the cockpit's line now,
+     * which is the first thing below it; at the strip's usual height that
+     * leaves one line, where the 10 px strip had room for none.) */
+    var proseEnd = y + h - (tight ? 76 : 94);
+    for (var li = 0; li < lines.length && y + 66 + li * 15 < proseEnd; li++) {
+      ctx.fillText(li + 1 < lines.length && y + 66 + (li + 1) * 15 >= proseEnd ? fitText(ctx, lines[li] + ' …', tw) : lines[li], tx, y + 66 + li * 15);
     }
     ctx.restore();
 
@@ -8551,6 +8627,10 @@
      * own two ships, and therefore the only way there is ever anything to
      * give an order to. */
     var bw = Math.min(176, (tw - 10) / 2), by = y + h - 28;
+    /* Every line about the buttons is cut to the strip by measure. */
+    function strip(text, at, lineY, room) {
+      ctx.fillText(fitText(ctx, text, room), at, lineY);
+    }
     var docked = !!(G.ship && G.ship.docked);
     var shortKeep = creds < full || !dealK.ok;
     /* WHICH COCKPIT (2026-11-21): each hull has three fits, the HUD's
@@ -8559,21 +8639,31 @@
     var looks = Render.HULL_LOOKS && Render.HULL_LOOKS[hull.id];
     if (looks) {
       if (G.yardLookHull !== hull.id) { G.yardLookHull = hull.id; G.yardLook = 0; }
-      var cw = Math.floor((Math.min(tw, bw * 2 + 10) - 2 * 6) / 3), cy = by - 44;
+      /* The cockpit's buttons, with its description on the line above
+       * them and, when it runs to two, the rest beside them. (The second
+       * line lay UNDER them until 2027-01-01, on the line the refusal
+       * takes; in 12 px the two met.) */
+      var cw = Math.floor((Math.min(tw, bw * 2 + 10) - 2 * 6) / 3), cy = by - (tight ? 44 : 46);
       looks.forEach(function (lk, li) {
-        btn(ctx, tx + li * (cw + 6), cy, cw, 18, 'COCKPIT ' + 'ABC'[li],
+        btn(ctx, tx + li * (cw + 6), cy, cw, 20, 'COCKPIT ' + 'ABC'[li],
             function () { G.yardLook = li; },
-            { font: 10, hot: (G.yardLook | 0) === li });
+            { font: 12, hot: (G.yardLook | 0) === li });
       });
-      ctx.save();
-      ctx.font = '10px ui-monospace, monospace';
-      ctx.fillStyle = 'rgba(190,215,235,0.75)';
-      /* What the text column cannot hold in one line goes in the gap under
-       * the cockpit buttons rather than being cut off. */
-      var look = wrapText(Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), Math.floor(tw / 6.2));
-      ctx.fillText((look[0] || '').replace(/ ·$/, ''), tx, cy - 5);
-      if (look.length > 1) ctx.fillText(clipText(look.slice(1).join(' ').replace(/^· /, ''), Math.floor(tw / 6.2)), tx, cy + 30);
-      ctx.restore();
+      if (!tight) {
+        ctx.save();
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = 'rgba(190,215,235,0.75)';
+        var look = wrapPx(ctx, Render.lookSummary(looks[G.yardLook | 0], hull.id, G.yardLook | 0), tw);
+        var besideX = tx + 3 * (cw + 6) + 4, besideW = tx + tw - besideX;
+        var rest = look.slice(1).join(' ').replace(/^· /, '');
+        if (rest && besideW >= 90) {
+          strip((look[0] || '').replace(/ ·$/, ''), tx, cy - 7, tw);
+          strip(rest, besideX, cy + 14, besideW);
+        } else {
+          strip(look.join(' '), tx, cy - 7, tw);
+        }
+        ctx.restore();
+      }
     }
     if (built) {
       /* BUILT TO ORDER IS ONE BUTTON: you pay, she goes on the slip, and
@@ -8582,28 +8672,28 @@
       btn(ctx, tx, by, Math.min(tw, bw * 2 + 10), 20,
           'COMMISSION — ' + cost + ' cr  ·  READY IN ' + (dealT.days || 0) + ' DAYS',
           function () { commissionTheSelectedHull(); },
-          { font: 10, disabled: short, hot: !short });
+          { font: 12, disabled: short, hot: !short });
     } else {
       btn(ctx, tx, by, bw, 20,
           'TRADE IN  —  ' + (cost >= 0 ? cost + ' cr' : '+' + (-cost) + ' cr'),
           function () { buyTheSelectedHull(false); },
-          { font: 11, disabled: short, hot: !short });
+          { font: 12, disabled: short, hot: !short });
       btn(ctx, tx + bw + 10, by, bw, 20, 'KEEP HER  —  ' + full + ' cr',
           function () { buyTheSelectedHull(true); },
-          { font: 11, disabled: shortKeep || !docked, hot: !shortKeep && docked });
+          { font: 12, disabled: shortKeep || !docked, hot: !shortKeep && docked });
     }
 
     ctx.save();
-    ctx.font = 'bold 10px ui-monospace, monospace';
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#ffb86b';
     if (!dealT.ok && dealT.why && !/^need /.test(dealT.why)) {
-      ctx.fillText(clipText(dealT.why, Math.floor(tw / 6.2)), tx, by - 6);
+      strip(dealT.why, tx, by - 7, tw);
     } else if (short) {
-      ctx.fillText('short ' + (cost - creds) + ' cr', tx, by - 6);
+      strip('short ' + (cost - creds) + ' cr', tx, by - 7, tw);
     } else if (!docked) {
-      ctx.fillText('dock to keep a second ship', tx + bw + 10, by - 6);
+      strip('dock to keep a second ship', tx + bw + 10, by - 7, tw - bw - 10);
     } else if (shortKeep) {
-      ctx.fillText('keeping her costs the full price', tx + bw + 10, by - 6);
+      strip('keeping her costs the full price', tx + bw + 10, by - 7, tw - bw - 10);
     }
     ctx.restore();
   }

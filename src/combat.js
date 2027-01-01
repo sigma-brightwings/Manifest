@@ -11243,6 +11243,16 @@
 
     for (var id in EQUIPMENT) {
       var it = EQUIPMENT[id];
+      /* ONE THING, ONE ENTRY (2027-01-01). The table keeps every id the
+       * game has shipped as a second name for the same object (LEGACY_GUN:
+       * pulse and c1pulse are phpulse), so an old save still means
+       * something, and this loop walks the table's NAMES: a port listed
+       * the photon pulse laser three times, the pion intermittent three
+       * times, nine guns twenty times between them. They were never three
+       * in stock (a port's stock has no count) nor three offers (one
+       * object, one price): the same line read out under each of its
+       * names. A thing is stocked under its own id. */
+      if (it.id !== id) continue;
       /* Some things are not for sale anywhere at any price — see the
        * forged transponder. A shelf that listed it with a reason would be
        * advertising the Syndicate's chain to somebody who has not run it. */

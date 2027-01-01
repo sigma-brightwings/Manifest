@@ -726,26 +726,43 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     });
     return { n: n, out: out };
   }
+  /* NOTHING THE WINDOW PRINTS IS UNDER 12 PX (2027-01-01). The list and
+   * the row's card were brought up to 13 and 12 px on 2026-12-31; the foot
+   * with its keys and counter, the showroom strip on HULLS and its
+   * buttons, the item card and the crate card were left at 10 and 11. The
+   * owner's decision of 2026-12-31 is the whole window and its cards. */
+  function smallYard() {
+    var out = {};
+    (H.textBoxes || []).forEach(function (b) { if (b.zone === 'yard' && b.px < 12) out[b.px + ' px "' + b.s.slice(0, 26) + '"'] = 1; });
+    return Object.keys(out);
+  }
   function held(tag, d) {
     var o = outsideYard(d);
     ok(tag + ': every piece of the window\'s text is inside it', o.n > 0 && o.out.length === 0, o.n + ' pieces' + (o.out.length ? ', ' + o.out.length + ' outside: ' + o.out.slice(0, 2).join('; ') : ''));
+    var sm = smallYard();
+    ok(tag + ': and none of it is under 12 px', sm.length === 0, sm.slice(0, 3).join('; '));
   }
   function sweep(tag, d) {
-    var n = Sc.yardRows().length, hits = [], seen = 0, outs = [];
+    var n = Sc.yardRows().length, hits = [], seen = 0, outs = [], smalls = [];
     for (var k = 0; k < n; k++) {
       G.yard.sel = k; G.yard.follow = true; H.frame(16);
       var o = overlaps(); seen += o.n;
       if (o.hits.length) hits.push('row ' + k + ': ' + o.hits[0]);
       var oy = outsideYard(d);
       if (oy.out.length) outs.push('row ' + k + ': ' + oy.out[0]);
+      var sm = smallYard();
+      if (sm.length) smalls.push('row ' + k + ': ' + sm[0]);
     }
     pages += n; drawn += seen;
     ok(tag + ': no text over text with the cursor on each of its ' + n + ' rows', n > 0 && seen > 0 && hits.length === 0, hits.slice(0, 2).join('; '));
     ok(tag + ': and none of it outside the window or its card', n > 0 && outs.length === 0, outs.slice(0, 2).join('; '));
+    ok(tag + ': and none of it under 12 px', smalls.length === 0, smalls.slice(0, 2).join('; '));
   }
   try {
     ok('(the yard\'s window: docked at ' + yardPort.name + ', ' + tabs.length + ' tabs)', tabs.length >= 6 && !!G.ship.docked);
-    [[1440, 900], [760, 640]].forEach(function (d) {
+    /* Five sizes since 2027-01-01 (two before): the card stands beside the
+     * window at the first two and lies inside it at the other three. */
+    [[1440, 900], [1280, 720], [1024, 768], [900, 600], [760, 640]].forEach(function (d) {
       ['the cockpit', 'F5'].forEach(function (behind) {
         size(d[0], d[1]);
         G.panel = behind === 'F5' ? 4 : 0; G.shipTab = 'status';
@@ -796,7 +813,31 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
         var crate = global.Construction.CRATES[0].id;
         G.yardModule = crate; page(at + ', the crate card');
         ok(at + ': the crate card was up', G.yardModule === crate && G.hotspots.some(function (h) { return h.hint === 'CLOSE  Esc'; }));
+        held(at + ', the crate card', d);
         G.yardModule = null;
+      }
+      /* The showroom strip with each hull on the floor in it, and with
+       * something said, which takes the list's room from above it
+       * (2027-01-01: the strip is in 12 px now and taller for it). */
+      G.closeYard(); G.openYard('hull'); H.frame(16);
+      var floor = []; Sc.yardRows().forEach(function (r) { if (r.hull && !r.disabled && floor.indexOf(r.hull) < 0) floor.push(r.hull); });
+      floor.forEach(function (hid) {
+        G.yardHull = hid; G.yardBuild = false;
+        page(at + ', the showroom with the ' + hid);
+        held(at + ', the showroom with the ' + hid, d);
+      });
+      ok(at + ': (hulls were on the floor to be shown)', floor.length > 0, floor.length + ' hulls');
+      sayIt(long);
+      page(at + ', the showroom and something said');
+      held(at + ', the showroom and something said', d);
+      G.message = null; H.frame(16);
+      /* Your own ship, in the strip, where the window is narrow. */
+      if (!Sc.yardLayout().cardSide) {
+        G.yard.shipView = true;
+        page(at + ', your ship in the strip');
+        held(at + ', your ship in the strip', d);
+        ok(at + ': she was in the strip', !!Sc.yardLayout().ship);
+        G.yard.shipView = false;
       }
       /* The order sheet, and its NAME field. */
       G.closeYard(); G.openYard('hull'); H.frame(16);
