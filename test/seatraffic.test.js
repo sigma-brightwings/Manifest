@@ -13,7 +13,7 @@
  *     with no jumps;
  *   - CLEAR OF THE RIG: nothing inside the launches' ring, nothing but a
  *     launch inside the ring where ships wait for a pad, no aircraft below
- *     the floor;
+ *     the floor but a shuttle coming down on her town's pad;
  *   - ON THE SEA: a boat is on the world's own sphere, level, and only
  *     where there is open water all round;
  *   - THE CITY: with one given, lanes run at it, stop short of it, and no
@@ -93,7 +93,16 @@ check('every circuit closes on itself', open === 0, open + ' open');
 check('and is sailed at the craft\'s own speed, with no jumps', jump === 0, 'worst step ' + worstStep.toFixed(4) + ' of speed x dt');
 
 console.log('--- clear of the rig ---');
-var inLaunch = 0, inClear = 0, low = 0, nearest = 9;
+/* THE FLOOR HAS ONE WAY THROUGH IT (2027-01-01): a shuttle on a run sets
+ * down on her town's pad (seatraffic.js, THE RUN), and since the towns are
+ * in (Gen.seaCity) every platform here has one. So a shuttle on a run may
+ * be low over that town, inside its own edge, and never under the deck she
+ * is landing on. Everything else, and she anywhere else, keeps the floor. */
+var inLaunch = 0, inClear = 0, low = 0, landing = 0, nearest = 9;
+function comingDown(c, q, ct) {
+  return c.kind === 'shuttle' && !!c.run && !!ct && !!ct.pad &&
+         Math.hypot(q.e - ct.pad.x, q.n - ct.pad.y) < ct.r && q.alt > ct.padZ;
+}
 plats.forEach(function (x) {
   var pl = ST.plan(x.p);
   pl.craft.forEach(function (c) {
@@ -103,7 +112,7 @@ plats.forEach(function (x) {
       nearest = Math.min(nearest, r);
       if (r < pl.launchRing - 1e-6) inLaunch++;
       if (c.kind !== 'launch' && r < pl.clearRing - 1e-6) inClear++;
-      if (c.air && q.alt < ST.AIR_FLOOR_KM - 1e-9) low++;
+      if (c.air && q.alt < ST.AIR_FLOOR_KM - 1e-9) { if (comingDown(c, q, pl.city)) landing++; else low++; }
       if (!c.air && q.alt !== 0) low++;
     }
   });
@@ -113,7 +122,8 @@ check('nothing but a launch inside the ring where ships wait', inClear === 0);
 /* Sim.waitingSpot: 0.1 km off the edge, a second ring 0.3 km past it. */
 check('that ring is outside both rings of waiting ships', reach + ST.CLEAR_OFF_KM > reach + 0.1 + 0.3 + 0.2);
 check('and a launch is outside the first of them', ST.LAUNCH_OFF_KM > 0.1 + 0.1);
-check('aircraft keep their floor, boats are at sea level', low === 0);
+check('aircraft keep their floor but to land on the town\'s pad, boats are at sea level', low === 0, low + ' low, ' + landing + ' landing');
+check('and shuttles do come down to that pad', !Gen.seaCity || landing > 0);
 
 console.log('--- on the sea ---');
 var offSphere = 0, tilted = 0, dry = 0, banked = 0;

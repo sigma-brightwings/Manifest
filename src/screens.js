@@ -4432,12 +4432,28 @@
         rows.push({ o: o, k: k, lines: lines, h: lh * (1 + lines.length) + 7 });
       });
       rows.forEach(function (q) { q.y = tall; tall += q.h; });
-      var room = y1 - oy, cur = rows.filter(function (q) { return q.k === sel; })[0];
-      var off = tall <= room || !cur ? 0 : Math.max(0, Math.min(tall - room, cur.y + cur.h / 2 - room / 2));
+      var room = y1 - oy, cur = rows.filter(function (q) { return q.k === sel; })[0], off = 0;
+      function place() { off = tall <= room || !cur ? 0 : Math.max(0, Math.min(tall - room, cur.y + cur.h / 2 - room / 2)); }
+      place();
+      /* FOLLOW ME (AND HOLD) IS NEVER BELOW THE FOOT (2027-01-01). The wing
+       * order comes after every port she can be sent to, and the ports are
+       * as many as the system has: two new sea terminals made seventeen in
+       * the home system and put it off the panel, at 900 px tall. NOT YET
+       * had done the same with three lines and was moved (fleetdesk.js),
+       * but a place in the list only holds until the next port. So while
+       * her wing order can be given and its row is still further down, that
+       * row and its heading stand at the foot under a rule, and the list
+       * scrolls in what is left. Same row, same number, same click; once
+       * the list reaches it, it is drawn in its place and not here. */
+      var pin = [], pinH = 0;
+      rows.forEach(function (q, i) {
+        if (!q.o || !q.o.ok || !/^wing:/.test(q.o.id) || q.y - off + q.h <= room + 6) return;
+        pin = i && rows[i - 1].head ? [rows[i - 1], q] : [q];
+      });
+      pin.forEach(function (q) { pinH += q.h; });
+      if (pinH) { pinH += 6; room -= pinH; y1 -= pinH; place(); }
       ctx.beginPath(); ctx.rect(rx + 4, oy - 12, rw - 8, room + 10); ctx.save(); ctx.clip();
-      rows.forEach(function (q) {
-        var qy = oy + q.y - off;
-        if (qy < oy - 13 || qy + q.h > y1 + 6) return;
+      function row(q, qy) {
         if (q.head) { text(q.head, rx + 14, qy + 4, '#5d8fa4', rw - 28, true); return; }
         var picked = u.col === 'orders' && q.k === sel;
         if (picked) { ctx.fillStyle = 'rgba(127,214,255,0.20)'; ctx.fillRect(rx + 8, qy - 12, rw - 16, q.h - 3); }
@@ -4459,8 +4475,18 @@
         }
         text(q.o.label, rx + 32, qy, !q.o.ok ? '#ffb86b' : picked ? '#ffe9a8' : '#d8ecf4', rw - 46, true);
         q.lines.forEach(function (l, n) { text(l, rx + 32, qy + lh * (n + 1), MFD_DIM, rw - 46); });
+      }
+      rows.forEach(function (q) {
+        var qy = oy + q.y - off;
+        if (pin.indexOf(q) >= 0 || qy < oy - 13 || qy + q.h > y1 + 6) return;
+        row(q, qy);
       });
       ctx.restore();
+      if (pinH) {
+        ctx.fillStyle = 'rgba(127,214,255,0.25)'; ctx.fillRect(rx + 10, y1 - 1, rw - 20, 1);
+        var py = y1 + 14;
+        pin.forEach(function (q) { row(q, py); py += q.h; });
+      }
       if (off > 0) more(rx + rw - 34, y0 + 14, true);
       if (off + room < tall - 4) more(rx + rw - 18, y0 + 14, false);
       if (overRect(rx, y0, rw, h) && list.length) {

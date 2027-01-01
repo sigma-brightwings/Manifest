@@ -40,6 +40,16 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
+
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The
