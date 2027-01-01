@@ -172,6 +172,95 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     }
   });
 });
+/* THE SURVEY POWER BOOST ON THE SCANNER (2027-01-01). The pages above draw
+ * the scanner with nothing fitted and no world on it, which is two lines.
+ * Here it carries what it can carry: a scanner and a magnetometer fitted,
+ * switched on and spun up, the boost at ALL (its longest label, megawatts
+ * sent of megawatts spare and the chance), and a world locked, so the map
+ * page and the cutaway page both draw their bottom rows. Walked from the
+ * window the game opens in (1440 x 900) down to 760 x 640, which is
+ * narrower than the shell allows (900) and is the house's narrow case. At
+ * each: no text over text, the boost's words are on the page, and its
+ * button lies on no other button (as sweepkey.test.js asks of the sweep).
+ * And the same with the switch off, where the label gives the reason. */
+(function () {
+  var Cb = global.Combat, sh = G.ship, fit0 = JSON.stringify(sh.fit), nav0 = G.navTarget, mk0 = global.document.createElement;
+  var util = Object.keys(sh.fit).filter(function (k) { return /^utility/.test(k); });
+  sh.fit[util[0]] = 'surveyscan'; if (util[1]) sh.fit[util[1]] = 'magnetometer';
+  global.Sim.refreshShip(sh);
+  var world = G.sys.bodies.filter(function (b) { return b.kind === 'planet'; })[0];
+  G.navTarget = { kind: 'body', id: world.id };
+  /* The map page paints into a canvas of its own (sweepkey.test.js has the
+   * same stand-in and says why). */
+  global.document.createElement = function () {
+    function pixels(w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
+    var c2 = new Proxy({}, {
+      get: function (t, k) {
+        if (k in t) return t[k];
+        if (k === 'createImageData') return pixels;
+        if (k === 'getImageData') return function (x, y, w, h) { return pixels(w, h); };
+        if (k === 'measureText') return function (str) { return { width: String(str).length * 6.2 }; };
+        return function () {};
+      },
+      set: function (t, k, v) { t[k] = v; return true; }
+    });
+    return { width: 1, height: 1, style: {}, getContext: function () { return c2; }, addEventListener: function () {} };
+  };
+  function boostButton() { return (G.hotspots || []).filter(function (h) { return /^BOOST/.test(h.hint || ''); })[0] || null; }
+  function lies(a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
+  function scannerAt(d, layer, tag, want) {
+    size(d[0], d[1]);
+    H.key('F3', true); H.key(layer); H.frame(16);
+    /* A page is most of a second of flying: keep the instruments up. */
+    page(tag);
+    var b = boostButton(), label = (H.texts || []).filter(function (t) { return /^BOOST/.test(t); })[0] || '';
+    var hit = !b ? ['no button'] : (G.hotspots || []).filter(function (h) {
+      return h !== b && h.w < 400 && h.h < 60 && lies(b, h);
+    }).map(function (h) { return String(h.hint); });
+    ok(tag + ': the boost says ' + want.source.replace(/\\/g, ''), want.test(label), label);
+    ok(tag + ': its button is on the screen and on no other button', !!b && !hit.length && b.x >= 0 && b.x + b.w <= d[0] && b.y > 0,
+       b ? Math.round(b.x) + ',' + Math.round(b.y) + (hit.length ? '  lies on ' + hit.join(' | ') : '') : '');
+    H.key('Escape'); H.frame(16);
+  }
+  var DIMS = [[1440, 900], [1280, 720], [1100, 640], [900, 640], [760, 640]];
+  Cb.setSurvey(sh, true); Cb.spinSurvey(sh, Cb.SURVEY_SPIN_S + 1);
+  var set = Cb.setSurveyBoost(sh, 2);
+  ok('(the boost is at ALL, and sending)', set.ok && Cb.surveyBoost(sh).sent > 0, set.why);
+  DIMS.forEach(function (d) {
+    scannerAt(d, 'r', d.join('x') + ' scanner map, boost at ALL', /MW sent of [\d.]+ spare · \d+%/);
+    scannerAt(d, 'g', d.join('x') + ' scanner cutaway, boost at ALL', /MW sent of [\d.]+ spare · \d+%/);
+  });
+  /* The SURVEY tab on F5 hosts the same screen under its own header. */
+  [[1440, 900], [760, 640]].forEach(function (d) {
+    size(d[0], d[1]); G.panel = 4; G.shipTab = 'survey';
+    page(d.join('x') + ' F5 survey tab, boost at ALL');
+    ok(d.join('x') + ' F5 survey tab carries the boost', !!boostButton());
+    /* (At 760 the status list's own column cuts the row short, as it
+     * does every long value; the figure is asked for where it fits.) */
+    if (d[0] >= 1440) ok(d.join('x') + ' F5 status row says how much of the reactor is the boost', (function () {
+      G.shipTab = 'status'; H.frame(16);
+      return (H.texts || []).some(function (t) { return /MW \([\d.]+ boost\)$/.test(t); });
+    })());
+    G.panel = 0; H.frame(16);
+  });
+  Cb.setSurvey(sh, false);
+  [[1440, 900], [760, 640]].forEach(function (d) {
+    scannerAt(d, 'r', d.join('x') + ' scanner map, boost set and the switch off', /survey off, [\d.]+ MW spare/);
+  });
+  Cb.setSurveyBoost(sh, 0);
+  scannerAt([1440, 900], 'r', '1440x900 scanner map, boost OFF', /BOOST OFF  ·  [\d.]+ MW spare  ·  Shift\+B/);
+  /* Shift+B is its key on this screen, and B alone is still the layer. */
+  size(1440, 900); H.key('F3', true); H.frame(16);
+  H.key('b', true); H.keyup('b'); H.frame(16);
+  ok('Shift+B on the scanner steps the boost', Cb.boostLevel(sh) === 1, 'level ' + Cb.boostLevel(sh));
+  H.key('b'); H.keyup('b'); H.frame(16);
+  ok('and B alone does not', Cb.boostLevel(sh) === 1);
+  H.key('Escape'); H.frame(16);
+  Cb.setSurveyBoost(sh, 0);
+  sh.fit = JSON.parse(fit0); global.Sim.refreshShip(sh);
+  G.navTarget = nav0; global.document.createElement = mk0;
+  size(1280, 720);
+})();
 /* THE FLEET TAB IN A NARROW WINDOW: under 760 px of panel the FORMATIONS
  * frame goes below the list, and the list gives up the room for it. */
 (function () {

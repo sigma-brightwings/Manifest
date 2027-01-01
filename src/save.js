@@ -384,6 +384,11 @@
          * older career has no flag, which loads as off - the default. Its
          * spin-up is not saved; a reload spins up again. */
         surveyOn: s.surveyOn === true,
+        /* THE SURVEY POWER BOOST (2027-01-01; combat.js, survey.js):
+         * 0 OFF, 1 HALF, 2 ALL of the spare reactor power to the survey
+         * instruments. Additive, and the version stays where it is: an
+         * older career has no field, which loads as OFF. */
+        surveyBoost: s.surveyBoost === 1 || s.surveyBoost === 2 ? s.surveyBoost : 0,
         /* Which ordnance is racked and how bad the crate is. Additive: an
          * older career comes back with an undefined type, which fireMissile
          * reads as a Hawk — exactly what it was carrying. */
@@ -1215,6 +1220,10 @@
     s.fuel = d.fuel; s.thrusterFuel = d.thrusterFuel;
     s.milArmed = d.milArmed;
     s.surveyOn = d.surveyOn === true; s.surveySpin = 0;
+    /* The survey boost: only the two values that mean something are taken
+     * from the file (doctrine 7 - a save is a stranger's input); a missing
+     * field, or anything else, is OFF. */
+    s.surveyBoost = d.surveyBoost === 1 || d.surveyBoost === 2 ? d.surveyBoost : 0;
     s.crew = (d.crew || []).slice();
     s.wagesTo = (d.wagesTo == null) ? G.t : d.wagesTo;
     s.lien = (d.lien && d.lien.cr > 0) ? { cr: d.lien.cr, who: d.lien.who || 'the harbour',
