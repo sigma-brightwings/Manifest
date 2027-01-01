@@ -20466,7 +20466,7 @@
      * belongs.
      *
      * 88 degrees rather than 90, and that is not fussiness about the
-     * bearing: the PANELS tab splits forward screens from aft ones on
+     * bearing: the COCKPIT PANELS page splits forward screens from aft ones on
      * `abs(bearing) < PI/2`, and a mount sitting exactly on the beam falls
      * through to the back row and draws itself behind the seat in the
      * layout. Two degrees inside the line puts it where the eye expects

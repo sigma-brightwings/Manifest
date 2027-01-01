@@ -227,7 +227,7 @@ H.key('F5'); G.shipTab = 'fleet'; H.texts.length = 0; H.frame();
 check('in the seat it is at your hand: F5 FLEET is the desk', global.Screens.fleetAtHand() && said(/^ORDERS  ·  MARIGOLD$/) && said(/YOU ARE FLYING HER/));
 press('ArrowRight'); press('Enter'); H.frame();
 check('and gives the order from there', !!s1.order, G.fleetUI.note && G.fleetUI.note.text);
-H.key('Tab'); check('Tab still moves on to the decks', G.shipTab === 'decks');
+H.key('Tab'); check('Tab still moves on, to SURVEY', G.shipTab === 'survey', G.shipTab);
 board('longhaul');
 var s3 = owned('trader', 'Marigold', G.sys.ports[0]);
 H.key('F5'); G.shipTab = 'fleet'; H.texts.length = 0; H.frame();
