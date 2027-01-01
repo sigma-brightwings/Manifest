@@ -77,8 +77,10 @@ the others into conflict there (Astra, 2027-01-01, on moving away from it:
   holding the same `### Added|Changed|Fixed|Saves (date, title)` blocks as
   before. `changes/README.md` has the form. One change, one file.
 - **Do not edit `CHANGELOG.md` in a pull request.** If a branch already
-  has, move its entry into a note and restore the file from master
-  (`git checkout origin/master -- CHANGELOG.md`).
+  has, move its entry into a note and put the file back as the branch
+  found it: `git checkout $(git merge-base origin/master HEAD) -- CHANGELOG.md`.
+  Not `origin/master`'s copy: on a branch behind master that is still an
+  edit to the file (PR 77, 2027-01-01, took two commits for this reason).
 - At a release only: `npm run changelog` folds the notes in under
   **Unreleased** and deletes them; then the section takes its number and
   name. `test/changes.test.js` checks the waiting notes on every run.
