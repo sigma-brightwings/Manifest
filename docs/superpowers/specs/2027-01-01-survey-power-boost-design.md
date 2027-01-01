@@ -170,7 +170,87 @@ every megawatt is worth the same to every instrument.
 
 ## Measured
 
-Filled in with `tools/measure-surveyboost.cjs` in the commit that adds it.
+`node tools/measure-surveyboost.cjs`, 2027-01-01. Six worlds that turn
+under the orbit, from three galaxies (days of 19.5 to 89 hours, one
+retrograde; radii 3,100 to 9,000 km), flown through `Survey.step` on
+circular orbits at 120 steps an orbit.
+
+### The chance sweep
+
+A survey scanner at a stated chance. Orbits to 90% coverage / to 50%.
+
+| World, orbit | 0 | 0.25 | 0.5 | 0.7 | 0.75 | 1 |
+|---|---|---|---|---|---|---|
+| Mirven V, polar 1.3 R | 11.5 / 3.9 | 10.9 / 2.5 | 9.8 / 1.0 | 8.6 / 0.7 | 8.4 / 0.7 | 7.0 / 0.6 |
+| Mirven V, inclined 60, 1.3 R | 14.6 / 4.3 | 13.5 / 2.7 | 11.6 / 1.0 | 10.4 / 0.8 | 10.0 / 0.7 | 8.0 / 0.6 |
+| Mirven V, polar 1.05 R | 19.1 / 9.2 | 18.5 / 8.4 | 17.9 / 7.5 | 17.2 / 6.9 | 17.0 / 6.6 | 16.4 / 5.8 |
+| Mirven V, polar 2 R | 5.3 / 0.9 | 4.9 / 0.7 | 4.0 / 0.5 | 3.0 / 0.4 | 2.9 / 0.4 | 1.4 / 0.3 |
+| Linethor V, polar 1.3 R | 3.6 / 1.6 | 3.5 / 1.3 | 3.1 / 0.9 | 2.9 / 0.7 | 2.9 / 0.7 | 2.4 / 0.6 |
+| Linethor V, inclined 60, 1.3 R | 4.6 / 1.9 | 4.2 / 1.4 | 3.9 / 0.9 | 3.5 / 0.8 | 3.2 / 0.8 | 2.9 / 0.6 |
+| Linethor V, polar 1.05 R | 11.0 / 3.7 | 9.5 / 3.3 | 6.5 / 2.9 | 5.6 / 2.5 | 5.5 / 2.5 | 4.9 / 2.1 |
+| Linethor V, polar 2 R | 2.0 / 0.8 | 1.9 / 0.6 | 1.8 / 0.5 | 1.4 / 0.4 | 1.4 / 0.4 | 0.8 / 0.3 |
+| Ishex V, polar 1.3 R | 10.9 / 3.6 | 10.1 / 2.4 | 9.1 / 1.0 | 8.1 / 0.7 | 7.9 / 0.7 | 6.5 / 0.6 |
+| Ishex V, polar 1.05 R | 18.0 / 8.6 | 17.4 / 7.9 | 16.8 / 7.0 | 16.1 / 6.5 | 16.0 / 6.3 | 15.3 / 5.4 |
+| Tayshis III, polar 1.3 R | 4.4 / 1.9 | 4.1 / 1.4 | 3.9 / 0.9 | 3.4 / 0.7 | 3.4 / 0.7 | 2.9 / 0.6 |
+| Tayshis III, polar 2 R | 2.4 / 0.9 | 2.0 / 0.7 | 1.9 / 0.5 | 1.5 / 0.4 | 1.4 / 0.4 | 0.9 / 0.3 |
+| Cyven II, polar 1.3 R | 6.5 / 2.5 | 6.3 / 1.8 | 5.5 / 0.9 | 5.0 / 0.7 | 4.9 / 0.7 | 4.0 / 0.6 |
+| Vedor VII, polar 1.3 R | 13.6 / 4.4 | 12.9 / 2.8 | 11.5 / 1.0 | 10.1 / 0.7 | 9.9 / 0.7 | 8.1 / 0.6 |
+| Vedor VII, polar 2 R | 6.0 / 0.9 | 5.5 / 0.7 | 4.6 / 0.5 | 3.5 / 0.4 | 3.1 / 0.4 | 1.4 / 0.3 |
+| any world, equatorial 1.3 R | never (34%) | never (42%) | never (49%) | never (55%) | never (57%) | never (64%) |
+
+(Fifteen of the twenty-four rows that reach 90%; the tool prints them all.
+An equatorial orbit maps a band and never a world, boosted or not.)
+
+Orbits to 90% as a share of the unboosted figure, over all 24 rows:
+
+| Chance | Mean | Least saved | Most saved |
+|---|---|---|---|
+| 0.25 | 0.93 | 0.98 | 0.86 |
+| 0.5 | 0.83 | 0.94 | 0.59 |
+| 0.6 | 0.78 | 0.93 | 0.54 |
+| 0.7 | 0.73 | 0.90 | 0.51 |
+| 0.75 | 0.71 | 0.89 | 0.50 |
+| 0.8 | 0.68 | 0.89 | 0.47 |
+| 0.9 | 0.62 | 0.88 | 0.36 |
+| 1 | 0.57 | 0.86 | 0.24 |
+
+### K and CAP
+
+**CAP = 0.7.** The target was a clear gain at ALL on a well-powered survey
+ship, roughly a quarter to a half fewer orbits to 90%, and never more than
+halving the time. At 0.7 the mean saving is 27% and no flight in the sample
+is more than halved (the closest is 0.51). At 0.75 one flight is halved
+exactly, and with no cap a high orbit maps a world in a quarter of the
+time. The low orbits gain least (about 10%), because at 1.05 R the swath
+and its band are both narrow against the ground the world turns by.
+
+**K = 0.7.** With K equal to CAP the rule can be said in a sentence: a
+megawatt sent for every megawatt the instruments draw is the whole boost,
+and less is less in proportion.
+
+This sample is six worlds. "Never more than halves" is what was measured on
+it, not a proof for every world and orbit.
+
+### Real ships
+
+Orbits to 90%, mean of polar and inclined-60 orbits at 1.3 R over the six
+worlds. Each boosted cell: orbits, MW sent, chance, orbits saved.
+
+| Ship and fit | Spare / instrument MW | OFF | HALF | ALL |
+|---|---|---|---|---|
+| Talon, survey scanner | 6.4 / 0.8 | 9.5 | 7.0, 3.2 MW, 70%, -27% | 7.0, 6.4 MW, 70%, -27% |
+| Sump, survey scanner | 11.4 / 0.8 | 9.5 | 7.0, 5.7 MW, 70%, -27% | 7.0, 11.4 MW, 70%, -27% |
+| Talon, deep array | 1.2 / 6.0 | 9.5 | 9.4, 0.6 MW, 7%, -1% | 9.2, 1.2 MW, 14%, -3% |
+| Sump, deep array | 6.2 / 6.0 | 9.5 | 8.5, 3.1 MW, 36%, -11% | 7.0, 6.2 MW, 70%, -27% |
+| Sump, deep array, second reactor | 11.2 / 6.0 | 9.5 | 7.2, 5.6 MW, 65%, -25% | 7.0, 11.2 MW, 70%, -27% |
+| Mule, deep array | 10.2 / 6.0 | 9.5 | 7.5, 5.1 MW, 59%, -22% | 7.0, 10.2 MW, 70%, -27% |
+| Cutter, deep array | 26.2 / 6.0 | 9.5 | 7.0, 13.1 MW, 70%, -27% | 7.0, 26.2 MW, 70%, -27% |
+| Cutter, deep array, magnetometer, gravimeter III, sounder III | 19.1 / 9.1 | 9.5 | 7.0, 9.6 MW, 70%, -27% | 7.0, 19.1 MW, 70%, -27% |
+| Sump, shielded array, magnetometer, second reactor | 9.6 / 7.6 | 8.2 | 7.1, 4.8 MW, 44%, -13% | 6.4, 9.6 MW, 70%, -22% |
+| Heavy tug, magnetometer only (its own map) | 11.6 / 0.6 | 9.5 | 7.0, 5.8 MW, 70%, -27% | 7.0, 11.6 MW, 70%, -27% |
+
+The fits are the hull's stock fit plus the instruments named, so the spare
+figures are what a player would see after buying them.
 
 ## Not in this design
 
