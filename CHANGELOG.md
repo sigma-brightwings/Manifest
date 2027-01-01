@@ -40,6 +40,16 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, no long taxi across a ring's bay)
+
+- **At a ring station she stands straight in from her door again.** The
+  berth fix below put her beside a side wall, and a ring's bays are wedges
+  so wide that she taxied up to 1.5 km across one to get there. The ride in
+  at a 2.6 km ring took 101 s and takes 85. Other stations are as they were:
+  their side walls are near, and the covered walkways are built to them.
+- **Saves:** unaffected. A ship saved at a ring is at the new spot when it
+  loads.
+
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The

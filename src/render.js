@@ -15058,7 +15058,15 @@
      *
      * TWO FIFTHS OF THE WAY IN (CURTAIN_IN): half the longest hull there is,
      * 150 m of a Carrier's 300, would be past the door at all but the
-     * smallest stations, and the door is still what is in front of her. Then the floor there, which at the spines' and
+     * smallest stations, and the door is still what is in front of her.
+     *
+     * BUT NOT ACROSS A HALL TO A WALL THAT DOES NOTHING FOR HER. A side wall
+     * further over than CURTAIN_ACROSS is let be, and she stands straight in
+     * from the door, CURTAIN_DEEP at most: the rings' rooms are wedges half a
+     * radius deep, and she taxied 1.5 km over one to a wall that no walkway
+     * can be built to (test/ridepauses.test.js caught it: a last leg of 40 s
+     * that had been 16). Measured to the wall: 0.16 radii at most everywhere
+     * else, 0.21 to 0.28 at the rings. Then the floor there, which at the spines' and
      * cylinders' upper doors is 0.12 to 0.27 under the sill.
      *
      * The yards' curtain bays are carriages (above) and the pods rolled on
@@ -15102,9 +15110,15 @@
             if (hl2 > 0 && hl2 + (hung ? CURTAIN_TRIM : 0) < gap) gap = hl2 + (hung ? CURTAIN_TRIM : 0);
           }
         }
-        if (gap > CURTAIN_BY && gap < BOOM_REACH) beside.push({ by: gap - CURTAIN_BY, lat: lat });
+        if (gap > CURTAIN_BY && gap - CURTAIN_BY < CURTAIN_ACROSS) beside.push({ by: gap - CURTAIN_BY, lat: lat });
       }
       beside.sort(function (p, q) { return Math.abs(p.by - q.by) < 0.005 ? 0 : p.by - q.by; });
+      if (!beside.length && dC > CURTAIN_DEEP) {
+        dC = CURTAIN_DEEP;
+        qx = b.mid[0] + ux * dC; qy = b.mid[1] + uy * dC;
+        yield 0;
+        zC = mz - castZ([qx, qy, mz], -1);
+      }
       beside.push({ by: 0, lat: [0, 0, 0] });
       for (var bs = 0; dC > 0.02 && bs < beside.length; bs++) {
         var wx = qx + beside[bs].lat[0] * beside[bs].by, wy = qy + beside[bs].lat[1] * beside[bs].by;
@@ -15258,6 +15272,7 @@
    * stand clear of the wall's foot and the door's lamps. */
   var STAND_IN_LEAD = 0.02;
   /* How much of the room behind a curtain she is brought in by. */
+  var CURTAIN_DEEP = 0.12, CURTAIN_ACROSS = 0.18;   // radii: as far in with no wall beside her, and as far over to one
   var CURTAIN_IN = 0.4;
   /* Radii from its side wall. The stand is 37 m to the outside of its kerb
    * and a walkway is 9 to 50 m long (standWay), so this fits the stand at
