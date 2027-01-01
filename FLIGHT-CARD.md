@@ -416,7 +416,11 @@ once a quarter of it is surveyed. Landed on one of its rocks, `N` sets a drone d
 `Shift+N` picks it up; the HUD marks it within 400 km. It digs at the belt's grade. If the
 rock is cut up or torpedoed, the drone goes with it.
 
-**11f. Drop pips** — on the survey map (`Shift+F3`, or the SURVEY tab of `F5`), click a cell of
+**11f. From orbit, one key** — over a world you hold a claim on (within the scanner's range):
+`N` drops a drone in a pod, `Shift+N` sends the crewed pod to found an outpost. Both go to the
+best ground your survey has read. To choose the ground yourself, use the map:
+
+**Drop pips** — on the survey map (`Shift+F3`, or the SURVEY tab of `F5`), click a cell of
 a world you hold a claim on, then `D`. From orbit that sets a **pip**: the pod goes by itself
 on the pass that carries you over it, at closest approach, if you pass within 15 degrees.
 `D` again clears it. `Shift+D` drops now from where you are. A wide pass says how far and

@@ -167,6 +167,317 @@ smaller type.
 **Saves:** unaffected. The window is screen state and is not written;
 no new saved field, save version stays 6.
 
+### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
+
+- **In a bay with a force field for a door, she now stands in the bay.** The
+  place marked for her there is the field itself, hung in the doorway, and
+  she was stood in the middle of it: half in, half out, with the door frame
+  through her stand. She comes in through the doorway and on to a stand
+  beside the bay's side wall, 130 m or more past the door. Every ring, spine,
+  cylinder, skimmer, refinery and fab station, 222 berths in all. Where the
+  bay's floor is down a wall from its door she comes in level and then down.
+- The stand, its covered walkway or lift, the camera and the ships of others
+  go with her. Ships are sent to the berths they were sent to before, but for
+  large ones at the smallest spine stations, which have one more to use.
+- Walkways are now at stations from 1.5 to 2.7 km in radius (they were from
+  about 1.8 to 2.6), at all of these but the rings. A ring's bay is a wedge
+  with no square wall to build one to, so its small berths have the lift.
+- **Saves:** unaffected. A ship saved in one of these berths is in the same
+  berth, on its new stand.
+
+### Fixed (2027-01-01, ground port bays are lit by their own lamps)
+
+- **Doors and walls in a ground port's bay are no longer black on one side.**
+  Looking down into the bay from above the street, everything in it was lit
+  by the sun, hundreds of metres underground, and whatever faced away from
+  it went dark. Below the street the bay's lamps light it now, every side
+  alike, and the stripes, numbers and window rows can be read.
+- The town above the street, stations in orbit and the 2D fallback are as
+  they were.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, ground port bays have doors that shut)
+
+- **Every bay under a ground port is the size of its doors, and its doors
+  close.** The pads, runways and mountain sites had bays cut up to 2.6 times
+  as high as their doors, and the doors themselves stood beside the opening
+  when they were meant to be shut, so you looked from one berth into the
+  next. All 63 bays now shut edge to edge and open clear.
+- **Heavy bays have their own doors back.** They were closed by plain grey
+  slabs standing at the wrong depth in the bay; the real pair, with its
+  stripes and warning lights, does the job now.
+- Neighbouring heavy and small doors no longer carry off each other's plates.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, station bays open as wide as their doors)
+
+- **The launch hatch on a ring station is the size of its doors again.** One
+  long piece of its frame was taken for part of a door, so the hole was cut
+  2.2 times as long as the doors, and slabs of roof slid off with them. The
+  skimmer stations, the large yard and the large Syndicate refinery had the
+  same fault. The approach, the lift and the berths have not moved.
+- Tanks and masts that stood clear of the false hole stand nearer the bay on
+  those stations.
+- **Saves:** unaffected.
+
+### Added (2026-12-31, engineers see to the faults)
+
+- **An engineer aboard finds damage and mends it without being told.** Each
+  takes a fault nobody else is on, life support first and then the worst,
+  says which room it is in, and says when it is patched. Two engineers do two
+  at once. If you are on that deck you see them walk over and stand at it.
+- **A better one is quicker,** both to notice (65 seconds at the lowest
+  rating, 25 at the highest) and to mend: a steady hand works at about your
+  own pace, the best half as fast again. They use no parts.
+- They stop where your own hands stop, at 30% of the fault, and a yard does
+  the rest. A fault you are working on stays yours. Anybody out on the hull or
+  left behind mends nothing.
+- **Saves:** unaffected. Who is at which fault is not saved; after a load
+  they notice it again.
+
+### Added (2026-12-31, ships blow up)
+
+- **A ship that dies comes apart.** Her own hull, in her own plating and
+  paint, is cut into about a dozen pieces along ragged seams and thrown
+  outward, tumbling, with the torn edges glowing and cooling. Traffic,
+  pirates, wingmen and pods all go this way. The plates and salvage that
+  could be scooped before are still there among them.
+- **And goes up in fire.** A flash, a boiling ball of burning gas cooling
+  from white to soot, a thin shell running ahead of it, embers, and a few
+  late pops. Bigger ships burn bigger and longer. It sits in the scene: hulls
+  and worlds hide it. Without WebGL the canvas draws a plainer version.
+- **You see your own.** When your ship is lost the camera stays with the wreck
+  for six seconds before going to the new one; Space, Enter or Escape ends it
+  after the first. The respawn itself is unchanged and as immediate as it was.
+- **Hitting the ground too hard leaves wreckage,** not a whole ship tinted
+  red. B still gets you another.
+- Debris plates are no longer bigger than the ship they came off, and are
+  burnt instead of pale grey.
+- **Saves:** unaffected. Wrecks are not saved.
+
+### Changed (2026-12-31, surveying is a living)
+
+- **Survey data and charts sell at any desk,** whatever system they are of.
+  They used to sell only in their own, and half of all systems have no port:
+  the wild ones, where the charts are worth most.
+- **Both offices pay 1.8 times what they did.** The best three worlds of a
+  system, mapped and sold to both, now come to about 42,000 cr at the median,
+  level with a good 64 t cargo run. Survey contracts went up to match.
+  Standing is earned at the same rate as before.
+- **The Cartographers buy magnetic maps and weather records** with the chart.
+  Weather is paid by the season, so a world is worth coming back to.
+- **A folio bonus:** publishing the last planet of a system pays a quarter
+  again of what its planets' charts are worth, once a system.
+- The SURVEY page shows what everything on file would fetch.
+- **Saves:** kept. Anything mapped and unsold sells at the new rates, magnetic
+  and weather data already recorded included.
+
+### Added (2026-12-31, drones and crewed pods from orbit on one key)
+
+- **`N` in orbit over your claim drops a mining drone, `Shift+N` sends the
+  crewed pod** to found an outpost, each to the best ground your survey has
+  read. Both could already go down from orbit, but only by pinning a cell on
+  the survey map; that is still how to choose the ground or set a drop pip.
+- **Saves:** unaffected.
+### Added (2026-12-29, sea terminals off the land cities)
+
+- **Cities near the sea have a sea terminal of their own.** A new sea platform
+  stands at the nearest open water to the city, named for it ("Harrow Deep"
+  has "Harrow Seaport"), under the same flag, with its own market and a ferry
+  route to the city. In `kawartha` that is 121 new ports in 87 systems.
+- **How near is near.** Coasts here are broad: the nearest open water to any
+  city is 47 km away, and 350 km is typical. A city gets a terminal when the
+  sea is within 500 km, which is about half the cities on worlds that have a
+  sea. The terminal is over the horizon from its city, never in sight of it.
+- A terminal has no floating town: its city is the one ashore.
+- The wars are fought as they were. The terminals are left out of what a
+  system brings to a war, as the microchip fabs are.
+- A terminal is never a system's main port, and none stands off a berth a
+  restricted system keeps off the sheets. The FTL link buoy hangs over the
+  main port's world and its fuel is contracted to that port; a terminal
+  taken for the main port sent the fuel to a rig on another world (6 of
+  kawartha's 221 claimed systems, found when the two met).
+
+**Saves:** carry on. No port that existed has moved or changed, and no ship's
+timetable has changed; the terminals and their ferries are added after
+everything else.
+
+### Added (2026-12-29, a town off every seaport)
+
+- **Every sea platform now stands off a floating town,** four kilometres over
+  the water and in plain sight from the pads: a tower and its neighbours on a
+  middle deck, domes, tanks and housing on the decks round it, and a harbour
+  on the side facing the port.
+- **Why it floats.** A port is only built on the sea when its world has no dry
+  ground it can use, so no seaport has a coast to stand off: over the 512
+  systems of `kawartha`, 201 of 238 are on worlds with no land at all.
+- The town has a quay at the water and a shuttle deck over its middle, for
+  the boats and shuttles round a seaport to run to.
+- It is scenery, as the rig's own structure is: nothing collides with it.
+
+**Saves:** carry on. No port moved, and the town is worked out from the
+system's seed and the port, never stored.
+
+### Changed (2026-12-31, each kind of gun fires as itself)
+
+Astra: "make individual weapons fire unique to each type of weapon."
+A shot used to say its delivery (one bolt, a burst, a beam) and its
+colour, and every laser made the same one report. Now the particle shows,
+drawn from the same physics its numbers come from.
+
+- **Photon:** a short hard dash that does not stretch as it flies, a
+  lens-spike flash, a clean high note.
+- **Proton:** a bunch that fattens and stretches down its run, leaves on
+  an opening ring, lands as a splash. A buzz with a crack on it. The
+  intermittent linac fires two bolts, its two tubes.
+- **Pion and kaon:** fat and ragged, throwing sparks sideways all the way
+  and dimmer by the far end. A low rough thump.
+- **And it arcs** (Astra: "add arcing bolts of electricity along the
+  length of the blast and which erupt from the surface so struck"). Bolts
+  of electricity crawl along every pion and kaon shot, re-striking a dozen
+  times a second, and erupt across whatever it hits: for a third of a
+  second after a bolt lands, and for as long as a beam is held on.
+- **Muon:** tight and long, its path glowing behind it for a moment, a
+  ring where it lands. A deep thrum with a high ping over it.
+- **How spent a shot looks is how spent it is.** A tracer dims down its
+  run by the gun's own falloff over the share of its reach it covered, the
+  curve the damage uses. A photon arrives as bright as it left.
+- **A beam hums for as long as it is held**, in its particle's voice. It
+  was the pulse's report eight times a second.
+- **The mining laser** wavers like the heat lamp it is and sizzles; **the
+  mining cannon** is one fat shot and its capacitors heard climbing back.
+- **A bootleg emitter sputters**, no two shots the same brightness, and a
+  misfire is now seen: sparks off the housing and no bolt.
+- **Other ships' guns too:** a pirate's photon pulse, the law's proton
+  burst, the Syndicate's muon beam, a freighter's popgun, the navy's
+  lance, a station's battery, your auto-turret and a ship on your wing's
+  own fit each have their look.
+- **A mixed fire group is heard as what it is**, one report per kind of
+  gun, three at most. Several of the same gun are still one report.
+- **Nothing but the picture and the sound changed.** No damage, range,
+  cooldown, heat or hit test reads the new table (`src/shotlook.js`).
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game from the seat, staged broadside at 1.6 km,
+for every catalogue laser and each other look. Not looked at: a real fight
+at range, and no sound was listened to, since the cloud machine has no
+audio. The voices are first numbers and want an ear.
+
+### Added (2026-12-29, the pad shuttle at a sea platform)
+
+- **Every sea platform has a pad shuttle.** There is a stop in the hub's
+  concourse, beside the door of your tube, and one inside your dome beside
+  its door. Press E at the hub stop and it sets you down by your ship's
+  ramp; press E at the dome stop and it takes you to the hub. It works from
+  every pad, the far large ones included, and takes a few seconds.
+- No new key: it is used with E, like a station's berth lift.
+
+### Changed (2026-12-29, the walk at a sea platform)
+
+- **The walk from your pad to the hub at a sea platform is about half what
+  it was.** Every pad used to stand 120 m of covered tube from the hub. The
+  pads are now staggered: the four diagonal pads (2, 4, 6 and 8) stand 40 m
+  off, the ordinary pads east and west (3 and 7) 90 m, and the two large
+  pads (1 and 5) furthest out at 115 m.
+- **You are given one of the close pads** at every platform, unless your hull
+  is heavy enough to need a large one. For the nineteen hulls that take an
+  ordinary pad the walk to the hub was 158 to 183 m and is now 78 to 103 m.
+  From a large pad it is a few metres shorter than it was (164 to 199 m).
+- The crane on the hub has moved from its north-west corner to the west
+  edge, out of the way of the petals of the pad that now stands there.
+
+**Saves:** carry on. A career saved on a sea platform loads onto the pad the
+platform gives you now, which may be a different one.
+
+### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+- **A platform's ferries and shuttles now go somewhere.** Where a sea
+  platform has a floating town (`Gen.seaCity` gives a `quay` and a `pad`),
+  each ferry runs out to the quay, stands ninety seconds with her bow ten
+  metres off it, turns and comes back; each shuttle climbs away, comes down
+  onto the pad's middle, stands forty seconds and lifts again. They share
+  one timetable per landing, spaced by when they ARRIVE, so a landing never
+  has two craft at it. The rig has no jetty or shuttle deck of its own, so
+  at that end they stand off at the ring where ships wait for a pad
+  (0.75 km), as before.
+- Inert until the town itself is in (`Gen.seaCity` absent or without a
+  quay: the plan is exactly what it was, and the test holds that). A sea
+  terminal, whose city is ashore over the horizon, keeps its circuits.
+- Still scenery on rails: seeded, closed-form in sim time, nothing solid.
+
+### Saves (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+Nothing is saved; no save changes.
+
+### Added (2026-12-29, traffic round the sea platforms)
+
+- **Sea platforms have boats and aircraft round them.** Pilot launches
+  circle the rig, ferries run out and back, freighters pass on a shipping
+  lane a kilometre or two off, shuttles climb away and come back in low, and
+  light aircraft fly the pattern. Each platform has its own three to eleven,
+  the same every visit, with lamps and lit windows at night.
+- **They are scenery, like the tenders round an orbital dock.** They are not
+  on the scanner, cannot be targeted, hailed or hit, take no pad and break
+  no law. They keep outside the ring where ships wait for a pad, and
+  aircraft stay 150 m up, so the air over the domes is yours.
+- **Boats need open water.** A platform iced in has aircraft only.
+
+### Saves (2026-12-29, traffic round the sea platforms)
+
+- Nothing is saved and nothing in a save changes. No port, timetable or
+  seed moves.
+
+### Changed (2026-12-31, a way into the station that goes somewhere)
+
+- **The shed on the landing pad is gone.** On foot in a berth at a station
+  in orbit, the concourse was reached through a small shed standing by
+  itself on the pad, with a corridor behind its door far too big for it.
+  Each berth now has one of two ways in, measured off the station itself.
+- **A covered walkway**, where the station has a flat wall in reach beside
+  the pad. The pad's kerb is open for it, it is roofed and lit with the
+  bay in view down both sides, and it ends at the berth's door against that
+  wall. They run from 9 to 46 metres where measured. The lift panel is still
+  beside the door, for the quick way to the cargo hall.
+- **A lift**, everywhere else. The berth's door opens on a lift car, and
+  stepping in takes you to the berth lifts' lobby by the cargo hall. From
+  the corridor the same door is the lift down to that berth.
+- The ship's crew and the port's hands use the walkways too.
+- **Not changed:** the heavy berths with no air in them, which are crossed
+  by a boarding tube as before, sea platforms, and the 2D fallback
+  renderer, which still opens straight on to the bay.
+- **Saves:** unaffected. Nothing here is saved.
+
+Most berths have the lift: in eight home systems, 17 of 74 stations had at
+least one walkway. Some of a station's corridors are longer where its berths
+have walkways. Looked at in the running game at five stations.
+
+### Changed (2026-12-31, thrusters on her hull, and lamps that light it)
+
+- **Her thrusters fire from her.** The jets of a sideways push, of
+  braking and of the autopilot's turns in a station were placed on the box
+  round the whole model, so on any hull that is not a box they stood in
+  open space: a Peregrine's braking pair half a wingspan either side of
+  her nose. Each ship model is now asked where its skin is, and has eight
+  thruster ports on it, fore and aft on each of her four sides, with a
+  small block at each. Jets leave from those.
+- **Turning her by hand fires them.** The arrows, `Q` and `E` and the
+  mouse turned her with every jet cold. A turn now fires the bow jet on
+  one side and the stern jet on the other; a roll fires the two on her
+  flanks.
+- **Flood lamps.** Every hull carries five: two on her back, one under
+  her belly, one on each flank. They wash a pool of warm light over the
+  plating round them, so her shape and paint read on the side turned from
+  the star. Her navigation lamps are as they were. No shadows are cast,
+  and the lamps cannot be switched off yet.
+- **Every ship, not yours alone**, and nothing is authored per model: a
+  new hull gets its ports and lamps from its shape. The 2D fallback
+  renderer has the thrusters and not the lamps.
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game on a Peregrine, a Mule and a Talon; the
+other hulls are held by `test/hullkit.test.js` (every port on the skin,
+every lamp standing off it) and were not each looked at.
+
 ### Added (2026-12-29, the FTL link buoy: the uplink has a body)
 
 Every claimed system has had one long-range uplink since the relays went
@@ -719,6 +1030,54 @@ station's. A design still cannot be flown: the game does not build ships from
 plans yet, and Walk it covers one deck at a time.
 
 **Saves:** unaffected. Designs saved before this open as they did.
+
+### Fixed (2026-12-28, the star chart's borders turn with its stars)
+
+Dragging the galaxy chart round turned the stars and left the coloured
+territory where it was, so borders ended up over somebody else's systems.
+It was slightly out even before you touched it, because the chart opens
+tilted. Territory now goes through the same camera as the stars: it turns
+with them, and flattens with the disc as you tilt it.
+
+- The test that should have caught this worked the territory out with the
+  same flat formula the game used, so the two agreed with each other. It
+  asks the chart's camera now, and checks the chart turned and tilted.
+- Turning has to rebuild the territory each frame. With every star charted
+  the chart takes about 30 ms a frame while it is being dragged round and
+  10 to 15 ms at rest (browser pane, 1600 x 900). The spare margin kept for
+  panning is no longer built during a turn or a zoom, which had made it 69
+  ms at mid zoom.
+
+**Saves**: unaffected. Nothing about the galaxy or a career changed.
+
+### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
+
+Since every berth was given its stand (2026-12-21), nothing asked whether
+one stood where a ship is carried past: a stand is drawn, and the check
+that keeps a ride off the station's walls reads only the station. Every
+ride at the stations of six systems was walked against every other
+berth's stand, in and out, by each size of hull sent there. Seven went
+through one, at three designs:
+
+- **A medium spine** (Longshore Platform, Driftwood): the wide hulls bound
+  for the berths behind the heavy bay went through the lamp masts at the
+  corners of its stand.
+- **A navy cylinder** (Meridian Platform, Beaverton): a hull leaving berth
+  3 put a wingtip through the head of the next stand's mast as she came
+  round.
+- **A small yard** (Tessellate Depot, Driftwood): the heavy hull lining up
+  for her berth was through the corner of the next berth's plate for
+  eight seconds each way.
+
+The station's ways are now walked once, when every berth's is known, and
+the stands keep out of them. A lamp mast or a number board that would
+stand in one is left off its stand (six masts of 592, no boards), and a
+plate gives up width, then length, where a way passes its corner (one
+plate, 70 m across down to 58). `test/standways.test.js` holds it: 934
+rides at 23 designs, none through a stand, and nearly every mast still
+standing.
+
+**Saves:** untouched. Nothing here is stored.
 
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 

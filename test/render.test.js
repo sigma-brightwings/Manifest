@@ -151,6 +151,7 @@ require('../src/mounts.js');
 require('../src/glassview.js');
 require('../src/throttle.js');
 require('../src/plasma.js');
+require('../src/wreck.js');
 /* The lead pip and the intercept assist's law (2026-11-03). */
 require('../src/intercept.js');
 /* The ships you own and are not flying. */
@@ -4515,24 +4516,32 @@ console.log('--- the chart zooms ---');
    * The field is built in screen pixels relative to the galaxy origin;
    * every cell's owner must be what the galaxy itself says about that
    * point — the nearest charted star within its reach, worked out here in
-   * light years — or a pan or a zoom has slid the borders off their stars. */
-  (function () {
-    Scr.chartCentre('here'); frames(1);   // your own space is charted, so there is a border to check
-    var f = C.territory(), sc = C.xf(G.starMap.view, plot).scale;
+   * light years — or a pan or a zoom has slid the borders off their stars.
+   *
+   * WHICH POINT THAT IS COMES FROM THE CAMERA (2026-12-28). This used to
+   * divide by the scale by hand, which was the territory code's own flat
+   * formula copied out: when 1.4.0 let the chart turn, both went on
+   * agreeing with each other while the stars moved out from under the
+   * borders. toGalaxy is what the click uses, so it cannot share the
+   * mistake. */
+  function territoryAgrees(name) {
+    var f = C.territory(), xf = C.xf(G.starMap.view, plot);
     var charted = G.galaxy.stars.filter(function (s) { return G.charted && G.charted[s.id] && s.factionId; });
     var cell = C.TERRITORY_CELL, reach = C.TERRITORY_REACH_LY, bad = 0, owned = 0, n = 0;
     for (var r = 0; r < f.nr; r++) for (var c = 0; c < f.nc; c++) {
-      var gx = (f.x0 + (c + 0.5) * cell) / sc, gy = -(f.y0 + (r + 0.5) * cell) / sc;
+      var g = C.toGalaxy(xf, xf.ox + f.x0 + (c + 0.5) * cell, xf.oy + f.y0 + (r + 0.5) * cell);
       var best = null, bd = reach;
-      charted.forEach(function (s) { var d = Math.hypot(s.x - gx, s.y - gy); if (d < bd) { bd = d; best = s; } });
+      charted.forEach(function (s) { var d = Math.hypot(s.x - g.x, s.y - g.y); if (d < bd) { bd = d; best = s; } });
       var want = best ? best.factionId : null;
       if (want) owned++;
       if (want !== f.owner[r * f.nc + c]) bad++;
       n++;
     }
-    check('zoomed in, every territory cell belongs to the power the galaxy says it does',
-          owned > 0 && bad === 0, bad + ' wrong of ' + n + ' cells (' + owned + ' owned, ' + charted.length + ' charted stars)');
-  })();
+    check(name, owned > 0 && bad === 0,
+          bad + ' wrong of ' + n + ' cells (' + owned + ' owned, ' + charted.length + ' charted stars)');
+  }
+  Scr.chartCentre('here'); frames(1);   // your own space is charted, so there is a border to check
+  territoryAgrees('zoomed in, every territory cell belongs to the power the galaxy says it does');
 
   // ---- a click picks the star under it
   var xf = C.xf(G.starMap.view, plot), target = null;
@@ -4586,6 +4595,22 @@ console.log('--- the chart zooms ---');
   check('and a turn does not pan it',
         G.starMap.view.gx === gx1 && G.starMap.view.gy === gy1);
   check('and does not change the selection either', G.starMap.sel === sel0);
+
+  /* ---- and the borders turn with the stars (2026-12-28). Through the real
+   * drag, then tilted well over, where a flag's reach is a flattened oval. */
+  territoryAgrees('turned, the territory is still under its own stars');
+  var held = { yaw: G.starMap.view.yaw, el: G.starMap.view.el };
+  mouse('mousedown', plot.cx, plot.cy);
+  mouse('mousemove', plot.cx + 60, plot.cy - 60);
+  mouse('mousemove', plot.cx + 200, plot.cy - 130);
+  mouse('mouseup', plot.cx + 200, plot.cy - 130);
+  frames(1);
+  check('the drag tilted the chart well over', G.starMap.view.el < 0.7, 'el ' + G.starMap.view.el.toFixed(2));
+  territoryAgrees('and tilted over as well');
+  var b0 = Scr.chartStat().builds;
+  frames(3);
+  check('held still, a turned chart does not rebuild its territory', Scr.chartStat().builds === b0);
+  G.starMap.view.yaw = held.yaw; G.starMap.view.el = held.el; frames(1);
 
   // ---- the edge arrow, the keys, and C / Shift+C
   G.starMap.sel = G.starMap.list.length - 1;   // the farthest star there is

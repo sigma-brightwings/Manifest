@@ -158,7 +158,7 @@ global.prompt = function () { return 'kawartha'; };
 var store = {};
 global.localStorage = { getItem: function (k) { return store[k] === undefined ? null : store[k]; },
   setItem: function (k, v) { store[k] = String(v); }, removeItem: function (k) { delete store[k]; } };
-var mods = ('logo,release,vec3,rng,slipspace,kepler,rings,rockshelf,rockwalk,survey,gravity,interior,claims,outposts,charts,wars,mining,economy,appeal,generate,galaxy,sim,scars,combat,intercept,start,massdriver,crew,outside,systems,shieldbrake,fleet,construction,dressing,walk,fabfloor,station-plans,stationplans,designer,cargokit-data,cargokit,navaldeck,consolekit,shipdeck,airlock,crewstation,tithe,tradeanalyser,tradingfirm,npcmodel,npc,portrait,people-data,rig,people,holdings,missions,fieldwork,intel,band,arcs,shiptrade,houses,captains,shipai,messages,favours,upkeep,journal,recap,legends,concourse,fixer,tutorial,rumours,dialogue,boarding,eva,arms,licence,stations,digs,comsats,milsats,aggression,hunters,sound,save,hulls,hullfit,port-sites,itemmodels,lore,catalogue,render,weather,icons,screens,captain-stories').split(',');
+var mods = ('logo,release,vec3,rng,slipspace,kepler,rings,rockshelf,rockwalk,survey,gravity,interior,claims,outposts,charts,wars,mining,economy,appeal,generate,galaxy,sim,scars,shotlook,combat,intercept,start,massdriver,crew,outside,systems,shieldbrake,fleet,construction,dressing,walk,fabfloor,station-plans,stationplans,designer,cargokit-data,cargokit,navaldeck,consolekit,shipdeck,airlock,crewstation,tithe,tradeanalyser,tradingfirm,npcmodel,npc,portrait,people-data,rig,people,holdings,missions,fieldwork,intel,band,arcs,shiptrade,houses,captains,shipai,messages,favours,upkeep,journal,recap,legends,concourse,fixer,tutorial,rumours,dialogue,boarding,eva,arms,licence,stations,digs,comsats,milsats,aggression,hunters,sound,save,hulls,hullfit,port-sites,itemmodels,lore,catalogue,render,weather,icons,screens,captain-stories').split(',');
 (H.extra || []).concat(mods).forEach(function (m) { require(ROOT + '/src/' + m + '.js'); });
 try { require(ROOT + '/src/ports.js'); } catch (e) {}
 require(ROOT + '/src/mounts.js');
@@ -178,6 +178,7 @@ require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/reentry.js');        // likewise
 require(ROOT + '/src/descent.js');        // likewise
 require(ROOT + '/src/plasma.js');         // likewise
+require(ROOT + '/src/wreck.js');          // likewise
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
 H.frame = function (dt) {

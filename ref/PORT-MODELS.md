@@ -499,6 +499,12 @@ Syndicate stations are NOT ports: they live in `ref/port-art/livery-templates`
 and `tools/skin-liveries.cjs` reads their swatches to dress the new designs as
 `<pattern>-navy-<sz>` and `<pattern>-syn-<sz>`. `PORT_HELD_BACK` is empty.
 
+**Ground site doors** (2026-12-31) are modelled standing open, and an open
+heavy leaf lies over the small one beside it. `glb2hulls.js` therefore writes
+which faces each `leafGroup_` is (`doorFaces`), and the game draws the leaves
+in by their `travel` to shut them. A site already in `src/ports` gets the
+record without being converted again from `node tools/port-doorfaces.cjs`.
+
 **Ground sites** (`model_update/`, staged by `tools/stage-2026-09-22.cjs`):
 `pad-site`, `mountain-site`, `runway-site`, `pad-city-site`,
 `runway-city-site`, each s/m/l. They are the `bay` pool and replace

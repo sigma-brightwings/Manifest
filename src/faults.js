@@ -382,12 +382,12 @@
    * onto the system in the same breath, so the rule never opens. A dt of
    * any size ends at the remainder and no further: a tab left asleep for a
    * week must not hand back a whole ship. */
-  function mend(ship, id, dt) {
+  function mend(ship, id, dt, rate) {   // `rate`: somebody else's hands (crewWork); yours without it
     var f = byId(ship, id), why = mendRefusal(ship, id);
     if (why) return { ok: false, why: why, done: !!f, loss: f ? f.loss : 0 };
     if (!(dt > 0) || !isFinite(dt)) return { ok: true, done: false, loss: f.loss };
     var h = SS.health(ship, f.sys);
-    var take = Math.min(handRate(ship) * dt, f.loss - floorOf(f), 1 - h);
+    var take = Math.min((rate === undefined ? handRate(ship) : rate) * dt, f.loss - floorOf(f), 1 - h);
     if (take > 0) {
       f.loss -= take;
       SS.setHealth(ship, f.sys, h + take);
@@ -395,6 +395,80 @@
       if (f.sys === 'reactor') SS.fit(ship);
     }
     return { ok: true, done: f.loss <= floorOf(f) + EPS, loss: f.loss };
+  }
+
+  /* ---- the engineers -------------------------------------------------------
+   * An engineer aboard sees to her without being told (2026-12-31). Until now
+   * one only made YOUR hands quicker, and a crossing with two of them aboard
+   * and a hole in the engine room was two people standing at consoles.
+   *
+   * Each takes one fault nobody else is on: life support before anything,
+   * then the largest. First they have to notice it and get there, which is
+   * NOTICE less with every grade; then they mend it at their own rate, which
+   * is about yours for a steady hand (rating 3) and half as fast again for
+   * the best. They leave what hands leave, so the yard still has its share,
+   * and the one you are working on is yours.
+   *
+   * Two or more engineers are therefore two jobs at once. The bonus they give
+   * your own hands and the console stays as it was: it is measured, and it is
+   * what the console's figures say.
+   *
+   * `ship.crewJobs` is who is at what: { crew id: { fault, wait } }. Not
+   * saved. A load has them notice it over again, which costs half a minute
+   * and one line of talk. No dice, so nothing here moves a seed. */
+  var NOTICE = 75, NOTICE_GRADE = 10;             // s, and s off it for each grade
+  function engineerRate(ship, c) { return HAND_RATE * SS.sysMul(ship) * (0.5 + 0.2 * Math.max(1, Math.min(5, c.rating || 1))); }
+  function crewWork(ship, crew, dt, yours) {
+    var out = { started: [], done: [] };
+    if (!ship || !SS || !(dt > 0) || !isFinite(dt)) return out;
+    var jobs = ship.crewJobs || {}, next = {}, taken = {}, some = false;
+    var eng = (crew || []).filter(function (c) { return c && c.role === 'engineer'; });
+    function open(f) { return f && f.found && f.room !== null && f.id !== yours && f.loss > floorOf(f) + EPS; }
+    function idOf(c) { return String(c.id || c.name); }
+    eng.forEach(function (c) {
+      var j = jobs[idOf(c)];
+      if (j && open(byId(ship, j.fault)) && !taken[j.fault]) { next[idOf(c)] = j; taken[j.fault] = true; }
+    });
+    eng.forEach(function (c) {
+      var left = dt, guard = 0;
+      /* Time over from one job goes into the next: at warp a frame is longer
+       * than a fault. */
+      while (left > 0 && guard++ < MAX) {
+        var j = next[idOf(c)];
+        if (!j) {
+          var best = null;
+          all(ship).forEach(function (f) {
+            if (!open(f) || taken[f.id]) return;
+            var a = f.sys === 'lifesupport' ? 1 : 0, b = best && best.sys === 'lifesupport' ? 1 : 0;
+            if (!best || a > b || (a === b && f.loss - floorOf(f) > best.loss - floorOf(best))) best = f;
+          });
+          if (!best) break;
+          j = next[idOf(c)] = { fault: best.id, wait: NOTICE - NOTICE_GRADE * Math.max(1, Math.min(5, c.rating || 1)) };
+          taken[best.id] = true;
+        }
+        if (j.wait > 0) {
+          var w = Math.min(j.wait, left);
+          j.wait -= w; left -= w;
+          if (j.wait > 0) break;
+          out.started.push({ crew: c, fault: j.fault });
+        }
+        var f = byId(ship, j.fault), rate = engineerRate(ship, c), need = (f.loss - floorOf(f)) / rate;
+        if (!(rate > 0)) break;
+        var m = mend(ship, j.fault, Math.min(left, need + 1e-6), rate);
+        left -= need;
+        if (!m.ok || m.done) { out.done.push({ crew: c, fault: j.fault }); next[idOf(c)] = null; }
+        else break;
+      }
+    });
+    for (var k in next) if (next[k]) some = true; else delete next[k];
+    ship.crewJobs = some ? next : null;
+    return out;
+  }
+  /* Who is on this fault, by name of record, or null. */
+  function mender(ship, id) {
+    var jobs = ship && ship.crewJobs;
+    for (var k in jobs) if (jobs[k].fault === id && !(jobs[k].wait > 0)) return k;
+    return null;
   }
 
   /* ---- saves --------------------------------------------------------------
@@ -454,6 +528,7 @@
     list: list, missing: missing, sync: sync, place: place, where: where, roomOf: roomOfFault,
     INSET: INSET, CLEAR: CLEAR, CLEAR_MIN: CLEAR_MIN,
     HAND_RATE: HAND_RATE, mendRefusal: mendRefusal, mend: mend, mendEta: mendEta, byId: byId,
+    crewWork: crewWork, engineerRate: engineerRate, mender: mender, NOTICE: NOTICE, NOTICE_GRADE: NOTICE_GRADE,
     pack: pack, unpack: unpack, seeded: seeded, MAX: MAX
   };
   global.Faults = Faults;
