@@ -573,6 +573,9 @@ ok('the pilot\'s scanner does not offer 1/2/3', shown() === 'scanner' && texts(/
 G.showHelp = true; H.frame(16); G.showHelp = false; var HL = G.helpLines;
 ok('help says where the burn keys are, and not "next"', !HL.some(function (l) { return /MANOEUVRE NODES, next/.test(l[1]); }));
 ok('no key label on a Cockpit panels row runs into its words', HL.filter(function (l) { return /Cockpit panels/.test(l[0]); }).length === 0);
+G.openShipTab('decks'); H.frame(16);
+var dkTitle = at(/^DECKS  ·/), dkRow = G.hotspots.filter(function (h) { return h.hint === 'tab' && dkTitle && h.y > dkTitle.y0 - 2; }).sort(function (a, b) { return a.y - b.y; })[0];
+ok('the first deck\'s row starts below the panel\'s title bar', !!dkRow && dkRow.y >= dkTitle.y1 + 4, dkRow && dkRow.y + ' under ' + dkTitle.y1);
 clearAll(); size(1600, 900); load(cargoWas);
 
 ok('no frame fell back to the cockpit for want of a page', !fellBack);

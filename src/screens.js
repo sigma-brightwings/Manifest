@@ -4607,7 +4607,7 @@
     ctx.save();
     ctx.textAlign = 'left';
     /* The list. */
-    var listW = Math.min(300, Math.floor(pw * 0.3)), lh = 20, ly = y + 6;
+    var listW = Math.min(300, Math.floor(pw * 0.3)), lh = 20, ly = y + 14;   // 14: the row reaches that far up from its words, and at 6 it lay on the title bar (2027-01-01)
     order.forEach(function (dk) {
       var on = dk === sel;
       if (on) { ctx.fillStyle = 'rgba(127,214,255,0.12)'; ctx.fillRect(x0 + 8, ly - 14, listW - 8, lh - 2); }
