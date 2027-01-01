@@ -40,6 +40,118 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, music)
+
+- **The game has a score.** Four slow, lonely tracks made out of the
+  trailer's music: *Coasting* (the theme, at a third of its speed),
+  *Callsign* (a beacon calling, and the turning figure losing notes each time
+  round), *Nobody on This Channel* (D going to D minor, and an open channel's
+  hiss) and *Far Side* (the raised fourth, held). Each lasts a couple of
+  minutes and is followed by a minute or two of quiet.
+- **It stands aside.** It fades out while somebody with guns is on you and
+  for twenty seconds after, and in a station's bar, which has its own band.
+- **Options, SOUND: Music and Music track.** Music is its own level, under
+  Volume; 0% is the game as it was. Choosing a track plays it there and then.
+- No audio files: like every other sound it is synthesised as it plays
+  (`src/music.js`). `node tools/render-music.js <folder>` writes the tracks
+  out as .wav files.
+
+**Saves:** unaffected. The two new settings are kept with the other
+preferences.
+
+### Fixed (2027-01-01, controls nothing told you about)
+
+- **Help (`H`) lists five working keys that were written down nowhere in the
+  game:** `Shift`+`Z` arms the military drive, `Shift`+`X` is silent running,
+  `Shift`+`K` the grav-drive, `G` a tug's grab arms, and `K` the cockpit
+  chrome. Help used to say cockpit chrome had no key.
+- Help sent a docked pilot to `M` for the market. It is `F4`, then `Enter`.
+- In a short window, the highlight on an Options row sits round its words
+  instead of cutting across them, and Vector assist's ON or off is legible.
+
+**Saves:** unaffected.
+
+### Fixed (2027-01-01, a platform down from a high bay door)
+
+- **At the spines and the cylinders she no longer falls into her bay.** Those
+  bays have their door high up a wall. The berth fix below moved her berth
+  from the doorway to the floor of the room, and the way in dropped her to it,
+  400 to 490 m in four seconds with nothing under her. Each of those doors
+  now has a platform, level with its sill, on two rails up the wall. She
+  rolls on, rides it down at the other lifts' speed and rolls off to her
+  stand, and leaves the same way. It stays at the floor while she is in.
+- **She stops on the spines' hub lift, not past it.** At the medium and large
+  spines she rolled 95 to 150 m beyond it, stopped and backed up on to it.
+- **The ride takes 15 to 17 s longer** where there is a platform: 110 to 125 s
+  at a 2.8 km spine, 102 to 117 s at a 2.1 km navy cylinder.
+- **Saves:** unaffected. A ship saved at a berth is where she was.
+
+### Fixed (2027-01-01, no long taxi across a ring's bay)
+
+- **At a ring station she stands straight in from her door again.** The
+  berth fix below put her beside a side wall, and a ring's bays are wedges
+  so wide that she taxied up to 1.5 km across one to get there. The ride in
+  at a 2.6 km ring took 101 s and takes 85. Other stations are as they were:
+  their side walls are near, and the covered walkways are built to them.
+- **Saves:** unaffected. A ship saved at a ring is at the new spot when it
+  loads.
+
+### Changed (2027-01-01, fewer screens)
+
+There were ten screens along the bar and eight tabs on `F5`. Some were
+settings that Options already had, and two listed the same hold. There are
+eight and six now, with what you use most nearest, and nothing you could do
+before is gone.
+
+- **The bar is `F1` to `F8`:** FLIGHT, ORBITS, NAV, COMMS, SHIP, GALAXY,
+  MISSIONS, JUMP, on the keys they had.
+- **`F9` switches mouse aim on and off** where you are, and says which. It
+  used to open a page with that switch on it. Sensitivity is in Options.
+- **`F10` opens `F5` on its first tab,** where the cargo manifest is now.
+- **`F5` has six tabs:** SHIP & CARGO, WEAPONS, FLEET, SURVEY, NOTES, DECKS.
+  `Tab` steps along them and `Shift`+`Tab` goes back.
+- **SHIP & CARGO says what the manifest said:** what is on contract, what is
+  contraband, what each cargo is worth here (or the best price in the system
+  and where), your contracts and their time left, and the totals. A hold
+  longer than the window scrolls. `Del` on a cargo that has scrolled off the page
+  brings it back first, and a second press throws it out.
+- **WEAPONS is the guns and the torpedoes on one tab,** with the torpedo keys
+  and their launch guard. It shows every hardpoint; a click moves a gun to
+  the other fire group.
+- **Choosing what the cockpit screens show is in Options,** under Cockpit
+  panels. `Esc` goes back to Options.
+- **Each screen says its keys once, along the top,** the ones you need most
+  first. In a narrow window the last ones are left out whole, where the line
+  used to be cut in the middle of a word. The panels under it no longer say
+  them again. The same pages on your cockpit screens still do.
+- **`H` opens help at the part about the screen you are on.** Help has a part
+  for every screen now, with keys that were only ever in a header, or nowhere:
+  the scanner's, the galaxy map's, the weapons tab's, the yard's.
+- **On COMMS `H` is help as well,** as the page always said. It still forces a
+  ground port's control panel when you are beside the cabinet and the port has
+  not cleared you, and the top line says so when it will.
+- **In the yard, paying off a bounty and bribing the harbourmaster are the last
+  rows of each tab,** under a DOCKSIDE heading. They stood first, so the
+  cursor opened on them. FITTING opens on your own fittings; a repair is still
+  first when she is hurt.
+
+### Fixed (2027-01-01, fewer screens)
+
+- **`Delete` and `Backspace` on the old guns and ordnance tabs threw out cargo
+  you could not see.** On WEAPONS they do nothing.
+- **Keys worked through the help card and the catalogue.** With help open over
+  the torpedoes `Enter` still launched one, and over the hold `Del` still
+  threw cargo out. Neither does now, and `Esc` closes the card first.
+- **Words that ran out of their panels:** what a click does in the orbit map's
+  list of bodies, and on the galaxy map the line about a star's metals and the
+  one about what a spectroscope can tell.
+- **`Home` in the yard's BUY list** stopped with the first heading turned off
+  the top of the list.
+
+### Saves (2027-01-01, fewer screens)
+
+Unaffected. Nothing new is saved and the save version is unchanged (6).
+
 ### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
 
 - **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
@@ -204,6 +316,7 @@ no new saved field, save version stays 6.
   the second row of buttons. It is now cut short of them.
 - **Saves:** unaffected. The setting is saved with the ship; an older save
   loads with the boost OFF. The save version is unchanged.
+
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The
@@ -425,6 +538,16 @@ audio. The voices are first numbers and want an ear.
 
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
+
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
 
 ### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
 
@@ -914,7 +1037,6 @@ built.
   same shape without the graphics card. `test/plasma.test.js`.
 
 **Saves**: unaffected. The trail is never saved.
-
 
 ### Changed (2026-12-29, the tests take less time)
 
@@ -1425,7 +1547,6 @@ the fighting.
 
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
-
 
 ### Changed (2026-12-25, Follow me at the fleet desk)
 
@@ -6989,7 +7110,6 @@ commit rather than the working tree). Proved it can fail
 caught, 0 once restored). Pinned from `34ffae5`; today's uncommitted weather,
 climate and missile work moves nothing. `Save.VERSION` is now exported.
 Saves are untouched.
-
 
 ### Added (2026-11-23, three missiles that fail in different ways)
 

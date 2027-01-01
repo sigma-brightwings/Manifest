@@ -65,10 +65,24 @@ places.forEach(function (q) {
     n++; sum += rest; all += T; longest = Math.max(longest, most);
     /* The outer doors twice and the inner gate, a latch at each end of every
      * lift, and what she takes to stop and to go. */
-    var may = 0, ph0 = Sim.routePhases(Sim.arrivalPath(p, b), r);
+    var may = 0, lifts = 0, ph0 = Sim.routePhases(Sim.arrivalPath(p, b), r);
     Sim.legsFor(p, b).forEach(function (L) { if (/^(open|settle|admit|pad)$/.test(L.id)) may += L.dur; });
-    (function each(z) { if (z) { each(z.pre); may += 2 * Sim.RIDE_SETTLE + z.wait + 0.5; each(z.post); } })(ph0);
-    if (rest > may + 1.5 || rest > 7.5) long.push(q.m + (out ? ' out ' : ' in ') + rest.toFixed(1) + ' of ' + T.toFixed(0) + ' s');
+    (function each(z) { if (z) { each(z.pre); lifts++; may += 2 * Sim.RIDE_SETTLE + z.wait + 0.5; each(z.post); } })(ph0);
+    /* The margin over that was 1.5 s until 2027-01-01. A curtained bay's stand
+     * was then moved off its threshold into the room behind it (sim.js, "IN
+     * BY THE MIDDLE OF ITS DOORWAY"), which is two more corners on the way
+     * in, and she is 0.7 s coming to rest on the stand at the end of them.
+     * Measured over the 20 designs ridden here: 19 stand within 0.6 s of
+     * what is counted above, and the medium ring (Halden Depot, kawartha)
+     * went from 1.2 s over to 2.0. So 2.2, and the 7.5 s she may stand still
+     * in all is as it was: she is at 6.2.
+     *
+     * That 7.5 was for two lifts, the most a way in had. A spine bay's door
+     * has its own platform down to the floor since (Render.bayHoists), which
+     * is a third, so a lift past the second brings its two latches and the
+     * half second of stopping counted above, and no more: 8.3 s at the
+     * medium spine, of 134. */
+    if (rest > may + 2.2 || rest > 7.5 + Math.max(0, lifts - 2) * (2 * Sim.RIDE_SETTLE + 0.5)) long.push(q.m + (out ? ' out ' : ' in ') + rest.toFixed(1) + ' of ' + T.toFixed(0) + ' s');
     if (most > 3) stuck.push(q.m + (out ? ' out ' : ' in ') + most.toFixed(1) + ' s');
   });
   for (var i = 0; i < Gen.bayGeometry(p).berths; i++) {

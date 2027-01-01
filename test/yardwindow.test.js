@@ -155,10 +155,15 @@ size(1440, 900);
 G.openYard('buy'); H.frame(16);
 var rows = Sc.yardRows();
 ok('BUY has more rows than one', rows.length > 3, rows.length + ' rows');
+/* (2027-01-01: the bribe was row 0 here. It is at the foot now, so the
+ * list begins with the STORES heading and the first row is under it.) */
+var top4 = 0; while (rows[top4].head) top4++;
+function rowOn(n) { var rr = Sc.yardRows(); while (rr[n] && rr[n].head) n++; return n; }
+ok('the cursor opens on the first row that is not a heading', G.yard.sel === top4, String(top4));
 H.key('ArrowDown');
-ok('Down moves the cursor', G.yard.sel === 1);
+ok('Down moves the cursor', G.yard.sel === rowOn(top4 + 1) && G.yard.sel > top4);
 H.key('ArrowUp'); H.key('ArrowUp');
-ok('Up moves it back and stops at the top', G.yard.sel === 0);
+ok('Up moves it back and stops at the top', G.yard.sel === top4);
 H.key('End'); H.frame(16);
 ok('End is the last row', G.yard.sel === Sc.yardRows().length - 1, G.yard.sel + ' of ' + Sc.yardRows().length);
 var lay = Sc.yardLayout();
@@ -166,11 +171,11 @@ ok('and the list has turned to show it', lay.first <= G.yard.sel && G.yard.sel <
 H.key('ArrowDown');
 ok('Down stops at the foot', G.yard.sel === Sc.yardRows().length - 1);
 H.key('Home'); H.frame(16);
-ok('Home is the first', G.yard.sel === 0 && Sc.yardLayout().first === 0);
+ok('Home is the first', G.yard.sel === top4 && Sc.yardLayout().first === 0);
 H.key('PageDown'); H.frame(16);
-ok('PageDown is a page on', G.yard.sel === Math.min(Sc.yardRows().length - 1, lay.perPage), G.yard.sel + ' with ' + lay.perPage + ' a page');
+ok('PageDown is a page on', G.yard.sel === Math.min(Sc.yardRows().length - 1, rowOn(top4 + lay.perPage)), G.yard.sel + ' with ' + lay.perPage + ' a page');
 H.key('PageUp'); H.frame(16);
-ok('PageUp a page back', G.yard.sel === 0);
+ok('PageUp a page back', G.yard.sel === top4);
 G.yard.sel = 2;
 H.key('ArrowRight'); H.frame(16);
 ok('Right is the next tab, from its top', G.yardTab === 'hull' && G.yard.sel === 0, G.yardTab + ' ' + G.yard.sel);
@@ -231,13 +236,13 @@ ok('Esc with no card closes the window', !G.yard);
 console.log('\n5. nothing under it listens');
 G.panel = 0; H.key('F5'); H.frame(16);
 var shipPanel = G.panel;
-G.shipTab = 'ordnance'; G.openYard('buy'); H.frame(16);
+G.shipTab = 'weapons'; G.openYard('buy'); H.frame(16);
 H.key('F4'); H.key('3');
 ok('the F-keys and the number row do not turn the page under it', G.panel === shipPanel && !!G.yard, 'panel ' + G.panel);
 var cover0 = G.torpCover; H.key('c');
-ok('the ordnance tab under it does not get C', G.torpCover === cover0);
+ok('the weapons tab under it does not get C', G.torpCover === cover0);
 H.key('Tab');
-ok('nor does the ship page get Tab', G.shipTab === 'ordnance' && G.yardTab === 'hull', G.shipTab + ' / ' + G.yardTab);
+ok('nor does the ship page get Tab', G.shipTab === 'weapons' && G.yardTab === 'hull', G.shipTab + ' / ' + G.yardTab);
 G.yardTab = 'buy'; H.frame(16);
 lay = Sc.yardLayout();
 var tab0 = G.shipTab, inv0 = G.invSel;
@@ -281,7 +286,7 @@ function underState() { return JSON.stringify([G.panel, G.shipTab, !!G.yard, G.y
   ok(d.join('x') + ': (the page under it has hotspots clear of the window, live when it is shut)', outside.length >= 5 && live >= 3, outside.length + ' clear of it, ' + live + ' that act with it shut');
   ok(d.join('x') + ': a click on any of them with the window up does nothing and leaves it up', acted.length === 0 && !!G.yard, acted.length + ' acted: ' + acted.slice(0, 4).join(' / '));
 });
-size(1440, 900); G.closeYard(); G.panel = shipPanel; G.shipTab = 'ordnance'; G.openYard('buy'); H.frame(16); H.frame(16);
+size(1440, 900); G.closeYard(); G.panel = shipPanel; G.shipTab = 'weapons'; G.openYard('buy'); H.frame(16); H.frame(16);
 lay = Sc.yardLayout(); tab0 = G.shipTab; inv0 = G.invSel;
 click(lay.win.x + lay.win.w - 40, lay.win.y + lay.win.h - 4); H.frame(16);
 ok('a click on the window\'s own edge is the window\'s', !!G.yard && G.panel === shipPanel && G.invSel === inv0);
@@ -441,6 +446,11 @@ if (shipyard && global.YardDesign && global.Designer) {
   var dz = -1; Sc.yardRows().forEach(function (r, k) { if (dz < 0 && /^DESIGN YOUR OWN/.test(r.label)) dz = k; });
   ok('(HULLS at a shipyard has DESIGN YOUR OWN, and it can be pressed)', dz >= 0 && !Sc.yardRows()[dz].disabled, dz >= 0 ? Sc.yardRows()[dz].label + ' | ' + Sc.yardRows()[dz].sub : 'no such row');
   G.yard.sel = dz; G.yard.follow = true; H.frame(16);
+  /* It is the tab's first row since the bribe went to the foot
+   * (2027-01-01), and the cursor was already resting there, not chosen:
+   * an arrow off it and back is the choosing. */
+  H.key('ArrowDown'); H.key('ArrowUp'); H.frame(16);
+  ok('(the cursor is on it, chosen)', G.yard.sel === dz && G.yard.armed === true);
   H.key('Enter'); H.frame(16);
   ok('Enter on it opens the designer', !!G.designer);
   ok('and the yard\'s window is put away', !G.yard);
@@ -467,7 +477,8 @@ console.log('\n10. the cursor is a row, and Enter presses only a row you chose')
 /* The review, 2026-12-31. Row 0 on every tab is a one-press spend (REPAIR
  * HULL, PAY OFF BOUNTY, BRIBE THE HARBOURMASTER) and the window opened
  * with the cursor on it: B then Enter from the docked cockpit paid the
- * bribe. And the cursor was an index: a press that changed the list left
+ * bribe. (Since 2027-01-01 only the repair is at the top; the other two
+ * are last.) And the cursor was an index: a press that changed the list left
  * it on whatever slid under, live. */
 size(1440, 900); dockAt(home); G.closeYard(); G.panel = 0; H.frame(16);
 G.ship.credits = 500000; G.ship.hullHp = G.ship.hullMax - 10;
@@ -557,6 +568,37 @@ G.yardItem = null; G.closeYard();
   yd.sel = 0; Sc.yardHoldCursor(yd, c1); yd.sel = 1; Sc.yardHoldCursor(yd, c1); Sc.yardHoldCursor(yd, c2);
   ok('a label whose figures alone changed, in a list the same length, is the same row', yd.sel === 1 && yd.armed === true);
   G.closeYard();
+})();
+/* THE PORT'S BUSINESS IS UNDER THE SHIP'S (2027-01-01, fewer screens). PAY
+ * OFF BOUNTY and BRIBE THE HARBOURMASTER stood above the fittings, so the
+ * window's cursor rested on a bribe whenever the hull was whole. */
+(function () {
+  var wantedWas = G.wanted, shiftWas = G.corruptionShift;
+  size(1440, 900); dockAt(home); G.ship.credits = 500000;
+  G.wanted = {}; G.wanted[home.faction] = 900; G.corruptionShift = {};
+  var BUSINESS = /^(PAY OFF BOUNTY|BRIBE THE HARBOURMASTER)/;
+  [false, true].forEach(function (hurt) {
+    G.ship.hullHp = G.ship.hullMax - (hurt ? 10 : 0);
+    ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'].forEach(function (t) {
+      G.closeYard(); G.openYard(t); H.frame(16); H.frame(16);
+      var rr = Sc.yardRows(), tag = t + (hurt ? ', hurt' : ''), at = [], head = -1, rep = -1;
+      rr.forEach(function (r, k) { if (BUSINESS.test(r.label)) at.push(k); if (r.head && r.label === 'DOCKSIDE') head = k; if (/^REPAIR HULL/.test(r.label)) rep = k; });
+      ok(tag + ': bounty and bribe are both there, last, under DOCKSIDE', at.length === 2 && at[1] === rr.length - 1 && at[0] === rr.length - 2 && head === rr.length - 3, at.join() + ' of ' + rr.length + ', heading ' + head);
+      ok(tag + ': ' + (hurt ? 'repair is first, and the cursor on it' : 'no repair to pay for'), hurt ? rep === 0 && G.yard.sel === 0 : rep === -1);
+      var on = rr[G.yard.sel];
+      /* (A tab with no rows of its own has nowhere else for it to stand.) */
+      if (head > 0) ok(tag + ': the cursor opens on neither', !!on && !BUSINESS.test(on.label) && !on.head && !G.yard.armed, on && on.label);
+    });
+  });
+  G.ship.hullHp = G.ship.hullMax; G.closeYard(); G.openYard('fit'); H.frame(16);
+  var s0 = Sc.yardRows()[0];
+  ok('a whole ship: FITTING opens on her own first slot', /^HARDPOINT 1/.test(s0.label.trim()) && G.yard.sel === 0, s0.label);
+  /* One press still does not pay it, wherever the cursor was left. */
+  H.key('End'); H.frame(16); var last = Sc.yardRows()[G.yard.sel].label;
+  ok('End reaches the bribe', /^BRIBE/.test(last), last);
+  G.closeYard(); var purse = G.ship.credits; G.openYard('fit'); H.frame(16); H.key('Enter'); H.frame(16);
+  ok('opened again the cursor is back at the top, and Enter pays nothing', G.ship.credits === purse && G.yard.sel === 0);
+  G.closeYard(); G.wanted = wantedWas; G.corruptionShift = shiftWas; H.frame(16);
 })();
 
 console.log('\n11. what the yard says is drawn in the window');

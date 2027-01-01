@@ -35,7 +35,7 @@ G.lock = w; G.focus = w; G.navTarget = { kind: 'body', id: w.id };
 const skey = Sv.keyOf(G, w.id);
 G.surveys = G.surveys || {};
 G.surveys[skey] = { key: skey, cov: 0.67, covM: 0.67, cells: packed, cellsM: packed, t: G.t || 0, grade: 2 };
-G.panel = 11;
+G.panel = 9;
 const s = Sv.surfaceMap(w, G.sys);
 const n = [0, 0, 0, 0]; for (let i = 0; i < Sv.NCELL; i++) n[s.cls[i]]++;
 out.push(w.name + ' [' + w.type + '] land ' + n[0] + ' sea ' + n[1] + ' ice ' + n[2] + ' lava ' + n[3]);

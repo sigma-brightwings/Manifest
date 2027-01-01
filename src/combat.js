@@ -9526,7 +9526,7 @@
      * So the missile key refuses it and says where the switch is. */
     var armedM = MISSILES[s.missileId];
     if (armedM && armedM.torpedo) {
-      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, ORDNANCE tab', 5);
+      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, WEAPONS tab', 5);
       return;
     }
     var target = null;

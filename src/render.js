@@ -1489,6 +1489,9 @@
     /* And a landing out from the mouth of each bore whose foot could not
      * be sunk (liftLandings, 2026-12-19), at its foot door. */
     if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) liftLandings(role, out);
+    /* And a platform to ride down from every bay door that is high up its
+     * wall (bayHoists, 2027-01-01). Last: the lifts above are the art's. */
+    if (src.kind === 'orbital' && !src.entrances && !/-site-[sml]$/.test(role)) bayHoists(role, out);
     PORT_CACHE[role] = out;
     return out;
   }
@@ -15067,7 +15070,15 @@
      *
      * TWO FIFTHS OF THE WAY IN (CURTAIN_IN): half the longest hull there is,
      * 150 m of a Carrier's 300, would be past the door at all but the
-     * smallest stations, and the door is still what is in front of her. Then the floor there, which at the spines' and
+     * smallest stations, and the door is still what is in front of her.
+     *
+     * BUT NOT ACROSS A HALL TO A WALL THAT DOES NOTHING FOR HER. A side wall
+     * further over than CURTAIN_ACROSS is let be, and she stands straight in
+     * from the door, CURTAIN_DEEP at most: the rings' rooms are wedges half a
+     * radius deep, and she taxied 1.5 km over one to a wall that no walkway
+     * can be built to (test/ridepauses.test.js caught it: a last leg of 40 s
+     * that had been 16). Measured to the wall: 0.16 radii at most everywhere
+     * else, 0.21 to 0.28 at the rings. Then the floor there, which at the spines' and
      * cylinders' upper doors is 0.12 to 0.27 under the sill.
      *
      * The yards' curtain bays are carriages (above) and the pods rolled on
@@ -15111,9 +15122,15 @@
             if (hl2 > 0 && hl2 + (hung ? CURTAIN_TRIM : 0) < gap) gap = hl2 + (hung ? CURTAIN_TRIM : 0);
           }
         }
-        if (gap > CURTAIN_BY && gap < BOOM_REACH) beside.push({ by: gap - CURTAIN_BY, lat: lat });
+        if (gap > CURTAIN_BY && gap - CURTAIN_BY < CURTAIN_ACROSS) beside.push({ by: gap - CURTAIN_BY, lat: lat });
       }
       beside.sort(function (p, q) { return Math.abs(p.by - q.by) < 0.005 ? 0 : p.by - q.by; });
+      if (!beside.length && dC > CURTAIN_DEEP) {
+        dC = CURTAIN_DEEP;
+        qx = b.mid[0] + ux * dC; qy = b.mid[1] + uy * dC;
+        yield 0;
+        zC = mz - castZ([qx, qy, mz], -1);
+      }
       beside.push({ by: 0, lat: [0, 0, 0] });
       for (var bs = 0; dC > 0.02 && bs < beside.length; bs++) {
         var wx = qx + beside[bs].lat[0] * beside[bs].by, wy = qy + beside[bs].lat[1] * beside[bs].by;
@@ -15267,6 +15284,7 @@
    * stand clear of the wall's foot and the door's lamps. */
   var STAND_IN_LEAD = 0.02;
   /* How much of the room behind a curtain she is brought in by. */
+  var CURTAIN_DEEP = 0.12, CURTAIN_ACROSS = 0.18;   // radii: as far in with no wall beside her, and as far over to one
   var CURTAIN_IN = 0.4;
   /* Radii from its side wall. The stand is 37 m to the outside of its kerb
    * and a walkway is 9 to 50 m long (standWay), so this fits the stand at
@@ -15728,6 +15746,111 @@
     var same = lib.solidShell === lib.shell;
     lib.shell = append(lib.shell);
     lib.solidShell = same ? lib.shell : (lib.solidShell ? append(lib.solidShell) : lib.shell);
+  }
+
+  /* ---- A PLATFORM DOWN FROM A HIGH BAY DOOR (2027-01-01) ----------------
+   *
+   * Astra saw the way in at the spines go wrong inside. A curtained bay's
+   * stand had that day been moved off its doorway and on to the floor of the
+   * room behind it (berthDeckBody, CURTAIN_IN), and at the spines and the
+   * cylinders that floor is 0.12 to 0.23 radii under the sill: she came
+   * through the door, hung over her stand and fell 400 to 490 m on to it in
+   * four seconds with nothing under her.
+   *
+   * So the door has a lift: a platform against the wall under it, level with
+   * the sill, that she rolls out on to and rides down to the floor, between
+   * two rails up the wall. It is a mover like the art's own hoists (`range`
+   * along `axis`, drawn by drawMovers where Sim.carsCalled puts it) and waits
+   * at the sill, which is where the next ship in will want it. Its way is
+   * measured and not assumed: under every such door the column is open from
+   * the sill to the floor, over more than twice this platform, and where a
+   * model's is not it gets none (Sim.bayHoist then leaves the way as it was).
+   *
+   * At the foot its deck is HOIST_PROUD over the floor and the slab is down
+   * in it, as the sunk lifts are (liftRecesses), so she rolls off level. */
+  var HOIST_HALF = 0.033;          // radii: wider than the widest of these doors (0.028 each way)
+  var HOIST_DROP = 0.03;           // and a floor nearer the sill than this is a step (Sim.SILL_DROP)
+  var HOIST_PROUD = 0.0002;
+  function bayHoists(role, lib) {
+    var mb = lib.anchors && lib.anchors.berths;
+    lib.hoists = [];
+    if (!mb || !mb.length || !lib.shell) return;
+    var sorted = mb.slice().sort(function (a, b) {
+      return a.mid[0] - b.mid[0] || a.mid[1] - b.mid[1] || a.mid[2] - b.mid[2];
+    });
+    var rails = { v: [], f: [], c: [] };
+    for (var k = 0; k < sorted.length; k++) {
+      var b = sorted[k], n = b.normal;
+      if (b.kind !== 'curtain' || !n || !b.min || !b.max || Math.abs(n[2]) >= 0.3 || (b.up && Math.abs(b.up[2]) < 0.7)) continue;
+      var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1]);
+      var u = [-n[0] / nl, -n[1] / nl, 0], w = [-u[1], u[0], 0];
+      /* The wall and the floor at this door, and not the whole station. */
+      var cm = [b.mid[0] + u[0] * 0.04, b.mid[1] + u[1] * 0.04];
+      var T = padTris(lib, b.mid, 0.35).filter(function (t) {
+        for (var ax = 0; ax < 2; ax++) {
+          if (Math.min(t[0][ax], t[1][ax], t[2][ax]) > cm[ax] + 0.08 || Math.max(t[0][ax], t[1][ax], t[2][ax]) < cm[ax] - 0.08) return false;
+        }
+        return true;
+      });
+      var at = function (a, c, z) { return [b.mid[0] + u[0] * a + w[0] * c, b.mid[1] + u[1] * a + w[1] * c, z]; };
+      var floorAt = function (a, c) {
+        var t = padCast(T, at(a, c, b.mid[2]), [0, 0, -1], 0.34);
+        return t > 0 ? b.mid[2] - t : null;
+      };
+      var sill = floorAt(0.0005, 0), floor = floorAt(0.05, 0);
+      if (sill === null || floor === null || sill - floor < HOIST_DROP) continue;
+      /* From the wall out: the first line across the platform's width that
+       * is open all the way down, and then the whole of its square. */
+      var H = HOIST_HALF, near = -1;
+      var open = function (a) {
+        for (var c = -4; c <= 4; c++) {
+          var z = floorAt(a, c / 4 * H * 1.1);
+          if (z === null || Math.abs(z - floor) > 0.002) return false;
+        }
+        return true;
+      };
+      for (var a0 = 0.001; a0 < 0.014 && near < 0; a0 += 0.0005) if (open(a0)) near = a0;
+      if (near < 0) { lib.hoists.push({ berth: k, why: 'the wall under the door is not clear' }); continue; }
+      var clear = true;
+      for (var a1 = near; clear && a1 <= near + 2 * H; a1 += H / 4) clear = open(a1);
+      if (!clear) { lib.hoists.push({ berth: k, why: 'something stands under the door' }); continue; }
+      var mid = at(near + 0.0003 + H, 0, sill), travel = sill - floor - HOIST_PROUD;
+      var m = { v: [], f: [], c: [] };
+      padMesh(m, { cx: mid[0], cy: mid[1], top: sill, A: H, f: u, r: w, struts: [] });
+      /* The rails up the wall, and the shoes the platform runs on them by. */
+      for (var sd = -1; sd <= 1; sd += 2) {
+        var cw = sd * (H + 0.003), zm = (sill + floor) / 2 + 0.005, ho = (sill - floor) / 2 + 0.005;
+        var back = padCast(T, at(near + H, cw, zm), [-u[0], -u[1], 0], near + H + 0.03);
+        var face = back > 0 ? near + H - back : near;
+        pushBox(rails, at(face, cw, zm), u, w, [0, 0, 1], 0.001, 0, 0, 0.001, 0.0012, ho, '#40454d');
+        pushBox(m, at(face, cw, sill - PAD_SLAB), u, w, [0, 0, 1], 0.0045, -sd * 0.0008, 0, 0.0025, 0.0028, PAD_SLAB, '#4d535c');
+      }
+      var node = 'bay_hoist_' + k;
+      (lib.movers = lib.movers || []).push({
+        node: node, min: [mid[0] - H, mid[1] - H, sill - PAD_SLAB], max: [mid[0] + H, mid[1] + H, sill], mid: mid,
+        axis: [0, 0, 1], range: [-travel, 0], serves: null, freight: false, deck: sill, mesh: m, level: null, bay: k });
+      lib.hoists.push({ berth: k, node: node, mid: mid, half: H, sill: sill, floor: floor, travel: travel, near: near });
+    }
+    if (!rails.f.length) return;
+    var same = lib.solidShell === lib.shell;
+    lib.shell = withAdded(lib.shell, rails);
+    lib.solidShell = same ? lib.shell : withAdded(lib.solidShell, rails);
+  }
+  function withAdded(m, add) {
+    var base = m.v.length;
+    var o = { v: m.v.concat(add.v), f: m.f.concat(add.f.map(function (f) { return f.map(function (i) { return i + base; }); })),
+              c: (m.c || []).concat(add.c) };
+    if (m.oi) o.oi = m.oi.concat(add.f.map(function () { return -1; }));
+    for (var key in m) if (!(key in o)) o[key] = m[key];
+    return o;
+  }
+  /* The platform of berth `i`, or null (Sim.bayHoist, the tests). */
+  function berthHoist(role, i) {
+    var lib = libPort(role), mb = lib && lib.anchors && lib.anchors.berths;
+    if (!mb || !mb.length || !lib.hoists) return null;
+    var k = ((i % mb.length) + mb.length) % mb.length;
+    for (var h = 0; h < lib.hoists.length; h++) if (lib.hoists[h].berth === k && lib.hoists[h].node) return lib.hoists[h];
+    return null;
   }
 
   /* The table for one berth of one model, in PORT RADII, built on first
@@ -20461,7 +20584,7 @@
      * belongs.
      *
      * 88 degrees rather than 90, and that is not fussiness about the
-     * bearing: the PANELS tab splits forward screens from aft ones on
+     * bearing: the COCKPIT PANELS page splits forward screens from aft ones on
      * `abs(bearing) < PI/2`, and a mount sitting exactly on the beam falls
      * through to the back row and draws itself behind the seat in the
      * layout. Two degrees inside the line puts it where the eye expects
@@ -26481,7 +26604,7 @@
     drawContrail: drawContrail, drawVapourSheet: drawVapourSheet,
     groundRock: groundRock, GROUND_ROCK: GROUND_ROCK,
     portSolidity: portSolidity,
-    clearRouteJob: clearRouteJob, routeDoors: routeDoors, portReady: portReady, berthPad: berthPad, berthDeckJob: berthDeckJob, berthDeckReady: berthDeckReady, berthStandIn: berthStandIn, trianglesJob: function (role) {
+    clearRouteJob: clearRouteJob, routeDoors: routeDoors, portReady: portReady, berthHoist: berthHoist, berthPad: berthPad, berthDeckJob: berthDeckJob, berthDeckReady: berthDeckReady, berthStandIn: berthStandIn, trianglesJob: function (role) {
       return TRIDEX[role] !== undefined ? null : (TRI_JOBS[role] || (TRI_JOBS[role] = trianglesJob(role)));
     },
     portSections: portSections,
