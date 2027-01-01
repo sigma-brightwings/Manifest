@@ -8742,7 +8742,11 @@
       { name: 'Hull', value: hull ? hull.name : '—' },
       { name: 'Reactor', value: sum.powerUsed.toFixed(1) + ' / ' + sum.powerCap.toFixed(1) + ' MW' +
         /* Short enough for the F5 list's own column, which cut it off. */
-        (sum.powerSurvey > 0 ? (sum.surveyOn ? ' (survey on)' : ' (+' + sum.powerSurvey.toFixed(1) + ' survey)') : '') },
+        /* And since 2027-01-01 how much of the draw is the survey boost:
+         * at ALL the reactor reads full, and this is why. Its own short
+         * form, for the same column: "(survey, 6.4 boost)" was cut off. */
+        (sum.powerSurvey > 0 ? (sum.surveyOn ? (sum.powerBoost > 0 ? ' (' + sum.powerBoost.toFixed(1) + ' boost)' : ' (survey on)')
+                                             : ' (+' + sum.powerSurvey.toFixed(1) + ' survey)') : '') },
       { name: 'Fit tonnage', value: sum.massUsed.toFixed(1) + ' / ' + sum.massCap + ' t' },
       { name: 'Torch drive', value: s.thrustKN + ' kN' },
       { name: 'Reaction mass tank', value: s.thrusterCap + ' t' },
@@ -11216,6 +11220,48 @@
         { hot: L.st === 'charging', bold: true, font: 10 });
   }
 
+  /* THE SURVEY POWER BOOST, on the scanner (2027-01-01). The owner's
+   * decision: spare reactor power sent to the survey instruments maps a
+   * world in fewer orbits (survey.js THE POWER BOOST; combat.js has the
+   * power's side). One button that steps OFF, HALF, ALL; Shift+B is its
+   * key here, unshifted B being this screen's BOTH layer, as Shift+M is the
+   * switch and M the MAGNETIC layer.
+   *
+   * THE LABEL IS THE READOUT (Survey.boostWords): megawatts sent of
+   * megawatts spare and the chance as a percentage - or, when it cannot
+   * boost, why (doctrine 5). Pressed, the message line says the same in
+   * full. No separate line of figures: the field sweep's comment above is
+   * the record of what happens to text put above this row.
+   *
+   * WHERE IT SITS. On the switch's row, left of the field sweep, wherever
+   * that leaves it clear of the layer buttons - from about 1430 px wide,
+   * so in the 1440 window the game opens in. Narrower, it stacks above the
+   * switch at the right edge, and above the sweep too once the sweep has
+   * itself been lifted there. sweepkey.test.js holds the sweep on no other
+   * button at every width; textoverlap.test.js holds this one. */
+  var SURVEY_BOOST_W = 276;
+  function surveyBoostStep() {
+    var C = global.Combat, Sv = global.Survey;
+    if (!C || !C.cycleSurveyBoost) return;
+    var r = C.cycleSurveyBoost(G.ship);
+    var wd = Sv && Sv.boostWords ? Sv.boostWords(G.ship) : null;
+    say(r.ok ? r.why + (wd && wd.p > 0 ? ', ' + Math.round(wd.p * 100) + '% chance for each cell beside the swath' : '')
+             : 'Survey boost: ' + r.why, 4);
+  }
+  function surveyBoostBox(w, bottom) {
+    var sx = w - SURVEY_SWITCH_W - 14 - 8 - FIELD_SWEEP_W, lifted = sx < SCAN_LAYER_ROW_R + 8;
+    var x = sx - 8 - SURVEY_BOOST_W, y = bottom - 34;
+    if (lifted || x < SCAN_LAYER_ROW_R + 8) { x = w - SURVEY_BOOST_W - 14; y = bottom - (lifted ? 86 : 60); }
+    return { x: x, y: y };
+  }
+  function drawSurveyBoost(ctx, w, bottom) {
+    var Sv = global.Survey;
+    if (!Sv || !Sv.boostWords) return;
+    var wd = Sv.boostWords(G.ship), at = surveyBoostBox(w, bottom);
+    btn(ctx, at.x, at.y, SURVEY_BOOST_W, 22, wd.text, surveyBoostStep,
+        { hot: wd.p > 0, bold: true, font: 10 });
+  }
+
   /* `hostTop`: drawn inside another screen (F5's SURVEY tab), below that
    * screen's own header and tabs, rather than as a screen of its own. */
   function drawScannerScreen(ctx, w, bottom, hostTop) {
@@ -11225,6 +11271,7 @@
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
     drawFieldSweep(ctx, w, bottom);
+    drawSurveyBoost(ctx, w, bottom);
   }
   /* THE SCIENCE STATION'S WINDOW (2026-12-24): the same scanner, survey
    * switch and field sweep, sat down at. Astra: "the console itself should
@@ -11238,6 +11285,7 @@
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);
     drawFieldSweep(ctx, w, bottom);
+    drawSurveyBoost(ctx, w, bottom);
   }
   /* Is a cell of the world on the scanner pinned? (Its E is the pod's.) */
   function scannerPinned() {
@@ -11335,35 +11383,39 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     var covS = rec ? Math.round(rec.cov * 100) : 0, covM = rec && rec.covM ? Math.round(rec.covM * 100) : 0;
     ctx.fillStyle = '#7fd6c0';
+    /* THE LINE IS DRAWN BELOW, ONCE THE BUTTON ROW HAS BEEN LAID OUT
+     * (2027-01-01): in a window under about 1150 px the row's second line
+     * comes back across this one, and the two were printed through each
+     * other - found when the survey boost's pages put a locked world on
+     * the scanner at 1100, 900 and 760 wide in textoverlap.test.js, which
+     * until then had only drawn the scanner empty. */
+    var statLine = '';
     if (ui.layer === 'clim') {
       /* The sounder's own line: how much of the world, and how much of its
        * year - the second is what makes a record a climate. */
       var met = Sv.sounderLevel ? Sv.sounderLevel(G.ship) : 0, Wx = global.Weather;
       var seen = rec && Sv.metSeasons ? Sv.metSeasons(rec, 0.01) : [];
-      ctx.fillText(!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER TO RECORD - no air, or none that makes a climate' :
+      statLine = (!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER TO RECORD - no air, or none that makes a climate' :
                    (met ? ['', 'RADIOMETER', 'SOUNDER', 'LIMB SOUNDER'][met] : 'no sounder fitted') + '   ·   ' +
                    (rec && rec.covW ? Math.round(rec.covW * 100) + '% of the world   ·   ' + seen.length + ' of 4 seasons   ·   ' +
                     Math.round(Sv.metSpan(rec) * 100) + '% of a year on record' : 'nothing recorded') +
                    (Wx && Wx.seasonOf && Wx.SEASON_NAMES ? '   ·   now ' + (Wx.SEASON_NAMES[Wx.seasonOf(body, G.sys, G.t)] || '-') : '') +
-                   (rec && rec.tW ? '   ·   as of ' + fmtEpoch(rec.tW) : ''),
-                   mapX, top + 44);
+                   (rec && rec.tW ? '   ·   as of ' + fmtEpoch(rec.tW) : ''));
       ctx.restore();
     } else if (ui.layer === 'wx') {
       /* The live sky: what instrument, and when the picture is for. */
       var metX = Sv.sounderLevel ? Sv.sounderLevel(G.ship) : 0, mostX = Sv.skyAhead ? Sv.skyAhead(G.ship) : 0;
-      ctx.fillText(!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER - no air, or none that makes a climate' :
+      statLine = (!Sv.metOn || !Sv.metOn(body) ? 'NO WEATHER - no air, or none that makes a climate' :
                    !metX ? 'no sounder fitted - a sounder of any grade reads the sky live' :
                    ['', 'RADIOMETER', 'SOUNDER', 'LIMB SOUNDER'][metX] + '   ·   ' +
                    ((ui.ahead | 0) ? 'FORECAST +' + (ui.ahead | 0) + ' h   ·   for ' + fmtEpoch(G.t + (ui.ahead | 0) * 3600) : 'LIVE   ·   ' + fmtEpoch(G.t)) +
-                   '   ·   forecasts to ' + mostX + ' h',
-                   mapX, top + 44);
+                   '   ·   forecasts to ' + mostX + ' h');
       ctx.restore();
     } else {
-    ctx.fillText((lvl ? 'SCANNER ' + covS + '% mapped' : 'no scanner') + '   ·   ' +
+    statLine = ((lvl ? 'SCANNER ' + covS + '% mapped' : 'no scanner') + '   ·   ' +
                  (hasMag ? 'MAGNETOMETER ' + covM + '% mapped' : 'no magnetometer') +
                  (!idle && G._surveyNow === T.key ? '   ·   SCANNING' : '') +
-                 (rec && rec.t !== null && rec.t !== undefined ? '   ·   as of ' + fmtEpoch(rec.t) : ''),
-                 mapX, top + 44);
+                 (rec && rec.t !== null && rec.t !== undefined ? '   ·   as of ' + fmtEpoch(rec.t) : ''));
     ctx.restore();
     }
 
@@ -11409,6 +11461,13 @@
       btn(ctx, sx2, by + 26, spill[sp2][0], 22, spill[sp2][1], spill[sp2][2], spill[sp2][3]);
       sx2 -= 4;
     }
+    /* The header's second line (statLine, above), cut to end short of the
+     * buttons that share its height, and saying so with an ellipsis. */
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = '#7fd6c0';
+    ctx.fillText(spill.length ? fitText(ctx, statLine, sx2 - 4 - mapX) : statLine, mapX, top + 44);
+    ctx.restore();
 
     /* the map: smoothed for RADAR, hard cells otherwise. The source window
      * can straddle the seam, so it goes down in two pieces. */
@@ -12450,6 +12509,10 @@
     /* Shift+M is the survey switch everywhere, here included: unshifted M
      * is this screen's MAGNETIC layer, as before. */
     if (key === 'm' && e && e.shiftKey) { surveySwitch(); return true; }
+    /* Shift+B steps the survey power boost (2027-01-01): OFF, HALF, ALL.
+     * Unshifted B is the BOTH layer, below. A held key is not three
+     * presses. */
+    if (key === 'b' && e && e.shiftKey) { if (!e.repeat) surveyBoostStep(); return true; }
     /* ENTER RUNS THE FIELD SWEEP (2026-12-20), here and nowhere else: the
      * same call as the FIELD SWEEP button beside the switch. Enter is "yes"
      * everywhere in the interface, and on this screen it had no job - in
