@@ -27,7 +27,7 @@ function ok(c, n) { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) fails++; }
         seen++;
         var off = Gen.berthOffset(port, i, true), r = port.radius * 1000, n = b.normal;
         var inBy = -((off.x - b.mid[0]) * n[0] + (off.y - b.mid[1]) * n[1]) * r;
-        if (!(inBy > 60)) bad.push(id + ' ' + i + ' is ' + inBy.toFixed(0) + ' m in from its door');
+        if (!(inBy > 100)) bad.push(id + ' ' + i + ' is ' + inBy.toFixed(0) + ' m in from its door');
         var P = [off.x, off.y, off.z + Gen.bayGeometry(port).lift], dn = Render.portSegmentHit(id, P, [P[0], P[1], P[2] - 0.03]);
         /* ...and the port measures the room from there: from under a high
          * door it found the wall and refused the bay to everyone. */

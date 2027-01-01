@@ -14572,9 +14572,9 @@
      * the sheet: measured straight in at the doorway's own height, 0.27 to
      * 0.64 radii deep in every one of them, and wider than it is deep/2.
      *
-     * A QUARTER OF THE WAY IN (CURTAIN_IN): her whole stand is well past the
-     * door at the smallest station there is, and the door is still what is
-     * in front of her. Then the floor there, which at the spines' and
+     * TWO FIFTHS OF THE WAY IN (CURTAIN_IN): half the longest hull there is,
+     * 150 m of a Carrier's 300, would be past the door at all but the
+     * smallest stations, and the door is still what is in front of her. Then the floor there, which at the spines' and
      * cylinders' upper doors is 0.12 to 0.27 under the sill.
      *
      * The yards' curtain bays are carriages (above) and the pods rolled on
@@ -14605,13 +14605,17 @@
       if (isFinite(dnC)) for (var sd = 1; sd >= -1; sd -= 2) {
         var lat = [-uy * sd, ux * sd, 0], gap = Infinity;
         /* The nearest of it along the whole of her stand: the rings' rooms
-         * are wedges, and their side walls come in at 31 degrees. */
-        for (var al = -1; al <= 1; al++) {
-          var foot = [qx + ux * al * CURTAIN_ALONG, qy + uy * al * CURTAIN_ALONG, zC + 0.004];
+         * are wedges, and their side walls come in at 31 degrees. And at
+         * the height of her back as well as her feet, for what is hung on
+         * the wall (refinery-navy-s, 10 m out of it), less CURTAIN_TRIM:
+         * a rib stands that far out of most of them, over her kerb. */
+        for (var cs = 0; cs < 10; cs++) {
+          var al = (cs % 5 - 2) / 2 * CURTAIN_ALONG, hung = cs > 4;
+          var foot = [qx + ux * al, qy + uy * al, zC + (hung ? 0.012 : 0.004)];
           for (var tl = 0; tl < T.length; tl += 3) {
             if (tl % 9000 === 0) yield 0;
             var hl2 = boomHit(foot, lat, T[tl], T[tl + 1], T[tl + 2]);
-            if (hl2 > 0 && hl2 < gap) gap = hl2;
+            if (hl2 > 0 && hl2 + (hung ? CURTAIN_TRIM : 0) < gap) gap = hl2 + (hung ? CURTAIN_TRIM : 0);
           }
         }
         if (gap > CURTAIN_BY && gap < BOOM_REACH) beside.push({ by: gap - CURTAIN_BY, lat: lat });
@@ -14770,14 +14774,15 @@
    * stand clear of the wall's foot and the door's lamps. */
   var STAND_IN_LEAD = 0.02;
   /* How much of the room behind a curtain she is brought in by. */
-  var CURTAIN_IN = 0.25;
+  var CURTAIN_IN = 0.4;
   /* Radii from its side wall. The stand is 37 m to the outside of its kerb
    * and a walkway is 9 to 50 m long (standWay), so this fits the stand at
-   * the smallest station (1.29 km) and gives every one from 1.5 to 2.8 km
+   * the smallest station (1.29 km) and gives every one from 1.5 to 2.7 km
    * with a square side wall its walkway, where the doorway's jamb gave them
    * from 1.8. */
-  var CURTAIN_BY = 0.031;
+  var CURTAIN_BY = 0.032;
   var CURTAIN_ALONG = 0.043;   // and half its length, at that same station
+  var CURTAIN_TRIM = 0.003;
   function berthStandIn(role, i) {
     var lib = libPort(role), mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb || !mb.length) return null;

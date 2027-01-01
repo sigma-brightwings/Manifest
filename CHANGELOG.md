@@ -46,13 +46,13 @@ before they update.
   place marked for her there is the field itself, hung in the doorway, and
   she was stood in the middle of it: half in, half out, with the door frame
   through her stand. She comes in through the doorway and on to a stand
-  beside the bay's side wall, 80 m or more past the door. Every ring, spine,
+  beside the bay's side wall, 130 m or more past the door. Every ring, spine,
   cylinder, skimmer, refinery and fab station, 222 berths in all. Where the
   bay's floor is down a wall from its door she comes in level and then down.
 - The stand, its covered walkway or lift, the camera and the ships of others
   go with her. Ships are sent to the berths they were sent to before, but for
   large ones at the smallest spine stations, which have one more to use.
-- Walkways are now at stations from 1.5 to 2.8 km in radius (they were from
+- Walkways are now at stations from 1.5 to 2.7 km in radius (they were from
   about 1.8 to 2.6), at all of these but the rings. A ring's bay is a wedge
   with no square wall to build one to, so its small berths have the lift.
 - **Saves:** unaffected. A ship saved in one of these berths is in the same
