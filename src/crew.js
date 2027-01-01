@@ -416,8 +416,10 @@
     if (!(opt && opt.keep)) stamp(p, opt && typeof opt.t === 'number' ? opt.t : ((G && G.t) || 0), where);
     return p;
   }
-  function sign(G, p, where) {
-    join(G, G.ship, p, where);
+  /* `ship` (2027-01-01) is whose books: hers if she is one of yours on this
+   * clamp, and the ship you fly when nobody says. */
+  function sign(G, p, where, ship) {
+    join(G, ship || G.ship, p, where);
     (G.handsTaken = G.handsTaken || {})[p.id] = 1;
     if (Array.isArray(G.ashore)) G.ashore = G.ashore.filter(function (a) { return !(a && a.person && a.person.id === p.id); });
     return p;
@@ -433,9 +435,101 @@
   function released(G, list) {
     if (G && G.handsTaken) (list || []).forEach(function (p) { if (p && p.out !== 'outpost') delete G.handsTaken[p.id]; });
   }
-  function payOff(G, id) {
-    G.ship.crew = aboard(G.ship).filter(function (q) { return q.id !== id; });
+  function payOff(G, id, ship) {
+    ship = ship || G.ship;
+    ship.crew = aboard(ship).filter(function (q) { return q.id !== id; });
     if (G.handsTaken) delete G.handsTaken[id];
+  }
+
+  /* ---- A CREW FOR THE SHIP NEXT DOOR (2027-01-01) ------------------------
+   * Astra: "make it easier to hire crew onto a ship you have docked but are
+   * not piloting". The hall only ever signed people onto the ship you fly,
+   * so giving a parked ship a pilot meant taking command of her, hiring,
+   * and taking command of the first one back: two hatches, two refusals
+   * to get past (modules, a hold too full) and the first ship's own crew
+   * left behind each time.
+   *
+   *   berthed(G)            the ships a hand can walk to from here: yours
+   *                         first, then every one of yours on this clamp
+   *                         (Fleet.berthedWithYou, the one rule for that);
+   *   crewRefusal(G, ship)  why nobody can be signed onto her, or null;
+   *   wants(ship, flying)   the posts nobody fills yet, off crewNeeded;
+   *   hire(G, p, where, ship, fee)   fee, books and wage clock in one;
+   *   moveHand(G, id, from, to)      somebody already yours walks across.
+   *
+   * `ship` is G.ship or a fleet record: both carry hullId, fit, crew and
+   * wagesTo, which is all any of this reads. */
+  function shipName(G, ship) {
+    var C = global.Combat, h = C && C.HULLS ? C.HULLS[ship.hullId || 'talon'] : null;
+    return (ship === G.ship ? ship.shipName : ship.name) || (h ? h.name : 'your ship');
+  }
+  function berthed(G) {
+    var F = global.Fleet, out = G && G.ship ? [G.ship] : [];
+    if (!F || !F.berthedWithYou) return out;
+    return out.concat(F.list(G).filter(function (r) { return !r.partner && F.berthedWithYou(G, r); }));
+  }
+  function crewRefusal(G, ship) {
+    if (!ship) return 'no such ship';
+    if (ship === G.ship) return null;
+    var F = global.Fleet, name = 'the ' + shipName(G, ship);
+    if (ship.partner) return name + ' is ' + ship.partner.name + '\'s ship, and she picks her own crew';
+    if (!F || !F.byId || F.byId(G, ship.id) !== ship) return 'she is not one of yours';
+    if (!F.berthedWithYou(G, ship)) return name + ' is not on this clamp with you';
+    return null;
+  }
+  function wants(ship, flying) {
+    var need = crewNeeded(ship, flying), have = { pilot: 0, engineer: 0, gunner: 0 }, out = { total: 0 };
+    present(ship).forEach(function (p) { if (have[p.role] !== undefined) have[p.role]++; });
+    ROLE_IDS.forEach(function (r) { out[r] = Math.max(0, (need[r] || 0) - have[r]); out.total += out[r]; });
+    return out;
+  }
+  function wantsWords(ship, flying) {
+    var w = wants(ship, flying), bits = [];
+    ['pilot', 'engineer', 'gunner'].forEach(function (r) {
+      if (w[r] > 0) bits.push(w[r] === 1 ? (r === 'engineer' ? 'an ' : 'a ') + r : w[r] + ' ' + r + 's');
+    });
+    return bits.length ? 'wants ' + bits.join(', ') : 'every post is filled';
+  }
+  /* THE WAGE CLOCK IS THE SHIP'S, NOT THE PERSON'S, and it only moves at a
+   * desk (Fleet.settle). Somebody joining a ship whose clock was last moved
+   * a week ago would draw that week's back pay on their first day, so it is
+   * brought up to date first: an empty ship starts from now, and a crew
+   * already aboard is paid the whole days it is owed. If you cannot cover
+   * those the clock stays, because that debt is real. */
+  function clockUp(G, ship) {
+    var t = G.t || 0, F = global.Fleet;
+    if (ship.wagesTo == null || !aboard(ship).length) { ship.wagesTo = t; return; }
+    if (t - ship.wagesTo < WAGE_DAY || !F || !F.settleWages) return;
+    var r = F.settleWages(G, present(ship), ship.wagesTo, t);
+    if (!(r.unpaid > 0)) ship.wagesTo = r.paidTo;
+  }
+  function hire(G, p, where, ship, fee) {
+    ship = ship || G.ship;
+    var no = crewRefusal(G, ship);
+    if (no) return { ok: false, why: no };
+    if (!p || (G.handsTaken && G.handsTaken[p.id] && !(G.ashore || []).some(function (a) { return a && a.person && a.person.id === p.id; }))) {
+      return { ok: false, why: 'they have signed already' };
+    }
+    if (fee == null) fee = signingFee(p);
+    var purse = G.ship.credits || 0;
+    if (purse < fee) return { ok: false, why: p.name + ' wants ' + fee + ' cr to sign; you are ' + Math.ceil(fee - purse) + ' short' };
+    /* The fee first: paying the crew already aboard must not spend it. */
+    G.ship.credits = purse - fee;
+    clockUp(G, ship);
+    sign(G, p, where, ship);
+    return { ok: true, person: p, fee: fee, ship: shipName(G, ship) };
+  }
+  function moveHand(G, id, from, to) {
+    var p = aboard(from).filter(function (q) { return q && q.id === id; })[0];
+    if (!p) return { ok: false, why: 'they are not aboard her' };
+    var no = crewRefusal(G, from) || crewRefusal(G, to);
+    if (no) return { ok: false, why: no };
+    if (from === to) return { ok: false, why: 'they are aboard her already' };
+    if (p.out) return { ok: false, why: p.name + ' is not aboard to send' };
+    clockUp(G, from); clockUp(G, to);
+    from.crew = aboard(from).filter(function (q) { return q !== p; });
+    join(G, to, p, null, { keep: true });
+    return { ok: true, person: p, ship: shipName(G, to) };
   }
 
   function make(name, role, rating, id) {
@@ -750,27 +844,33 @@
     return { people: people, hullId: hullId, hall: hallKey(port), portId: port.id, portName: port.name || 'port',
              until: t + OFFER_LIFE, trial: !!(opts && opts.trial) };
   }
-  /* Who of them you could sign now, at `port` (null: not at one). */
-  function offerAt(G, port, t) {
+  /* Who of them you could sign now, at `port` (null: not at one). They know
+   * THAT ship, so `ship` must be her: the one you fly, or one of yours on
+   * the same clamp (2027-01-01), who keeps her last hands' offer while you
+   * are aboard another. On trial they are aboard the ship you fly. */
+  function offerAt(G, port, t, ship) {
     var o = G && G.crewOffer;
-    if (!o || !G.ship || G.ship.hullId !== o.hullId) return [];
+    if (G) ship = ship || G.ship;
+    if (!o || !G.ship || (ship.hullId || 'talon') !== o.hullId) return [];
+    if (ship !== G.ship && (o.trial || crewRefusal(G, ship))) return [];
     /* By the hall, not the port's number: a b25 is in most systems. */
     if (!o.trial && (!port || hallKey(port) !== o.hall || t > o.until)) return [];
     /* Nor anybody already yours, on this ship or a parked one, nor anybody
      * who died yours: the same sale twice in two days is the same two. */
-    var mine = aboard(G.ship), taken = G.handsTaken || {};
+    var mine = aboard(ship), taken = G.handsTaken || {};
     return o.people.filter(function (p) { return !taken[p.id] && !mine.some(function (q) { return q.id === p.id; }); });
   }
-  function signOffer(G, id, t) {
+  function signOffer(G, id, t, ship) {
     var port = G.ship && G.ship.docked && G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
-    var open = offerAt(G, port, t), p = open.filter(function (q) { return q.id === id; })[0];
+    var open = offerAt(G, port, t, ship), p = open.filter(function (q) { return q.id === id; })[0];
     if (!p) return { ok: false, why: 'they are not looking any more' };
     var fee = signingFee(p);
     if ((G.ship.credits || 0) < fee) {
       return { ok: false, why: p.name + ' wants ' + fee + ' cr to sign; you are ' + Math.ceil(fee - (G.ship.credits || 0)) + ' short' };
     }
     G.ship.credits -= fee;
-    sign(G, p);
+    clockUp(G, ship || G.ship);
+    sign(G, p, null, ship);
     if (open.length === 1) G.crewOffer = null;
     return { ok: true, person: p, fee: fee };
   }
@@ -784,7 +884,9 @@
     HALL_WINDOW: HALL_WINDOW,
     forHire: forHire, make: make, personName: personName,
     signingFee: signingFee, dailyWage: dailyWage, usualWage: usualWage,
-    MIX: MIX, mixFor: mixFor, carry: carry, isPerson: isPerson, sign: sign, join: join, stamp: stamp, payOff: payOff, released: released, lately: lately, census: census, chairs: chairs,
+    MIX: MIX, mixFor: mixFor, carry: carry, isPerson: isPerson, sign: sign, join: join, stamp: stamp, payOff: payOff, released: released,
+    berthed: berthed, crewRefusal: crewRefusal, wants: wants, wantsWords: wantsWords, hire: hire, moveHand: moveHand, shipName: shipName,
+    lately: lately, census: census, chairs: chairs,
     WAGE_DAY: WAGE_DAY, payrollDue: payrollDue,
     servedWords: servedWords,
     needsCrew: needsCrew, crewNeeded: crewNeeded, aboard: aboard, present: present, best: best,

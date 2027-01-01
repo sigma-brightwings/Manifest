@@ -6508,41 +6508,67 @@
     if (!Crew) return 0;
     var man = Crew.turretCrewing(s);
 
-    if (man.turret) {
-      var head = man.mode === 'manned' ? 'TURRET MANNED'
-               : man.mode === 'slaved' ? 'TURRET SLAVED — half traverse, two thirds rate'
-               : man.mode === 'pilot'  ? 'TURRET WORKED FROM THE SEAT'
-               : man.mode === 'hand'   ? 'TURRET IN YOUR HANDS'
-               : 'TURRET COLD — nobody on it';
-      row(head, man.why, function () {}, true,
-          { hot: man.mode === 'manned' || man.mode === 'pilot' });
-    } else if (Crew.needsCrew(s)) {
-      row('NO TURRET FITTED', 'a hull this size wants one, and somebody on it',
+    /* WHOSE CREW (2027-01-01). Astra: "make it easier to hire crew onto a
+     * ship you have docked but are not piloting". With another of yours on
+     * this clamp the page opens on a choice of ship, and everything under
+     * it - who is aboard, who is hired, who is paid off - is hers. With no
+     * other ship here there is no choice and the page is what it was.
+     * `G.crewFor` is a fleet id, never saved, and dropped the moment she is
+     * no longer beside you, so a hire can never land on a ship that left. */
+    var here = Crew.berthed(G);
+    var ship = here.filter(function (r) { return r !== s && r.id === G.crewFor; })[0] || s;
+    if (ship === s) G.crewFor = null;
+    var flown = ship === s, shipNm = Crew.shipName(G, ship);
+    if (here.length > 1) {
+      row('HIRING FOR', 'whose crew this page is: click another of your ships here to crew her from where you stand',
           function () {}, true);
+      here.forEach(function (r) {
+        var n = Crew.aboard(r).length;
+        row('  ' + (r === ship ? '(o) ' : '( ) ') + Crew.shipName(G, r).toUpperCase() + (r === s ? '  ·  you fly her' : ''),
+            n + (n === 1 ? ' hand' : ' hands') + '  ·  ' + Crew.wantsWords(r, r === s),
+            function () { G.crewFor = r === s ? null : r.id; }, false, { hot: r === ship });
+      });
     }
 
-    /* The gunnery console (crew.js gunnery, 2026-10-25): what the gunners
-     * not on the turret are doing for the forward guns and the seekers. */
-    if (Crew.gunnery) {
-      var gy = Crew.gunnery(s), bits = [];
-      if (gy.cool) bits.push(gy.cool.name + ': guns ' + Math.round((1 - gy.heatMul) * 100) + '% cooler, ' +
-                             Math.round((1 - gy.powerMul) * 100) + '% less draw');
-      if (gy.mark) bits.push(gy.mark.name + ': ' + Math.round((gy.dmgMul - 1) * 100) + '% harder, cone ' +
-                             Math.round((gy.coneMul - 1) * 100) + '% wider');
-      if (gy.guide) bits.push('seekers track ' + Math.round((gy.trackMul - 1) * 100) + '% faster crossers');
-      if (bits.length || gy.mounts.length) {
-        row(gy.bridge.length ? 'GUNNERY CONSOLE' : 'GUNNERY CONSOLE EMPTY',
-            bits.length ? bits.join('  ·  ') : 'every gunner aboard is on the turret — a second would sit here',
-            function () {}, true, { hot: !!(gy.cool || gy.mark) });
+    /* The turret and the gunnery console are read off a live ship; a parked
+     * one has only her record, and what she wants is on her row above. */
+    if (flown) {
+      if (man.turret) {
+        var head = man.mode === 'manned' ? 'TURRET MANNED'
+                 : man.mode === 'slaved' ? 'TURRET SLAVED — half traverse, two thirds rate'
+                 : man.mode === 'pilot'  ? 'TURRET WORKED FROM THE SEAT'
+                 : man.mode === 'hand'   ? 'TURRET IN YOUR HANDS'
+                 : 'TURRET COLD — nobody on it';
+        row(head, man.why, function () {}, true,
+            { hot: man.mode === 'manned' || man.mode === 'pilot' });
+      } else if (Crew.needsCrew(s)) {
+        row('NO TURRET FITTED', 'a hull this size wants one, and somebody on it',
+            function () {}, true);
+      }
+
+      /* The gunnery console (crew.js gunnery, 2026-10-25): what the gunners
+       * not on the turret are doing for the forward guns and the seekers. */
+      if (Crew.gunnery) {
+        var gy = Crew.gunnery(s), bits = [];
+        if (gy.cool) bits.push(gy.cool.name + ': guns ' + Math.round((1 - gy.heatMul) * 100) + '% cooler, ' +
+                               Math.round((1 - gy.powerMul) * 100) + '% less draw');
+        if (gy.mark) bits.push(gy.mark.name + ': ' + Math.round((gy.dmgMul - 1) * 100) + '% harder, cone ' +
+                               Math.round((gy.coneMul - 1) * 100) + '% wider');
+        if (gy.guide) bits.push('seekers track ' + Math.round((gy.trackMul - 1) * 100) + '% faster crossers');
+        if (bits.length || gy.mounts.length) {
+          row(gy.bridge.length ? 'GUNNERY CONSOLE' : 'GUNNERY CONSOLE EMPTY',
+              bits.length ? bits.join('  ·  ') : 'every gunner aboard is on the turret — a second would sit here',
+              function () {}, true, { hot: !!(gy.cool || gy.mark) });
+        }
       }
     }
 
-    var mine = Crew.aboard(s);
+    var mine = Crew.aboard(ship);
     var wages = 0;
     for (var i = 0; i < mine.length; i++) wages += Crew.dailyWage(mine[i]);
-    row('ABOARD  ·  ' + mine.length + (mine.length === 1 ? ' hand' : ' hands') +
+    row((flown ? 'ABOARD' : 'ABOARD THE ' + shipNm.toUpperCase()) + '  ·  ' + mine.length + (mine.length === 1 ? ' hand' : ' hands') +
         (wages ? '  ·  ' + wages + ' cr/day' : ''),
-        mine.length ? 'click a name to pay them off' : 'nobody but you',
+        mine.length ? 'click a name to pay them off' : flown ? 'nobody but you' : 'nobody: with a pilot she can be sent, or told to follow you',
         function () {}, true);
 
     for (var j = 0; j < mine.length; j++) {
@@ -6562,7 +6588,8 @@
                     ' is adrift - go and get them first'), 5);
                 return;
               }
-              Crew.payOff(G, p.id);
+              Crew.payOff(G, p.id, ship);
+              if (!flown) { say(p.name + ' takes their kit off the ' + shipNm + ' and goes.', 5); return; }
               /* A cool hand's saving counted at the yard; without them she
                * may be drawing more than the reactor makes. Say so now, not
                * in the middle of the next fight. */
@@ -6575,8 +6602,27 @@
       })(mine[j]);
     }
 
-    /* HER LAST TWO HANDS, above the hall's (crew.js offerWith). */
-    var hers = Crew.offerAt(G, port, G.t);
+    /* YOUR OWN PEOPLE, FROM THE SHIP NEXT DOOR: free, since they are signed
+     * already. Both ways, because a hand sent across by mistake has to be
+     * able to walk back. */
+    here.forEach(function (from) {
+      if (from === ship) return;
+      Crew.present(from).forEach(function (p) {
+        row('  ⇄ ' + p.name + '  —  over from the ' + Crew.shipName(G, from),
+            Crew.card(p) + '  ·  already yours, no fee',
+            function () {
+              var r = Crew.moveHand(G, p.id, from, ship);
+              if (!r.ok) { say('They stay: ' + r.why, 5); return; }
+              var after = from === s && Combat.fitSummary ? Combat.fitSummary(s) : null;
+              say(p.name + ' moves their kit to the ' + r.ship + '.' + (after && after.powerFree < 0
+                  ? '  Your reactor is ' + (-after.powerFree).toFixed(1) + ' MW over without them.' : ''), 6);
+            });
+      });
+    });
+
+    /* HER LAST TWO HANDS, above the hall's (crew.js offerWith), on her page
+     * and no other ship's. */
+    var hers = Crew.offerAt(G, port, G.t, ship);
     if (hers.length) {
       /* How long, read off the offer (2026-12-28): it said "two days" in
        * words, which was every offer's life until Captain Halloway's two
@@ -6591,7 +6637,7 @@
         row('  ' + p.name + '  —  ' + fee + ' cr, then ' + Crew.dailyWage(p) + ' a day',
             Crew.ROLES[p.role].name.toLowerCase() + '  ·  ' + Crew.card(p) + Crew.against(p),
             function () {
-              var r = Crew.signOffer(G, p.id, G.t);
+              var r = Crew.signOffer(G, p.id, G.t, ship);
               say(r.ok ? p.name + ' stays on — ' + p.title + ', ' + Crew.ratingWord(p.rating) + '.' : 'No: ' + r.why, 6);
             }, poor);
       });
@@ -6628,11 +6674,11 @@
             (Crew.knackOf && Crew.knackOf(p) ? Crew.KNACKS[Crew.knackOf(p)].name + ' — ' + Crew.KNACKS[Crew.knackOf(p)].what
                                              : Crew.ROLES[p.role].what),
             function () {
-              if (s.credits < fee) { say('You cannot cover the signing fee', 4); return; }
-              s.credits -= fee;
-              Crew.sign(G, p, port.name);
-              say(p.name + ' signs on — ' + Crew.ROLES[p.role].name.toLowerCase() +
-                  ', ' + Crew.ratingWord(p.rating) + '.', 6);
+              var r = Crew.hire(G, p, port.name, ship, fee);
+              if (!r.ok) { say('No: ' + r.why, 5); return; }
+              say(p.name + ' signs on' + (flown ? '' : ' aboard the ' + r.ship) + ' — ' + Crew.ROLES[p.role].name.toLowerCase() +
+                  ', ' + Crew.ratingWord(p.rating) + '.' +
+                  (!flown && p.role === 'pilot' ? '  She can take orders now: FLEET.' : ''), 6);
             }, poor);
       })(hall[m]);
     }
@@ -7435,6 +7481,14 @@
           row('  ▶ TAKE COMMAND  ·  trade in the ' + cur + '  +' + back + ' cr',
               whyT || 'your hold and your people come across with you',
               function () { stepAcross('tradein'); }, !!whyT);
+        }
+
+        /* HER CREW, from here (2027-01-01, drawYardCrew WHOSE CREW). Said
+         * with what she is short of, above the "cannot be ordered" that
+         * being short of a pilot causes. */
+        if (hereNow && Crew && !Crew.crewRefusal(G, rec)) {
+          row('  ▶ HIRE CREW FOR HER', (rec.crew || []).length + ' aboard  ·  ' + Crew.wantsWords(rec, false),
+              function () { G.crewFor = rec.id; yardSetTab('crew'); }, false);
         }
 
         /* STANDING ORDERS. A row per port she could be sent to, under the
