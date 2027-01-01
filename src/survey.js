@@ -1062,7 +1062,19 @@
    * is hashed as a string once (hash01, as everything else here is); each
    * cell then mixes its own index into that, in integers, which is still a
    * pure function of (star, body, family, cell) and the same on every
-   * machine. About 1 ms to build; a few are kept, oldest out first. */
+   * machine. A third of a millisecond to build; a few are kept, oldest out
+   * first.
+   *
+   * WHAT THE BAND COSTS A FRAME (CLAUDE.md: anything added to the per-frame
+   * path is costed). A boosted cap walks up to four times the cells of a
+   * plain one. Measured 2027-01-01 on the cloud workspace, one markAt over
+   * untouched ground: 0.013 ms plain and 0.070 ms boosted at the usual
+   * 1.3 radii; 0.030 and 0.19 ms at the widest swath there is. At the held
+   * 500x a frame is about two caps an array, so a scanner and a coil at
+   * 1.3 radii add about 0.2 ms, and the worst case - five arrays, widest
+   * swath, all of it fresh ground - about 2 ms. Ground already set is
+   * skipped before anything is asked of it, so the usual frame is well
+   * under that. Not measured on the Crawler. */
   var BOOST_TABS = new Map(), BOOST_KEEP = 8;
   function boostTable(tag) {
     var hit = BOOST_TABS.get(tag);
@@ -1093,22 +1105,27 @@
   /* THE WORDS FOR THE PAGE (doctrine 5): the spare megawatts, the megawatts
    * sent, the chance as a percentage - and, when it cannot boost, why. One
    * answer for every page that shows the control.
-   *   label  the button's own words
-   *   line   the figures
+   *   text   the button's label: short, because the scanner's bottom row
+   *          has 276 px for it in the window the game opens in
+   *   line   the same in full, for the message line when it is pressed
    *   why    '' while it is boosting or simply set to OFF; else the reason */
   var BOOST_NAMES = ['OFF', 'HALF', 'ALL'];
   function boostWords(ship) {
     var C = global.Combat;
-    if (!C || !C.surveyBoost || !ship) return { label: '', line: '', why: '', level: 0, p: 0 };
+    if (!C || !C.surveyBoost || !ship) return { text: '', line: '', why: '', level: 0, p: 0 };
     var b = C.surveyBoost(ship), p = boostChance(b.sent, b.inst);
     /* With the switch off, the chance it WOULD be is the useful figure. */
     var pw = b.sent > 0 ? p : boostChance(b.would, b.inst);
+    var name = BOOST_NAMES[b.level] || 'OFF', pct = Math.round(p * 100) + '%';
+    var text = b.block ? 'BOOST  ·  ' + b.block
+             : !b.level ? 'BOOST OFF  ·  ' + b.spare.toFixed(1) + ' MW spare  ·  Shift+B'
+             : b.sent > 0 ? 'BOOST ' + name + ' · ' + b.sent.toFixed(1) + ' MW sent of ' + b.spare.toFixed(1) + ' spare · ' + pct
+             : 'BOOST ' + name + '  ·  survey off, ' + b.spare.toFixed(1) + ' MW spare';
     return {
-      level: b.level, p: p,
-      label: 'BOOST  ' + (BOOST_NAMES[b.level] || 'OFF'),
-      line: b.spare.toFixed(1) + ' MW spare   ' + b.sent.toFixed(1) + ' MW sent   ' +
-            (b.sent > 0 ? Math.round(p * 100) + '% chance per cell beside the swath'
-                        : b.level && pw > 0 ? 'would be ' + Math.round(pw * 100) + '%' : 'no boost'),
+      level: b.level, p: p, text: text,
+      line: b.spare.toFixed(1) + ' MW spare, ' + b.sent.toFixed(1) + ' MW sent' +
+            (b.sent > 0 ? ', ' + pct + ' chance for each cell beside the swath'
+                        : b.level && pw > 0 ? ', would be ' + Math.round(pw * 100) + '%' : ''),
       why: b.why || ''
     };
   }

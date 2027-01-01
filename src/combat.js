@@ -2357,21 +2357,20 @@
     var l = ship ? ship.surveyBoost : 0;
     return l === 1 || l === 2 ? l : 0;
   }
-  /* The figures, and the reason when nothing is being sent (doctrine 5):
+  /* The figures, and the reasons (doctrine 5):
    *   spare  MW left with everything on        would  MW the setting asks for
    *   sent   MW going to the instruments NOW   inst   MW the mapping instruments draw
-   *   why    '' while sending, or while simply set to OFF */
+   *   block  why NO setting but OFF could be chosen on this ship, or ''
+   *   why    why nothing is being sent although the setting asks for it, or '' */
   function surveyBoost(ship) {
     var fs = fitSummary(ship), level = boostLevel(ship);
-    var would = fs.powerMap > 0 ? SURVEY_BOOST[level] * fs.powerSpare : 0, why = '';
-    if (level) {
-      if (!surveyFitted(ship)) why = 'no survey instrument fitted';
-      else if (!(fs.powerMap > 0)) why = 'a gravimeter keeps no map to speed up';
-      else if (!(fs.powerSpare > 0)) why = 'no spare reactor power';
-      else if (!surveyOn(ship)) why = 'instruments are off, it takes effect when they are on';
-    }
+    var would = fs.powerMap > 0 ? SURVEY_BOOST[level] * fs.powerSpare : 0;
+    var block = !surveyFitted(ship) ? 'no instrument fitted'
+              : !(fs.powerMap > 0) ? 'a gravimeter keeps no map'
+              : !(fs.powerSpare > 0) ? 'no spare reactor power' : '';
+    var why = !level ? '' : block ? block : !surveyOn(ship) ? 'survey is off, it takes effect when switched on' : '';
     return { level: level, frac: SURVEY_BOOST[level], spare: fs.powerSpare, would: Math.round(would * 100) / 100,
-             sent: fs.powerBoost, inst: fs.powerMap, why: why };
+             sent: fs.powerBoost, inst: fs.powerMap, block: block, why: why };
   }
   /* Choose the setting. Refusals carry their reason (doctrine 5). OFF is
    * never refused. It may be chosen with the switch off - it is a setting,

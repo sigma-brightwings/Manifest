@@ -394,11 +394,23 @@ console.log('--- refusals carry their reasons ---');
         /HALF/.test(cyc[0].why) && /ALL/.test(cyc[1].why) && /off/i.test(cyc[2].why), cyc.map(function (c) { return c.why; }).join(' | '));
   /* The words for the page: spare, sent, and the chance as a percentage. */
   C.setSurveyBoost && C.setSurveyBoost(ok, 2);
-  var words = Sv.boostWords ? Sv.boostWords(ok) : { line: '', why: '' };
-  check('the page\'s line gives the spare MW, the MW sent and the chance', /MW spare/.test(words.line) && /MW sent/.test(words.line) && /\d+%/.test(words.line), words.line);
+  var none = { text: '', line: '', why: '' }, words = Sv.boostWords ? Sv.boostWords(ok) : none;
+  check('the full line gives the spare MW, the MW sent and the chance', /MW spare/.test(words.line) && /MW sent/.test(words.line) && /\d+%/.test(words.line), words.line);
+  check('and so does the button, in the room it has', /BOOST ALL/.test(words.text) && /MW sent of [\d.]+ spare/.test(words.text) && /\d+%/.test(words.text) &&
+        words.text.length <= 45, words.text + ' (' + words.text.length + ' characters)');
   C.setSurvey(ok, false);
-  var wOff = Sv.boostWords ? Sv.boostWords(ok) : { line: '', why: '' };
-  check('and when it cannot boost, the reason', /off/.test(wOff.why || '') && /0\.0 MW sent/.test(wOff.line), wOff.line + ' / ' + wOff.why);
+  var wOff = Sv.boostWords ? Sv.boostWords(ok) : none;
+  check('with the switch off the button says so, and what is spare', /survey off/.test(wOff.text) && /MW spare/.test(wOff.text), wOff.text);
+  check('and the reason is there to be said in full', /off/.test(wOff.why || '') && /0\.0 MW sent/.test(wOff.line), wOff.line + ' / ' + wOff.why);
+  C.setSurveyBoost && C.setSurveyBoost(ok, 0);
+  var w0 = Sv.boostWords ? Sv.boostWords(ok) : none;
+  check('at OFF the button gives the spare power and its key', /BOOST OFF/.test(w0.text) && /MW spare/.test(w0.text) && /Shift\+B/.test(w0.text) && w0.why === '', w0.text);
+  var wBare = Sv.boostWords ? Sv.boostWords(bare) : none, wGrav = Sv.boostWords ? Sv.boostWords(grav) : none;
+  check('with nothing to boost the button says what is missing', /no instrument/.test(wBare.text) && /gravimeter/.test(wGrav.text), wBare.text + ' | ' + wGrav.text);
+  /* The widest it gets: a Cutter sending 26.2 MW. */
+  var big = running(shipOf('cutter', ['deepsurvey'])); setBoost(big, 1);
+  var wBig = Sv.boostWords ? Sv.boostWords(big) : none;
+  check('the longest label still fits the button', wBig.text.length > 0 && wBig.text.length <= 45, wBig.text + ' (' + wBig.text.length + ')');
 })();
 
 /* ---- 8. THE SAVE -------------------------------------------------------- */
