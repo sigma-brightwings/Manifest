@@ -485,7 +485,9 @@ console.log('--- an overcast from underneath ---');
   check('the ground, the sea, the meshes and the sun all read it',
         /if \(uSkyA\.w > 0\.0\) lam = lam \* uSkyC\.z \+ uSkyC\.w;/.test(src) &&
         /if \(uSkyA\.w > 0\.0\) l2 = l2 \* uSkyC\.z \+ uSkyC\.w;/.test(src) &&
-        /0\.70 \* lam \* uSunK/.test(src) && /frag = vec4\(c, 1\.0 - uSkyVeil\)/.test(src));
+        /* Above the street, since 2027-01-01: under it a ground port's bay is
+         * lit by its lamps (GL.setBayLit), and there is no weather there. */
+        /0\.70 \* lam \* \(bay \? uBay\.z : uSunK\)/.test(src) && /bool bay = vLoc\.z < uBay\.x;/.test(src) && /frag = vec4\(c, 1\.0 - uSkyVeil\)/.test(src));
   var msrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main.js'), 'utf8');
   check('main.js hands the ground sky Weather.overhead',
         /setGroundSky\(skyPort\.parentBody, skyGb\.up,\s*sunDirAt\(skyGb\.entrance\.pos\), overheadAt\(skyPort, skyGb\)\)/.test(msrc) &&
