@@ -113,7 +113,8 @@ function heads(rr) { return rr.filter(function (r) { return r.head === 1; }).map
 var hs = heads(rows);
 ok('it has headings', hs.length >= 5, hs.join(' | '));
 ok('in the catalogue\'s order, stores first as the shelf always had them',
-   hs.join('|') === ['STORES', 'WEAPONS', 'DEFENCES', 'DRIVES', 'SURVEY EQUIPMENT', 'SHIP SCANNERS', 'TRADE INSTRUMENTS', 'FITTINGS'].filter(function (h) { return hs.indexOf(h) >= 0; }).join('|') &&
+   /* (2027-01-01: and the port's own business, last.) */
+   hs.join('|') === ['STORES', 'WEAPONS', 'DEFENCES', 'DRIVES', 'SURVEY EQUIPMENT', 'SHIP SCANNERS', 'TRADE INSTRUMENTS', 'FITTINGS', 'DOCKSIDE'].filter(function (h) { return hs.indexOf(h) >= 0; }).join('|') &&
    hs.indexOf('SURVEY EQUIPMENT') >= 0 && hs.indexOf('SHIP SCANNERS') >= 0 && hs.indexOf('TRADE INSTRUMENTS') >= 0, hs.join(' | '));
 /* Which heading, and which family line, each thing for sale stands under. */
 function under(rr) {
@@ -167,7 +168,7 @@ ok('no heading stands over nothing', empty.length === 0, empty.join(' | '));
 console.log('\nA3. a heading with nothing under it is not shown, at ' + poor.name);
 dockAt(poor); G.closeYard(); G.openYard('buy'); H.frame(16);
 var rowsP = Sc.yardRows(), hsP = heads(rowsP), placedP = under(rowsP);
-var needed = hsP.filter(function (h) { return h === 'STORES' || placedP.some(function (p) { return p.head === h; }); });
+var needed = hsP.filter(function (h) { return h === 'STORES' || (h === 'DOCKSIDE' && /^(PAY OFF|BRIBE)/.test(rowsP[rowsP.length - 1].label)) || placedP.some(function (p) { return p.head === h; }); });
 ok('only the headings that have something', hsP.length < hs.length && needed.length === hsP.length, hsP.join(' | ') + '   (' + shelfSize(poor) + ' things in stock)');
 var emptyP = [];
 rowsP.forEach(function (r, k) { if (r.head && (!rowsP[k + 1] || rowsP[k + 1].head === 1 || (r.head === 2 && rowsP[k + 1].head))) emptyP.push(r.label); });

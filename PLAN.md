@@ -368,7 +368,7 @@ and the gradient has real ends:
   scale at all — it is drawn in the board's amber with the tag that says
   why, because "infinite margin" is not information.
 
-The honest limit, which the manifest page already states in its own hint:
+The honest limit, which the hold (F5, SHIP & CARGO) already states in its own hint:
 **this is system-local knowledge.** The terminal must not imply it knows
 what grain fetches four jumps away.
 

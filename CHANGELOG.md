@@ -80,6 +80,64 @@ before they update.
 - **A new hand isn't owed for days before signing on.** A ship's wage clock is
   brought up to date when somebody joins her.
 - **Saves:** existing careers carry on.
+
+### Changed (2027-01-01, fewer screens)
+
+There were ten screens along the bar and eight tabs on `F5`. Some were
+settings that Options already had, and two listed the same hold. There are
+eight and six now, with what you use most nearest, and nothing you could do
+before is gone.
+
+- **The bar is `F1` to `F8`:** FLIGHT, ORBITS, NAV, COMMS, SHIP, GALAXY,
+  MISSIONS, JUMP, on the keys they had.
+- **`F9` switches mouse aim on and off** where you are, and says which. It
+  used to open a page with that switch on it. Sensitivity is in Options.
+- **`F10` opens `F5` on its first tab,** where the cargo manifest is now.
+- **`F5` has six tabs:** SHIP & CARGO, WEAPONS, FLEET, SURVEY, NOTES, DECKS.
+  `Tab` steps along them and `Shift`+`Tab` goes back.
+- **SHIP & CARGO says what the manifest said:** what is on contract, what is
+  contraband, what each cargo is worth here (or the best price in the system
+  and where), your contracts and their time left, and the totals. A hold
+  longer than the window scrolls. `Del` on a cargo that has scrolled off the page
+  brings it back first, and a second press throws it out.
+- **WEAPONS is the guns and the torpedoes on one tab,** with the torpedo keys
+  and their launch guard. It shows every hardpoint; a click moves a gun to
+  the other fire group.
+- **Choosing what the cockpit screens show is in Options,** under Cockpit
+  panels. `Esc` goes back to Options.
+- **Each screen says its keys once, along the top,** the ones you need most
+  first. In a narrow window the last ones are left out whole, where the line
+  used to be cut in the middle of a word. The panels under it no longer say
+  them again. The same pages on your cockpit screens still do.
+- **`H` opens help at the part about the screen you are on.** Help has a part
+  for every screen now, with keys that were only ever in a header, or nowhere:
+  the scanner's, the galaxy map's, the weapons tab's, the yard's.
+- **On COMMS `H` is help as well,** as the page always said. It still forces a
+  ground port's control panel when you are beside the cabinet and the port has
+  not cleared you, and the top line says so when it will.
+- **In the yard, paying off a bounty and bribing the harbourmaster are the last
+  rows of each tab,** under a DOCKSIDE heading. They stood first, so the
+  cursor opened on them. FITTING opens on your own fittings; a repair is still
+  first when she is hurt.
+
+### Fixed (2027-01-01, fewer screens)
+
+- **`Delete` and `Backspace` on the old guns and ordnance tabs threw out cargo
+  you could not see.** On WEAPONS they do nothing.
+- **Keys worked through the help card and the catalogue.** With help open over
+  the torpedoes `Enter` still launched one, and over the hold `Del` still
+  threw cargo out. Neither does now, and `Esc` closes the card first.
+- **Words that ran out of their panels:** what a click does in the orbit map's
+  list of bodies, and on the galaxy map the line about a star's metals and the
+  one about what a spectroscope can tell.
+- **`Home` in the yard's BUY list** stopped with the first heading turned off
+  the top of the list.
+
+### Saves (2027-01-01, fewer screens)
+
+Unaffected. Nothing new is saved and the save version is unchanged (6).
+
+
 ### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
 
 - **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
