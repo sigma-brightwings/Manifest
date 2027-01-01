@@ -35,12 +35,13 @@ G.t = Math.max.apply(null, recs.map(r => r.due)) + 1;
 const bad = recs.map(r => Cn.load(G, r.id)).filter(r => !r.ok);
 G.ship.cargo = { water: 100 };          // four cubes of freight
 Combat.syncLegacy(G.ship);
-G.panel = 4; G.yardTab = 'modules'; G.yardScroll = 0;
+/* (2026-12-31: the yard is a window of its own, opened as B opens it; it was the lower half of the F5 page, set with G.panel = 4.) */
+G.openYard('modules'); G.yardScroll = 0;
 await wait(1200);
 await shot('crates-tab');
 await wait(2500);
 /* Outside, close. */
-G.panel = 0;
+G.closeYard(); G.panel = 0;
 G.ship.docked = null;
 G.viewMode = 'orbit'; G.followShip = true; G.focus = null;
 G.cam.dist = 0.05;

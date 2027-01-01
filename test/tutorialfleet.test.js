@@ -45,6 +45,9 @@ function mouse(kind, x, y) {
 /* Press the mouse on words that are on the screen. `lowest` takes the
  * lowest match: F5 at a dock has two tabs called FLEET, the ship's on the
  * top row and the yard's under it. */
+/* (2026-12-31: the yard is a window of its own, opened with B, and F5 has
+ * one FLEET tab again. `lowest` is kept: with the window over a page, the
+ * window's tab is still the lower of any two.) */
 H.boxes = true;
 function clickText(re, lowest) {
   H.frame(16);
@@ -92,7 +95,10 @@ check('so she cannot be told to follow yet, and says why', pat && /nobody is abo
 
 console.log('\n2. aboard her, by the yard\'s FLEET tab');
 H.key('F5'); frames(2);
-check('the yard is on F5 at a dock', texts(/^CREW$/).length === 1 && texts(/^FLEET$/).length === 2, texts(/^FLEET$/).length + ' FLEET');
+check('F5 at a dock has the ship\'s FLEET tab and no yard', texts(/^CREW$/).length === 0 && texts(/^FLEET$/).length === 1, texts(/^FLEET$/).length + ' FLEET');
+check('he sends you to the yard by its key', /^B → the yard's FLEET tab/.test(card().goal), card().goal);
+H.key('b'); frames(2);
+check('B opens the yard\'s window at a dock', !!G.yard && texts(/^CREW$/).length === 1 && texts(/^FLEET$/).length >= 1, texts(/^FLEET$/).length + ' FLEET');
 check('the yard\'s FLEET tab takes a click', clickText(/^FLEET$/, true) && G.yardTab === 'fleet', G.yardTab);
 check('TAKE COMMAND · keep is on it', clickText(/TAKE COMMAND  ·  keep the /));
 check('and you have the Patience', G.ship.hullId === 'trader' && G.ship.shipName === 'Patience' && !Fleet.byId(G, 'fs-halloway'), G.ship.hullId);
@@ -131,6 +137,9 @@ frames(2);
 check('which passes SECOND to FOLLOW', tut.step === 'follow', tut.step);
 
 console.log('\n5. Follow me, from the ship\'s own FLEET tab');
+check('(the yard\'s window is still up, and has the keyboard)', !!G.yard);
+H.key('Escape'); H.frame(16);
+check('Esc closes it, back to the F5 page behind it', !G.yard && G.panel > 0, 'panel ' + G.panel);
 check('FOLLOW holds', holds('follow'));
 check('the card says she can', card().progress === 'the Patience can follow you', card().progress);
 for (var tb = 0; tb < 10 && G.shipTab !== 'fleet'; tb++) { H.key('Tab'); H.frame(16); }

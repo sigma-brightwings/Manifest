@@ -21,6 +21,12 @@
  *
  * Only what Screens.draw draws is held here; the labels in the 3D view
  * are placed by the camera and are another rule's business.
+ *
+ * And the yard's window (2026-12-31), which is drawn from the overlay pass
+ * and not by Screens.draw: Screens.drawYardWindow is stood round the same
+ * way, or its text would have no zone and this test would pass on it
+ * without having looked. The yard was the lower half of the F5 status tab
+ * until then, and was walked there, tab by tab, at each size.
  */
 'use strict';
 var H = require('./headless-boot.js');
@@ -33,11 +39,16 @@ function ok(n, c, d) {
 H.boxes = true;
 var draw0 = Sc.draw;
 Sc.draw = function () { H.zone = 'screen'; try { return draw0.apply(this, arguments); } finally { H.zone = null; } };
+/* Its own zone since the review of 2026-12-31, so that what the WINDOW
+ * printed can be held to the window (outsideYard, below); overlaps() takes
+ * both zones as one page, as it did when the window's zone was 'screen'. */
+var yard0 = Sc.drawYardWindow;
+Sc.drawYardWindow = function () { H.zone = 'yard'; try { return yard0.apply(this, arguments); } finally { H.zone = null; } };
 H.start(); G.tutorial = null;
 for (var i = 0; i < 8; i++) H.frame(200);
 
 function overlaps() {
-  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen'; }), out = [];
+  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' || b.zone === 'yard'; }), out = [];
   for (var i = 0; i < bs.length; i++) for (var j = i + 1; j < bs.length; j++) {
     var a = bs[i], b = bs[j];
     var ow = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oh = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
@@ -136,8 +147,18 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
         G.shipTab = tab;
         /* In a berth the status tab is the yard as well, and the yard has
          * tabs of its own. */
-        if (tab === 'status' && state === 'docked') YARD.forEach(function (yt) { G.yardTab = yt; page(tag + ' ' + tab + ' yard-' + yt); });
-        else page(tag + ' ' + tab);
+        /* (2026-12-31: the yard is a window over the page now. The page is
+         * judged alone, with the button that opens the yard, and then with
+         * the window up on each of its tabs.) */
+        page(tag + ' ' + tab);
+        if (tab === 'status' && state === 'docked') {
+          YARD.forEach(function (yt) {
+            G.openYard(yt);
+            page(tag + ' ' + tab + ' yard-' + yt);
+            ok(tag + ' yard-' + yt + ': the window was up when it was judged', !!G.yard && G.yardTab === yt && (H.textBoxes || []).some(function (b) { return b.zone === 'screen' && /OUTFITTING/.test(b.s); }));
+          });
+          G.closeYard();
+        }
         /* Writing in the notes puts three more buttons and a longer line of
          * keys on the page (2026-12-25). */
         if (tab === 'notes') {
@@ -635,7 +656,22 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     /* The yard. */
     var port = G.sys.byId[wKes.port];
     global.Sim.dockShip(G.ship, port, G.sys, G.t); G.ship.docked = port.id;
-    G.panel = 4; G.shipTab = 'status'; G.yardTab = 'fleet';
+    /* (2026-12-31: the yard is its own window, opened here as B opens it,
+     * over the cockpit. A row is two columns now, its label and its
+     * figures, each cut to its column, where it was one line cut to the
+     * panel: so the label is one piece of text and the figures the next,
+     * and the whole of a row is asked of the card, with the cursor on it,
+     * at every width rather than of the list at the widths that had room.) */
+    G.panel = 0; G.openYard('fleet');
+    /* The whole of row k, as the card says it. */
+    function cardSays(k) {
+      G.yard.sel = k; G.yard.follow = true; H.frame(16);
+      var L = Sc.yardLayout();
+      return (H.textBoxes || []).filter(function (b) { return b.x0 >= L.card.x - 0.5 && b.x1 <= L.card.x + L.card.w + 0.5 && b.y0 >= L.card.y - 0.5 && b.y1 <= L.card.y + L.card.h + 0.5; })
+        .map(function (b) { return b.s; }).join(' ').replace(/\s+/g, ' ');
+    }
+    function rowAt(re) { var at = -1; Sc.yardRows().forEach(function (r, k) { if (at < 0 && re.test(r.label)) at = k; }); return at; }
+    function wholeOrCut(drawn, whole) { return drawn === whole || (/\u2026$/.test(drawn) && whole.indexOf(drawn.slice(0, -1)) === 0); }
     /* Scroll the yard's list until a row matching `re` is on it. */
     function yardTo(re) {
       for (var sc = 0; sc < 120; sc++) {
@@ -647,8 +683,8 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     }
     [[1280, 720], [1100, 640], [760, 640]].forEach(function (d) {
       var tag = d.join('x') + ' yard', roomy = d[0] >= 1100;
-      size(d[0], d[1]); G.panel = 4; G.shipTab = 'status'; G.yardTab = 'fleet'; G.yardScroll = 0; H.frame(16);
-      ok(tag + ': you are docked beside them, on its FLEET tab', G.ship.docked === wRun.port && (H.texts || []).some(function (t) { return /^UNDER YOUR HANDS/.test(t); }));
+      size(d[0], d[1]); G.panel = 0; G.closeYard(); G.openYard('fleet'); G.yardScroll = 0; H.frame(16);
+      ok(tag + ': you are docked beside them, on its FLEET tab', G.ship.docked === wRun.port && !!G.yard && G.yardTab === 'fleet' && (H.texts || []).some(function (t) { return /^UNDER YOUR HANDS/.test(t); }));
       /* She is the last ship of yours, so with the list at its end her
        * rows are its last: TRADING, HER RUNS, STAND HER DOWN and no more. */
       G.yardScroll = 1e6;
@@ -656,31 +692,42 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
       var tx = H.texts || [], at = -1;
       tx.forEach(function (t, k) { if (/^ALDER RUNNER  \u00b7  TRADING/.test(t)) at = k; });
       ok(tag + ': TRADING, HER RUNS and STAND HER DOWN rows', tx.some(function (s) { return /\u00b7  TRADING/.test(s); }) && tx.some(function (s) { return /HER RUNS/.test(s); }) && tx.some(function (s) { return /STAND HER DOWN/.test(s); }));
-      ok(tag + ': those three and no sell, take-command, load, trade or send row for her', at >= 0 && /^   HER RUNS/.test(tx[at + 1]) && /^   \u25a0 STAND HER DOWN/.test(tx[at + 2]) &&
-         !/^\s|ALDER RUNNER/.test(tx[at + 3] || '') && tx.filter(function (t) { return /ALDER RUNNER/.test(t); }).length === 1, tx.slice(Math.max(0, at), at + 4).join(' | '));
+      /* Label, figures, label, figures: six pieces for her three rows. */
+      ok(tag + ': those three and no sell, take-command, load, trade or send row for her', at >= 0 && /^   HER RUNS$/.test(tx[at + 2]) && /^   \u25a0 STAND HER DOWN$/.test(tx[at + 4]) &&
+         !/^\s|ALDER RUNNER/.test(tx[at + 6] || '') && tx.filter(function (t) { return /ALDER RUNNER/.test(t); }).length === 1, tx.slice(Math.max(0, at), at + 7).join(' | '));
       ok(tag + ': and none of her rows can be pressed for anything else', !G.hotspots.some(function (h) { return /SELL|TRADE HER IN|TAKE COMMAND|LOAD|SEND/.test(h.hint || '') && /Runner|RUNNER/.test(h.hint || ''); }), G.hotspots.filter(function (h) { return /Runner|RUNNER/.test(h.hint || ''); }).map(function (h) { return h.hint; }).join(' | '));
       /* Her first row is the design's wording and a yard row is one
        * clipped line: with a long good it runs out of row at 1100. What is
        * drawn is then the start of it, marked, and the click says the
        * whole. The other two are whole wherever there is the room. */
-      var phase = FT.phaseOf(wRun, G.t), first = 'ALDER RUNNER  \u00b7  TRADING   \u00b7   ' + phase.replace(/^trading /, '');
+      var phase = FT.phaseOf(wRun, G.t), doing = phase.replace(/^trading /, '');
       ok(tag + ': her first row is what she is doing, whole or cut with a mark and never reworded',
-         at >= 0 && (tx[at] === first || (/\u2026$/.test(tx[at]) && first.indexOf(tx[at].slice(0, -1)) === 0)) && (d[0] < 1280 || tx[at] === first), tx[at]);
+         at >= 0 && tx[at] === 'ALDER RUNNER  \u00b7  TRADING' && wholeOrCut(tx[at + 1], doing), tx[at] + ' | ' + tx[at + 1]);
+      var made = FT.madeWords(wRun, G.t), down = 'she finishes this run and berths at ' + wRun.merchant.leg.toName;
+      ok(tag + ': what she has made and what STAND HER DOWN will do, whole or cut with a mark', wholeOrCut(tx[at + 3], made) && wholeOrCut(tx[at + 5], down), tx.slice(at + 2, at + 6).join(' | '));
+      var flatS = function (x) { return String(x).replace(/\s+/g, ' ').trim(); };
+      var cA = cardSays(rowAt(/^ALDER RUNNER  \u00b7  TRADING$/)), cB = cardSays(rowAt(/^   HER RUNS$/) ), cC = cardSays(rowAt(/^   \u25a0 STAND HER DOWN$/));
+      ok(tag + ': and with the cursor on each, the card says all three whole, at every width',
+         doing.split(/\s+\u00b7\s+/).every(function (pc) { return cA.indexOf(flatS(pc)) >= 0; }) && cA.indexOf('ALDER RUNNER \u00b7 TRADING') >= 0 &&
+         made.split(/\s+\u00b7\s+/).every(function (pc) { return cB.indexOf(flatS(pc)) >= 0; }) && cB.indexOf('HER RUNS') >= 0 &&
+         cC.indexOf(flatS(down)) >= 0 && cC.indexOf('STAND HER DOWN') >= 0, cA + ' // ' + cB + ' // ' + cC);
+      G.yard.sel = 0; G.yardScroll = 1e6; H.frame(16);
       var spot = function (re) { return G.hotspots.filter(function (h) { return re.test(h.hint || ''); })[0]; };
       WT.forget(); if (spot(/^ALDER RUNNER/)) spot(/^ALDER RUNNER/).fn();
       ok(tag + ': and a click on it says the whole of it', WT.said(new RegExp('^Alder Runner is ' + phase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \u2014 you can hail her')), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
       WT.forget(); if (spot(/^   HER RUNS/)) spot(/^   HER RUNS/).fn();
       ok(tag + ': a click on HER RUNS says her last runs, or that there are none yet', WT.said(/^Alder Runner has sold no load yet$/), (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
-      if (roomy) {
-        ok(tag + ': what she has made and what STAND HER DOWN will do are drawn whole',
-           tx[at + 1] === '   HER RUNS   \u00b7   ' + FT.madeWords(wRun, G.t) &&
-           tx[at + 2] === '   \u25a0 STAND HER DOWN   \u00b7   she finishes this run and berths at ' + wRun.merchant.leg.toName, tx.slice(Math.max(0, at), at + 3).join(' | '));
-      }
       ok(tag + ': a TRADE ON row for the free ship', yardTo(/\u21c4 TRADE ON [\d,]+ cr/));
       page(tag + '\'s FLEET tab, the free ship\'s TRADE ON rows');
       var rowsT = (H.texts || []).filter(function (s) { return /\u21c4 TRADE ON [\d,]+ cr/.test(s); });
       ok(tag + ': a TRADE ON row for the free ship (still there when the page was judged)', rowsT.length >= 1);
-      if (roomy) ok(tag + ': each says the run and its return a day, whole', rowsT.every(function (s) { return !/\u2026$/.test(s) && / % a day$/.test(s); }), rowsT.join(' | '));
+      /* The run and its return are the row's figures: whole on the card. */
+      var tradeRows = []; Sc.yardRows().forEach(function (r, k) { if (/\u21c4 TRADE ON [\d,]+ cr/.test(r.label)) tradeRows.push(k); });
+      ok(tag + ': each says the run and its return a day, whole, on the card', tradeRows.length >= 1 && tradeRows.every(function (k) {
+        var r = Sc.yardRows()[k], says = cardSays(k);
+        return / % a day$/.test(r.sub) && String(r.sub).split(/\s+\u00b7\s+/).every(function (pc) { return says.indexOf(pc.replace(/\s+/g, ' ').trim()) >= 0; });
+      }), tradeRows.length + ' rows');
+      G.yard.sel = 0; H.frame(16);
     });
     /* THE YARD DRAWS EVERY FRAME, and a preview is the whole of her
      * choosing (about 3 ms each on the machine that measured it,
@@ -691,10 +738,11 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     FT.preview = function () { asked++; return pv0.apply(this, arguments); };
     try { for (var fr = 0; fr < 6; fr++) H.frame(16); } finally { FT.preview = pv0; }
     ok('the yard: six frames ask for her previews once, not six times', asked <= FT.stakeSteps(G, wTr, G.t).length + 1, asked + ' previews in six frames');
-    var seenBefore = (H.texts || []).filter(function (t) { return /\u21c4 TRADE ON /.test(t); }).length;
+    var seenBefore = Sc.yardRows().filter(function (r) { return /\u21c4 TRADE ON /.test(r.label); }).length;
     G.ship.credits = FT.TUNE.leastStake - 1; H.frame(16);
-    var short = (H.texts || []).filter(function (t) { return /\u21c4 TRADE ON /.test(t); });
-    ok('the yard: but a purse that has just changed is not a second late', seenBefore > 1 && short.length === 1 && /you have [\d,]+ cr/.test(short[0]), short.join(' | '));
+    var short = Sc.yardRows().filter(function (r) { return /\u21c4 TRADE ON /.test(r.label); });
+    ok('the yard: but a purse that has just changed is not a second late', seenBefore > 1 && short.length === 1 && /you have [\d,]+ cr/.test(short[0].label + ' ' + short[0].sub) &&
+       (H.texts || []).some(function (t) { return /you have [\d,]+ cr/.test(t); }), short.map(function (r) { return r.label + ' | ' + r.sub; }).join(' // '));
     G.ship.credits = 250000; H.frame(16);
     /* The yard's clicks, at the last size: TRADE ON gives the order, and
      * STAND HER DOWN is pressed once and then cannot be. */
@@ -718,12 +766,199 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
        WT.said(new RegExp('^Alder Runner will stand down at ' + wRun.merchant.leg.toName + ' in ' + whenRow[1].replace('.', '\\.') + '$')), (whenRow && whenRow[1]) + ' // ' + (G.msgLog || []).map(function (l) { return l.text; }).join(' | '));
     page('the yard\'s FLEET tab, a trading ship standing down');
     var rowsD = (H.texts || []).filter(function (t) { return /^   \u25a0 STAND HER DOWN/.test(t); });
-    ok('the yard: then her row says so and cannot be pressed again', rowsD.length === 2 && /^   \u25a0 STAND HER DOWN   \u00b7   standing down after this run$/.test(rowsD[1]) &&
-       G.hotspots.filter(function (h) { return /STAND HER DOWN/.test(h.hint || ''); }).length === 1, rowsD.join(' | '));
+    var txD = H.texts || [], lastD = txD.lastIndexOf('   \u25a0 STAND HER DOWN');
+    ok('the yard: then her row says so and cannot be pressed again', rowsD.length === 2 && txD[lastD + 1] === 'standing down after this run' &&
+       G.hotspots.filter(function (h) { return /STAND HER DOWN/.test(h.hint || ''); }).length === 1, rowsD.join(' | ') + ' | ' + txD[lastD + 1]);
   } finally {
     if (wRun.merchant) FT.endFor(G, wRun, G.t, 'stood down');
     if (wTr.merchant) FT.endFor(G, wTr, G.t, 'stood down');
     Fl.remove(G, wTr.id); Fl.remove(G, wRun.id);
+    G.closeYard();
+    G.ship.credits = purse0; G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0;
+  }
+})();
+/* THE YARD'S WINDOW, EVERY TAB, AT ITS TWO SIZES (2026-12-31): 1440x900,
+ * where the card stands beside the window, and a 760x640 window, where it
+ * lies inside it under the list. At a shipyard, so MODULES is among the
+ * tabs (it was never in the list above: it shows only at a shipyard, in a
+ * Crawler, or with a module owned). Over the cockpit and over the F5 page,
+ * since B opens it from either. Each tab is judged as it opens, at the
+ * foot of its list, and then with the cursor on every row in turn, because
+ * the card says a different thing for each and a long one is where words
+ * would run into each other. Then what opens inside it: the item card, the
+ * crate card, the order sheet with its NAME field up, and a dark port,
+ * where every tab but INDUSTRY is drawn shut. */
+(function () {
+  var Cb = global.Combat, yardPort = G.sys.ports.filter(function (p) { return Cb.isShipyard(p); })[0] || G.sys.ports[0];
+  var purse0 = G.ship.credits, was = { docked: G.ship.docked, off: G.ship.dockOffset };
+  global.Sim.dockShip(G.ship, yardPort, G.sys, G.t); G.ship.docked = yardPort.id;
+  G.ship.credits = 400000;
+  var tabs = YARD.concat(Cb.isShipyard(yardPort) ? ['modules'] : []);
+  /* NO TEXT OF THE WINDOW'S LEAVES THE WINDOW (2026-12-31, the review).
+   * Until then only the window's and the card's rectangles were held to
+   * the screen, and the texts only to each other: seven tabs at a fixed
+   * 112 px, 784 px of them in a 736 px window on a 760 px screen, left
+   * this file green, and so did figures drawn uncut that ran out of the
+   * window at 760 (they were caught at 1440 only because they hit the
+   * card there). Every piece the window prints lies in the window or in
+   * its card; with an item or crate card up, which is centred on the
+   * screen and not on the window, in those or that card or the band for
+   * what the yard says, and on the screen above the icon bar. */
+  function outsideYard(d) {
+    var L = Sc.yardLayout(), out = [], n = 0;
+    function inR(b, r) { return !!r && b.x0 >= r.x - 0.5 && b.x1 <= r.x + r.w + 0.5 && b.y0 >= r.y - 0.5 && b.y1 <= r.y + r.h + 0.5; }
+    (H.textBoxes || []).forEach(function (b) {
+      if (b.zone !== 'yard') return;
+      n++;
+      var okHere = inR(b, L.win) || inR(b, L.card) || ((G.yardItem || G.yardModule) && (inR(b, L.over) || inR(b, L.say)));
+      if (!okHere || b.x0 < 0 || b.y0 < 0 || b.x1 > d[0] || b.y1 > d[1] - 40) out.push('"' + b.s.slice(0, 28) + '" at ' + Math.round(b.x0) + '-' + Math.round(b.x1) + ',' + Math.round(b.y0));
+    });
+    return { n: n, out: out };
+  }
+  /* NOTHING THE WINDOW PRINTS IS UNDER 12 PX (2027-01-01). The list and
+   * the row's card were brought up to 13 and 12 px on 2026-12-31; the foot
+   * with its keys and counter, the showroom strip on HULLS and its
+   * buttons, the item card and the crate card were left at 10 and 11. The
+   * owner's decision of 2026-12-31 is the whole window and its cards. */
+  function smallYard() {
+    var out = {};
+    (H.textBoxes || []).forEach(function (b) { if (b.zone === 'yard' && b.px < 12) out[b.px + ' px "' + b.s.slice(0, 26) + '"'] = 1; });
+    return Object.keys(out);
+  }
+  function held(tag, d) {
+    var o = outsideYard(d);
+    ok(tag + ': every piece of the window\'s text is inside it', o.n > 0 && o.out.length === 0, o.n + ' pieces' + (o.out.length ? ', ' + o.out.length + ' outside: ' + o.out.slice(0, 2).join('; ') : ''));
+    var sm = smallYard();
+    ok(tag + ': and none of it is under 12 px', sm.length === 0, sm.slice(0, 3).join('; '));
+  }
+  function sweep(tag, d) {
+    var n = Sc.yardRows().length, hits = [], seen = 0, outs = [], smalls = [];
+    for (var k = 0; k < n; k++) {
+      G.yard.sel = k; G.yard.follow = true; H.frame(16);
+      var o = overlaps(); seen += o.n;
+      if (o.hits.length) hits.push('row ' + k + ': ' + o.hits[0]);
+      var oy = outsideYard(d);
+      if (oy.out.length) outs.push('row ' + k + ': ' + oy.out[0]);
+      var sm = smallYard();
+      if (sm.length) smalls.push('row ' + k + ': ' + sm[0]);
+    }
+    pages += n; drawn += seen;
+    ok(tag + ': no text over text with the cursor on each of its ' + n + ' rows', n > 0 && seen > 0 && hits.length === 0, hits.slice(0, 2).join('; '));
+    ok(tag + ': and none of it outside the window or its card', n > 0 && outs.length === 0, outs.slice(0, 2).join('; '));
+    ok(tag + ': and none of it under 12 px', smalls.length === 0, smalls.slice(0, 2).join('; '));
+  }
+  try {
+    ok('(the yard\'s window: docked at ' + yardPort.name + ', ' + tabs.length + ' tabs)', tabs.length >= 6 && !!G.ship.docked);
+    /* Five sizes since 2027-01-01 (two before): the card stands beside the
+     * window at the first two and lies inside it at the other three. */
+    [[1440, 900], [1280, 720], [1024, 768], [900, 600], [760, 640]].forEach(function (d) {
+      ['the cockpit', 'F5'].forEach(function (behind) {
+        size(d[0], d[1]);
+        G.panel = behind === 'F5' ? 4 : 0; G.shipTab = 'status';
+        tabs.forEach(function (tab) {
+          var tag = d.join('x') + ' yard window over ' + behind + ', ' + tab;
+          G.closeYard(); G.openYard(tab);
+          page(tag);
+          ok(tag + ': it is up, on that tab', !!G.yard && G.yardTab === tab && G.panel === (behind === 'F5' ? 4 : 0), G.yardTab);
+          var L = Sc.yardLayout();
+          ok(tag + ': the window and the card are inside the screen, clear of the icon bar', L.win.x >= 0 && L.win.x + L.win.w <= d[0] && L.win.y >= 0 && L.win.y + L.win.h <= d[1] - 40 &&
+             L.card.x >= 0 && L.card.x + L.card.w <= d[0] && L.card.y >= 0 && L.card.y + L.card.h <= d[1] - 40, JSON.stringify(L.win) + ' ' + JSON.stringify(L.card));
+          held(tag, d);
+          H.key('End');
+          page(tag + ', the foot of the list');
+          held(tag + ', the foot of the list', d);
+          if (behind === 'the cockpit') sweep(tag, d);
+        });
+      });
+      var at = d.join('x') + ' yard window';
+      G.panel = 0;
+      /* The item card, over BUY. */
+      G.closeYard(); G.openYard('buy'); H.frame(16);
+      var it = null; Sc.yardRows().forEach(function (r) { var m = /^eq_(.+)$/.exec(r.icon || ''); if (!it && m && Cb.EQUIPMENT[m[1]]) it = m[1]; });
+      G.yardItem = it; page(at + ', the item card');
+      ok(at + ': the item card was up', !!it && G.yardItem === it && G.hotspots.some(function (h) { return h.hint === 'CLOSE  Esc'; }), String(it));
+      held(at + ', the item card', d);
+      /* WHAT THE YARD SAYS (2026-12-31, the review): it is drawn in the
+       * window now, where the HUD's line was painted over. The longest
+       * thing it says, with the card up and without, and with the cursor
+       * at the foot of the page, where the band takes the list's room. */
+      var long = 'No deal: ' + yardPort.name + ' will not sell that to a ship in your standing, and the harbourmaster\'s clerk says so at some length, twice, before she will look at the next in the queue.';
+      function sayIt(t) { G.message = t; G.messageUntil = performance.now() + 60000; }
+      sayIt(long);
+      page(at + ', the item card and something said');
+      ok(at + ': what is said is drawn with the card up', !!Sc.yardLayout().say && (H.texts || []).some(function (t) { return t.indexOf('No deal: ') === 0; }));
+      held(at + ', the item card and something said', d);
+      G.yardItem = null;
+      sayIt(long); H.key('End');
+      page(at + ', something said, the cursor at the foot');
+      var Ls = Sc.yardLayout();
+      ok(at + ': what is said is drawn in the window, and the cursor\'s row is on the page above it', !!Ls.say && Ls.first <= G.yard.sel && G.yard.sel < Ls.first + Ls.perPage &&
+         (H.texts || []).some(function (t) { return t.indexOf('No deal: ') === 0; }), JSON.stringify(Ls.say));
+      held(at + ', something said', d);
+      G.message = null; H.frame(16);
+      /* The crate card, over MODULES. */
+      if (tabs.indexOf('modules') >= 0) {
+        G.closeYard(); G.openYard('modules'); H.frame(16);
+        var crate = global.Construction.CRATES[0].id;
+        G.yardModule = crate; page(at + ', the crate card');
+        ok(at + ': the crate card was up', G.yardModule === crate && G.hotspots.some(function (h) { return h.hint === 'CLOSE  Esc'; }));
+        held(at + ', the crate card', d);
+        G.yardModule = null;
+      }
+      /* The showroom strip with each hull on the floor in it, and with
+       * something said, which takes the list's room from above it
+       * (2027-01-01: the strip is in 12 px now and taller for it). */
+      G.closeYard(); G.openYard('hull'); H.frame(16);
+      var floor = []; Sc.yardRows().forEach(function (r) { if (r.hull && !r.disabled && floor.indexOf(r.hull) < 0) floor.push(r.hull); });
+      floor.forEach(function (hid) {
+        G.yardHull = hid; G.yardBuild = false;
+        page(at + ', the showroom with the ' + hid);
+        held(at + ', the showroom with the ' + hid, d);
+      });
+      ok(at + ': (hulls were on the floor to be shown)', floor.length > 0, floor.length + ' hulls');
+      sayIt(long);
+      page(at + ', the showroom and something said');
+      held(at + ', the showroom and something said', d);
+      G.message = null; H.frame(16);
+      /* Your own ship, in the strip, where the window is narrow. */
+      if (!Sc.yardLayout().cardSide) {
+        G.yard.shipView = true;
+        page(at + ', your ship in the strip');
+        held(at + ', your ship in the strip', d);
+        ok(at + ': she was in the strip', !!Sc.yardLayout().ship);
+        G.yard.shipView = false;
+      }
+      /* The order sheet, and its NAME field. */
+      G.closeYard(); G.openYard('hull'); H.frame(16);
+      var build = Cb.orderList(G, yardPort).filter(function (e) { return !e.why; })[0];
+      if (build) {
+        G.yardHull = build.id; G.yardBuild = true; G.yardOrder = null; H.frame(16);
+        H.key('End'); page(at + ', the order sheet');
+        ok(at + ': the order sheet is on the list', Sc.yardRows().some(function (r) { return /^ORDER SHEET/.test(r.label); }));
+        sweep(at + ', the order sheet', d);
+        var nameRow = Sc.yardRows().filter(function (r) { return /^  NAME:/.test(r.label); })[0];
+        if (nameRow) nameRow.fn();
+        page(at + ', the order sheet with its NAME field up');
+        held(at + ', the order sheet with its NAME field up', d);
+        ok(at + ': the NAME field is drawn in the window, though no ship page is behind it', Sc.editing() && (H.texts || []).indexOf('HER NAME') >= 0);
+        G.closeYard();
+        ok(at + ': and closing the window puts the field away', !Sc.editing());
+        G.yardBuild = false; G.yardOrder = null;
+      }
+      /* A dark port. */
+      yardPort.dark = true;
+      G.closeYard(); G.openYard('fit');
+      page(at + ', a dark port');
+      ok(at + ': a dark port is on INDUSTRY', G.yardTab === 'works');
+      ok(at + ': and its reason is drawn in the window', !!Sc.yardLayout().say && (H.texts || []).some(function (t) { return t.indexOf(yardPort.name + ' is DARK') === 0; }));
+      held(at + ', a dark port', d);
+      G.message = null;
+      yardPort.dark = false;
+    });
+  } finally {
+    yardPort.dark = false;
+    G.closeYard(); Sc.cancelEdit();
+    G.yardBuild = false; G.yardOrder = null; G.yardItem = null; G.yardModule = null;
     G.ship.credits = purse0; G.ship.docked = null; G.ship.dockOffset = null; G.panel = 0;
   }
 })();
