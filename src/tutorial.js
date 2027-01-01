@@ -792,7 +792,7 @@
           'TAKE COMMAND. She wants hands, and I\'ll show you where they come from. It\'s your name on the manifest now.';
       },
       goal: function (G, tut) {
-        return tut.given ? 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep  ·  or LATER'
+        return tut.given ? 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND, keeping this ship  ·  or press LATER'
              : G.startPending ? (G.ship.docked ? 'choose your ship  ·  Esc → Choose your ship'
                                                : 'Dock anywhere to choose your ship')
              : 'dock at any port';
@@ -883,7 +883,7 @@
       },
       goal: function (G, tut, env) {
         var other = otherHere(G, env);
-        return 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND · keep' + (other ? '  (the ' + other.name + ')' : '');
+        return 'B → the yard\'s FLEET tab → ▶ TAKE COMMAND, keeping this ship' + (other ? '  (the ' + other.name + ')' : '');
       },
       progress: function (G, tut, env) {
         if (!helmOf(G.ship)) return 'no pilot aboard this ship';

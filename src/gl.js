@@ -1434,7 +1434,7 @@
     '    if (r <= 1.0) {',
     '      float lim = sqrt(max(0.0, 1.0 - r * r));',
     '      vec3 c = mix(uColor, vec3(1.0), pow(lim, 1.6) * 0.85);',
-    '      gl_FragDepth = encodeDepth(dot(oc, uFwd) - lim * uWorldRadius);',
+    '      gl_FragDepth = encodeDepth((bq - lim * uWorldRadius) * dot(rd, uFwd));',
     /* Behind an overcast the sun is not there (2026-11-03): uSkyVeil is
      * how much of the sky the deck over the eye covers, and the sun is
      * let through the rest - blended over the ground sky, not darkened,
@@ -1442,7 +1442,7 @@
     '      frag = vec4(c, 1.0 - uSkyVeil);',
     '    } else {',
     '      float g = exp(-(r - 1.0) * 2.2) * 0.55;',
-    '      gl_FragDepth = encodeDepth(dot(oc, uFwd));',
+    '      gl_FragDepth = encodeDepth(bq * dot(rd, uFwd));',
     '      frag = vec4(uColor * g, g * (1.0 - uSkyVeil));',
     '    }',
     '    return;',
@@ -1471,8 +1471,17 @@
      * reaches 1.22 radii and the ring starts at about 1.1, so a halo written
      * at the centre's depth hid the far side of the ring just past the limb
      * — a dark band between the disc and the ring behind it. Behind the
-     * back of the ring, nothing of the ring can fail against it. */
-    '    gl_FragDepth = encodeDepth(dot(oc, uFwd) + uHaloPush);',
+     * back of the ring, nothing of the ring can fail against it.
+     *
+     * ALONG THIS PIXEL'S OWN RAY, not at the centre's depth (2027-01-01).
+     * From low orbit with the nose on the horizon the centre is behind the
+     * eye's shoulder while the limb is still on the screen. Its depth there
+     * is negative, encodeDepth clamps that to the near plane, and a halo you
+     * cannot even see on the night side stood in front of the whole cockpit:
+     * Astra's picture over Mirven II, console and scope gone and stars
+     * through the hole. bq is where the ray passes nearest the centre, and
+     * is ahead of the eye for every pixel that gets this far. */
+    '    gl_FragDepth = encodeDepth((bq + uHaloPush) * dot(rd, uFwd));',
     '    float twl = exp(-pow((dot(nl, uSunDir) - 0.10) / 0.12, 2.0));',
     '    vec3 hcol = mix(uAtmoColor, vec3(1.0, 0.50, 0.24), 0.55 * twl);',
     '    vec4 au = auroraAt(nl, dot(nl, uSunDir), 3.0);',
@@ -2314,9 +2323,10 @@
     '    }',
     '    col = c;',
     '    alpha = 1.0 - uSkyVeil;',
-    '    gl_FragDepth = encodeDepth(dot(oc, uFwd) - lim * uWorldRadius);',
+    /* On this pixel's ray, both of them: see the halo in FRAG_BODY. */
+    '    gl_FragDepth = encodeDepth((bq - lim * uWorldRadius) * dot(rd, uFwd));',
     '  } else {',
-    '    gl_FragDepth = encodeDepth(dot(oc, uFwd));',
+    '    gl_FragDepth = encodeDepth(bq * dot(rd, uFwd));',
     '    if (kind == 1.0) {',
     /* THE MAGNETAR: a spark and the glow of its field. */
     '      float core = exp(-pow(r / max(uStarB.x, 1.5 / max(rpx, 1.0)), 2.0));',
@@ -3663,6 +3673,9 @@
     '}'
   ].join('\n');
 
+  /* How far over her deck still counts as it: a pad's plate, its kerb and
+   * the clamps stand a little proud of the floor the berth is measured to. */
+  var CUT_FLOOR_OVER = 0.002;   // km
   var FRAG_MESH = [
     '#version 300 es',
     'precision highp float;',
@@ -3723,6 +3736,7 @@
     /* Which way is up at the berth: the deck under the ship is kept, the
      * walls round it are not. Zero means "keep the whole bubble". */
     'uniform vec3 uCutUp;',
+    'uniform float uCutFloor;',   // how far under the ship her deck is, km; 0 when nothing is spared
     'uniform vec4 uBoxO;',
     'uniform vec3 uBoxA, uBoxB, uBoxU;',
     'uniform vec4 uBoxD;',
@@ -3820,6 +3834,13 @@
     '    float t = dot(vRel, uCut.xyz) / L2;',
     '    vec3 q = vRel - uCut.xyz;',
     '    bool deck = length(q) < uCutR.x && dot(q, uCutUp) < uCutR.x * 0.15;',
+    /* AND THE DECK SHE STANDS ON, ALL OF IT (2027-01-01). Only the bubble
+     * above was spared, one hull length of it, so the cone took the rest of
+     * the floor on the eye's side: "there's also a hole in the deck at spine
+     * stations" (Astra), and the decks under it cut in rings down the hole.
+     * The eye is kept above this deck (keepCameraAboveDeck), so nothing at
+     * or under it can stand between the eye and her. */
+    '    if (uCutFloor > 0.0 && dot(q, uCutUp) < ' + CUT_FLOOR_OVER.toFixed(4) + ' - uCutFloor) deck = true;',
     '    if (t > 0.0 && t < 1.0 && !deck) {',
     '      float r = min(mix(uCutR.y, uCutR.x, t), uCutCap);',
     '      vec3 off = vRel - uCut.xyz * t;',
@@ -4639,7 +4660,7 @@
                                         'uNear', 'uInvLogRange', 'uIndoors', 'uSkyFill', 'uSheen', 'uSunK', 'uBay',
                                         'uGlow', 'uWind',
                                         'uAlpha', 'uCut', 'uCutR', 'uCutRim',
-                                        'uCutBand', 'uCutUp', 'uCutCap',
+                                        'uCutBand', 'uCutUp', 'uCutCap', 'uCutFloor',
                                         'uBoxO', 'uBoxA', 'uBoxB', 'uBoxU', 'uBoxD', 'uBoxTop',
                                         'uPaint', 'uTrim', 'uSurf', 'uSurfT', 'uSurfK',
                                         'uTear', 'uTearK', 'uTearN', 'uLamps', 'uLampK']);
@@ -5478,7 +5499,8 @@
                               ? cutFlag.quiet : CUT_QUIET,
                        drain: typeof cutFlag.drain === 'number'
                               ? cutFlag.drain : CUT_DRAIN,
-                       up: cutFlag.up || ZERO3
+                       up: cutFlag.up || ZERO3,
+                       floor: cutFlag.up && cutFlag.floor > 0 ? cutFlag.floor : 0
                      } : null });
     return true;
   };
@@ -5684,6 +5706,8 @@
     var L2 = Math.max(cx * cx + cy * cy + cz * cz, 1e-12);
     var t = (px * cx + py * cy + pz * cz) / L2;
     if (!(t > 0 && t < 1)) return null;
+    if (cut.up && cut.floor > 0 &&
+        (px - cx) * cut.up.x + (py - cy) * cut.up.y + (pz - cz) * cut.up.z < CUT_FLOOR_OVER - cut.floor) return null;
     var r = Math.min(cut.rEye + (cut.rShip - cut.rEye) * t, cut.cap > 0 ? cut.cap : 1e9);
     var ox = px - cx * t, oy = py - cy * t, oz = pz - cz * t, d = Math.sqrt(ox * ox + oy * oy + oz * oz);
     if (d < r) return 'cut';
@@ -7230,6 +7254,7 @@
         gl.uniform3f(meshUni.uCutRim, m.cut.color[0], m.cut.color[1], m.cut.color[2]);
         gl.uniform3f(meshUni.uCutBand, m.cut.bandMax, m.cut.quiet, m.cut.drain);
         gl.uniform3f(meshUni.uCutUp, m.cut.up.x, m.cut.up.y, m.cut.up.z);
+        gl.uniform1f(meshUni.uCutFloor, m.cut.floor);
       } else {
         gl.uniform4f(meshUni.uCut, 0, 0, 0, 0);
       }

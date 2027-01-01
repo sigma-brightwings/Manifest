@@ -107,7 +107,7 @@ var GROUPS = {
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js', 'test/linkbuoyplay.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/doorstencil.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
-    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/fewerscreens.test.js', 'test/yardwindow.test.js', 'test/yardshelf.test.js', 'test/stationberths.test.js', 'test/curtainberth.test.js', 'test/bayhoist.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
+    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/fewerscreens.test.js', 'test/yardwindow.test.js', 'test/yardshelf.test.js', 'test/stationberths.test.js', 'test/curtainberth.test.js', 'test/bayhoist.test.js', 'test/decksparing.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
   berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js', 'test/ridetimetable.test.js'],
