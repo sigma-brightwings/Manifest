@@ -66,6 +66,24 @@ before they update.
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
 
+### Added (2026-12-29, traffic round the sea platforms)
+
+- **Sea platforms have boats and aircraft round them.** Pilot launches
+  circle the rig, ferries run out and back, freighters pass on a shipping
+  lane a kilometre or two off, shuttles climb away and come back in low, and
+  light aircraft fly the pattern. Each platform has its own three to eleven,
+  the same every visit, with lamps and lit windows at night.
+- **They are scenery, like the tenders round an orbital dock.** They are not
+  on the scanner, cannot be targeted, hailed or hit, take no pad and break
+  no law. They keep outside the ring where ships wait for a pad, and
+  aircraft stay 150 m up, so the air over the domes is yours.
+- **Boats need open water.** A platform iced in has aircraft only.
+
+### Saves (2026-12-29, traffic round the sea platforms)
+
+- Nothing is saved and nothing in a save changes. No port, timetable or
+  seed moves.
+
 ### Changed (2026-12-31, a way into the station that goes somewhere)
 
 - **The shed on the landing pad is gone.** On foot in a berth at a station
