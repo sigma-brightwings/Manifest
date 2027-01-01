@@ -365,7 +365,13 @@ var TABS = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
   tabs.forEach(function (tab) {
     G.closeYard(); G.openYard(tab); H.frame(16); H.frame(16);
     var lay = Sc.yardLayout(), bs = rowBoxes(), rows = Sc.yardRows();
-    var shown = rows.slice(lay.first, lay.first + lay.perPage);
+    /* (2027-01-01: the BUY list has headings. A heading is not a row: it
+     * is printed at an edge of its own, has nothing to say on the card and
+     * cannot hold the cursor, so it is left out of these three. Its own
+     * rules are test/yardshelf.test.js's.) */
+    var shown = rows.slice(lay.first, lay.first + lay.perPage).filter(function (r) { return !r.head; });
+    var heads = rows.filter(function (r) { return r.head; }).map(function (r) { return r.label; });
+    bs = bs.filter(function (b) { return heads.indexOf(b.s) < 0; });
     var labels = bs.filter(function (b) { return shown.some(function (r) { return b.s === r.label || (/…$/.test(b.s) && r.label.indexOf(b.s.slice(0, -1)) === 0); }); });
     var lefts = {}; labels.forEach(function (b) { lefts[Math.round(b.x0)] = 1; });
     ok(tag + ' ' + tab + ': it is on the tab asked for', G.yardTab === tab, G.yardTab);
@@ -383,6 +389,7 @@ var TABS = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
       G.yard.sel = k; G.yard.follow = true; H.frame(16);
       var L = Sc.yardLayout(), r = Sc.yardRows()[k];
       if (!r) break;
+      if (r.head) continue;
       var cardBoxes = (H.textBoxes || []).filter(function (b) { return inside(b, L.card); });
       var cardText = flat(cardBoxes.map(function (b) { return b.s; }).join(' '));
       if (cardBoxes.some(function (b) { return b.px < 12; })) small++;
@@ -413,10 +420,13 @@ G.yard.sel = 0; H.frame(16);
 G.closeYard(); G.openYard('buy'); H.frame(16);
 lay = Sc.yardLayout();
 
-ev("mousemove", lay.list.x + 40, lay.list.y + lay.pitch * 2 + 5); H.frame(16);
-ok('the pointer over a row puts the cursor on it', G.yard.sel === lay.first + 2, String(G.yard.sel));
+/* (2027-01-01: onto the second ROW showing, and Down to the next ROW; a
+ * heading may lie between, and the cursor does not stand on one.) */
+var showing = []; Sc.yardRows().forEach(function (r, k) { if (!r.head && k >= lay.first && k < lay.first + lay.perPage) showing.push(k); });
+ev("mousemove", lay.list.x + 40, lay.list.y + lay.pitch * (showing[1] - lay.first) + 5); H.frame(16);
+ok('the pointer over a row puts the cursor on it', G.yard.sel === showing[1], String(G.yard.sel));
 H.key('ArrowDown'); H.frame(16); H.frame(16);
-ok('and at rest it does not take the cursor back from the keys', G.yard.sel === lay.first + 3, String(G.yard.sel));
+ok('and at rest it does not take the cursor back from the keys', G.yard.sel === showing[2], String(G.yard.sel));
 
 G.closeYard();
 
@@ -495,7 +505,9 @@ rows.forEach(function (r, k) {
   var m = /^(.+?) — \d+ cr/.exec(r.label);
   if (eq < 0 && m && !r.disabled) for (var id in Combat.EQUIPMENT) if (Combat.EQUIPMENT[id].name.toUpperCase() === m[1]) eq = k;
 });
-H.key('Home'); for (var dn = 0; dn < eq; dn++) H.key('ArrowDown');
+/* (2027-01-01: Down until the cursor is on it, not `eq` presses: the
+ * headings above it are stepped over, so the presses are fewer.) */
+H.key('Home'); for (var dn = 0; dn < eq && G.yard.sel < eq; dn++) H.key('ArrowDown');
 H.frame(16);
 var chosen = Sc.yardRows()[G.yard.sel].label;
 ok('(the arrows have the cursor on an equipment row)', eq > 0 && G.yard.sel === eq, chosen);

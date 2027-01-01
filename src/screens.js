@@ -5076,9 +5076,12 @@
     var rows = [];
     function row(label, sub, fn, disabled, opts) {
       /* hull (2026-12-31): the hull a row is about, for the card's picture. */
-      rows.push({ label: label, sub: sub, fn: fn, disabled: !!disabled,
+      /* head (2027-01-01): 1 for a heading, 2 for a line under one. A
+       * heading is on the list and is not a row: see THE SHELF HAS
+       * HEADINGS, by the cursor. */
+      rows.push({ label: label, sub: sub, fn: fn, disabled: !!disabled || !!(opts && opts.head),
                   hot: !!(opts && opts.hot), icon: (opts && opts.icon) || null,
-                  hull: (opts && opts.hull) || null });
+                  hull: (opts && opts.hull) || null, head: (opts && opts.head) || 0 });
     }
 
     // Repairs and the law come first on every tab: they are what you limp
@@ -5271,7 +5274,28 @@
   }
   /* Where the cursor now stands, by this code's own hand. `one`: its label
    * is the only one of its kind on the list (see the twins, below). */
-  function yardStand(yd, rows, n, armed) {
+  /* ---- THE SHELF HAS HEADINGS (2027-01-01) --------------------------------
+   * The owner's decision of 2026-12-31: the BUY list is sold under
+   * headings, survey equipment under one of its own with each family of
+   * instrument on its own line. A heading is on the list, so it turns with
+   * it and keeps its place over its rows, but it is not a row: it has no
+   * button, the pointer does not take the cursor to it, and the cursor
+   * cannot stand on it. Every place the cursor is PUT comes through
+   * yardStand, so the stepping-over is here and nowhere else: a cursor
+   * sent to a heading goes on in the direction it was travelling (down,
+   * unless the caller says up) to the next row, and back the other way
+   * only when there is none. Enter therefore never finds a heading under
+   * it, and the rule for a row that is or is not chosen (THE CURSOR IS A
+   * ROW, above) is untouched. */
+  function yardRowAt(rows, n, dir) {
+    dir = dir < 0 ? -1 : 1;
+    if (!rows[n] || !rows[n].head) return n;
+    for (var k = n + dir; k >= 0 && k < rows.length; k += dir) if (!rows[k].head) return k;
+    for (k = n - dir; k >= 0 && k < rows.length; k -= dir) if (!rows[k].head) return k;
+    return n;
+  }
+  function yardStand(yd, rows, n, armed, dir) {
+    n = yardRowAt(rows, n, dir);
     yd.sel = yd.at = n; yd.key = rows[n] ? rows[n].label : null; yd.armed = !!(armed && rows[n]);
     yd.n = rows.length; yd.one = !!rows[n] && yardCount(rows, rows[n].label) === 1;
   }
@@ -5533,7 +5557,8 @@
     var overRow = -1;
     if (typeof yd.px === 'number' && yd.px >= listX && yd.px <= listX + rowW && yd.py >= listY && yd.py < listY + perPage * pitch) {
       overRow = G.yardScroll + Math.floor((yd.py - listY) / pitch);
-      if (overRow >= rows.length || G.yardItem || G.yardModule) overRow = -1;
+      /* Nor onto a heading (2027-01-01): it is not a row. */
+      if (overRow >= rows.length || G.yardItem || G.yardModule || rows[overRow].head) overRow = -1;
     }
     if (yd.moved) { yd.moved = false; if (overRow >= 0) yardStand(yd, rows, overRow, true); }
     /* The list turns to the cursor when a key moved it, and only then, so
@@ -5556,6 +5581,7 @@
      * tab starts after that column, so the labels still share an edge. */
     var hasIcon = false, hasSub = false;
     for (var qi = 0; qi < rows.length; qi++) {
+      if (rows[qi].head) continue;
       if (rows[qi].sub) hasSub = true;
       if (rows[qi].icon && Render.drawItemIcon && Render.itemKey && Render.itemKey(rows[qi].icon)) hasIcon = true;
     }
@@ -5570,7 +5596,7 @@
     ctx.save();
     ctx.font = 'bold 13px ui-monospace, monospace';
     for (var mi = 0; mi < rows.length; mi++) {
-      if (rows[mi].sub) maxLabel = Math.max(maxLabel, ctx.measureText(rows[mi].label).width);
+      if (rows[mi].sub && !rows[mi].head) maxLabel = Math.max(maxLabel, ctx.measureText(rows[mi].label).width);
     }
     ctx.restore();
     var labelW = hasSub ? Math.min(Math.floor(inner * 0.52), Math.max(Math.floor(inner * 0.3), Math.ceil(maxLabel))) : inner;
@@ -5580,6 +5606,27 @@
       var idx = G.yardScroll + ri, r = rows[idx];
       if (!r) break;
       var ry = listY + ri * pitch, on = idx === yd.sel, over = idx === overRow;
+      /* A HEADING (2027-01-01): a name and a rule, no frame and no button,
+       * so it cannot be taken for something to press. The group's name in
+       * the rows' own 13 px, a family's line under it a step in. */
+      if (r.head) {
+        ctx.save();
+        ctx.font = 'bold 13px ui-monospace, monospace';
+        ctx.fillStyle = r.head === 1 ? '#7fd6c0' : '#9fc7d2';
+        var hx = listX + (r.head === 1 ? 4 : 18);
+        var hs = fitText(ctx, r.label, rowW - (hx - listX) - 8);
+        ctx.fillText(hs, hx, ry + 16);
+        var hw = Math.ceil(ctx.measureText(hs).width);
+        ctx.strokeStyle = r.head === 1 ? 'rgba(127,214,192,0.55)' : 'rgba(159,199,210,0.28)';
+        ctx.lineWidth = 1;
+        if (hx + hw + 10 < listX + rowW - 4) {
+          ctx.beginPath();
+          ctx.moveTo(hx + hw + 10, ry + 11.5); ctx.lineTo(listX + rowW - 4, ry + 11.5);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
       ctx.save();
       ctx.fillStyle = on ? (r.disabled ? 'rgba(20,34,44,0.95)' : '#16505f')
                     : r.disabled ? 'rgba(14,20,28,0.7)'
@@ -5815,16 +5862,18 @@
     yardHoldCursor(yd, rows);
     var sel = yd.sel;
     function to(k) {
+      /* Past a heading, the way the key was going (2027-01-01). */
+      var dir = k < sel ? -1 : 1;
       k = Math.max(0, Math.min(n - 1, k));
-      if (rows[k]) yardStand(yd, rows, k, true);
+      if (rows[k]) yardStand(yd, rows, k, true, dir);
       yd.follow = true; return true;
     }
     if (key === 'arrowdown') return to(sel + 1);
     if (key === 'arrowup') return to(sel - 1);
     if (key === 'pagedown') return to(sel + page);
     if (key === 'pageup') return to(sel - page);
-    if (key === 'home') return to(0);
-    if (key === 'end') return to(n - 1);
+    if (key === 'home') { sel = -1; return to(0); }          // down from the top, past a heading there
+    if (key === 'end') { sel = n; return to(n - 1); }
     if (key === 'arrowright' || key === 'arrowleft' || key === 'tab') {
       var ids = m.tabs.map(function (t) { return t[0]; });
       var at = Math.max(0, ids.indexOf(G.yardTab));
@@ -7067,12 +7116,29 @@
     });
   }
 
+  /* The name the catalogue gives the counters' group, for their heading. */
+  function storesLabel(Cat) {
+    var gs = (Cat && Cat.GROUPS) || [];
+    for (var i = 0; i < gs.length; i++) if (gs[i].id === 'stores') return gs[i].label;
+    return 'STORES';
+  }
+
   /* --- BUY: what this port will sell you, and why it will not -------------
    * Locked rows are DRAWN, not hidden. "requires WARM standing with the
    * Halden Combine" reads as a goal; a row that simply is not there reads
    * as a bug. */
   function drawYardBuy(ctx, x, w, row, s, port) {
     var stock = Combat.stockAt(G, port);
+    /* UNDER HEADINGS (2027-01-01, the owner's decision of 2026-12-31). The
+     * list was one run: the counters, then everything in stock in slot and
+     * price order, a hull scanner between a gravimeter and a sounder. The
+     * headings and what stands under each are catalogue.js's (shelve), the
+     * table the catalogue page is sorted by, so the two cannot disagree.
+     * STORES is first because the counters always were (see below). */
+    var Cat = global.Catalogue;
+    var headed = { n: 0 };
+    function heading(label, level) { row(label, null, function () {}, true, { head: level || 1 }); }
+    function store() { if (!headed.n++) heading(storesLabel(Cat)); }
 
     /* Consumables first — they are counters, not fittings, so they sit
      * above the catalogue rather than in it. */
@@ -7109,6 +7175,7 @@
          * stock them (Combat.missileSoldAt, 2026-11-23). */
         else if (Combat.missileSoldAt && !Combat.missileSoldAt(G, port, m)) return;
         var have = rackOf(m.id);
+        store();
         var full = have ? have.n >= m.rack : racksNow.length >= rackCap;
         var armed = s.missileId === m.id && s.missiles > 0;
         row(m.name.toUpperCase() + ' — ' + m.price + ' cr',
@@ -7140,6 +7207,7 @@
     var dRack = Combat.decoyRackSize ? Combat.decoyRackSize(s) : 0;
     if (dRack) {
       var dFull = (s.decoys || 0) >= dRack;
+      store();
       row('DECOY CHARGE - ' + Combat.DECOY.price + ' cr',
           'aboard ' + (s.decoys || 0) + ' / ' + dRack + (dFull ? '  ·  rack full' : '  "' + Combat.DECOY.pitch + '"'),
           function () {
@@ -7152,6 +7220,7 @@
      * at a time, only where there is a driver aboard to feed. */
     var MD = global.MassDriver;
     if (MD && MD.hasDriver(s)) {
+      store();
       row('DRIVER SLUGS, 1 t (40 rounds) — ' + MD.SLUG_PRICE_T + ' cr',
           MD.roundsAboard(s) + ' rounds aboard  “Twenty-five kilos each. You will feel every one leave.”',
           function () {
@@ -7162,6 +7231,7 @@
     var rack = Combat.sinkRackSize(s);
     if (rack) {
       var sFull = s.sinks >= rack;
+      store();
       row('HEAT SINK CHARGE — ' + Combat.SINK.price + ' cr',
           'aboard ' + s.sinks + ' / ' + rack +
           (sFull ? '  ·  rack full' : '  “' + Combat.SINK.pitch + '”'),
@@ -7192,10 +7262,19 @@
           }, !canClear);
     }
 
-    for (var i = 0; i < stock.length; i++) {
-      var entry = stock[i], it = entry.item;
+    /* The shelf as the catalogue lays it out; without a catalogue (no
+     * such build today) the stock in its own order, unheaded, as before. */
+    var shelf = Cat && Cat.shelve ? Cat.shelve(stock, function (e) { return e.item; })
+                                  : stock.map(function (e) { return { entry: e, cls: null }; });
+    for (var i = 0; i < shelf.length; i++) {
+      if (shelf[i].head) { heading(shelf[i].head.label, 1); continue; }
+      if (shelf[i].sub) { heading(shelf[i].sub, 2); continue; }
+      var entry = shelf[i].entry, it = entry.item;
+      /* ITS CLASS, ON THE ROW (2027-01-01): a survey instrument is bought
+       * by class, and the name alone does not say which rung it is. */
+      var cls = shelf[i].cls && shelf[i].cls.roman ? '  ·  CLASS ' + shelf[i].cls.roman : '';
       if (!entry.available) {
-        row(it.name.toUpperCase() + ' — LOCKED', entry.why, function () {}, true);
+        row(it.name.toUpperCase() + cls + ' — LOCKED', entry.why, function () {}, true);
         continue;
       }
       var fitCheck = Combat.canFit(s, it.id);
@@ -7242,7 +7321,7 @@
        * of the yard's copy, and BUY on the card itself. A row you cannot
        * buy from still opens - reading about a thing you cannot afford yet
        * is how you decide to save for it. */
-      row(it.name.toUpperCase() + ' — ' + it.price + ' cr', sub,
+      row(it.name.toUpperCase() + cls + ' — ' + it.price + ' cr', sub,
           (function (eq) { return function () { G.yardItem = eq.id; }; })(it),
           false, { hot: G.yardItem === it.id, icon: 'eq_' + it.id });
     }
