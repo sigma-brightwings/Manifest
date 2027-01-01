@@ -57,7 +57,8 @@ before is gone.
 - **SHIP & CARGO says what the manifest said:** what is on contract, what is
   contraband, what each cargo is worth here (or the best price in the system
   and where), your contracts and their time left, and the totals. A hold
-  longer than the window scrolls.
+  longer than the window scrolls. `Del` on a cargo that has scrolled off the page
+  brings it back first, and a second press throws it out.
 - **WEAPONS is the guns and the torpedoes on one tab,** with the torpedo keys
   and their launch guard. It shows every hardpoint; a click moves a gun to
   the other fire group.

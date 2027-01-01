@@ -5035,9 +5035,7 @@
 
     var held = heldCargo();
     if (G.invSel >= held.length) G.invSel = Math.max(0, held.length - 1);
-    var lines = held.map((function (owed) {
-      return function (it) { return cargoLine(it, owed, port); };
-    })(committedTonnes()));
+    var lines = held.map(function (it) { return cargoLine(it, port); });
     /* The lower panel is as tall as what it says and no taller, and never
      * takes the hold's first four rows. */
     var holdMin = HOLD_TOP + HOLD_ROW * Math.max(2, Math.min(4, held.length)) + 20;
@@ -5070,23 +5068,15 @@
     return best;
   }
 
-  /* Tonnes of each commodity that a signed contract is expecting to see
-   * delivered. Keyed by commodity, because two hauls of grain are four
-   * tonnes of grain you cannot touch, not two separate piles. */
-  function committedTonnes() {
-    var out = {}, list = G.missions || [];
-    for (var i = 0; i < list.length; i++) {
-      var m = list[i];
-      if (!m || !m.cid || !(m.tonnes > 0)) continue;
-      out[m.cid] = (out[m.cid] || 0) + m.tonnes;
-    }
-    return out;
-  }
-
   /* One cargo, with its status and its worth: what it fetches here, or
-   * under way the best price in the system and the port that pays it. */
-  function cargoLine(it, owed, port) {
-    var row = Eco.BY_ID[it.cid], due = owed[it.cid] || 0;
+   * under way the best price in the system and the port that pays it.
+   *
+   * What is on contract is Missions.bondedTonnes, the figure the trade
+   * screen sells by (2027-01-01). The manifest page had a count of its own,
+   * which took in freight aboard your OTHER ships, and so told you not to
+   * sell cargo that was yours. */
+  function cargoLine(it, port) {
+    var row = Eco.BY_ID[it.cid], Mi = global.Missions, due = Mi && Mi.bondedTonnes ? Mi.bondedTonnes(G, it.cid) : 0;
     var ln = { it: it, illegal: !!(row && row.contraband), status: 'free to sell', ink: MFD_DIM,
                free: false, worth: null, where: null };
     if (ln.illegal) { ln.status = 'CONTRABAND'; ln.ink = '#ff8a76'; }
@@ -5103,9 +5093,24 @@
   }
 
   /* Where the list is scrolled to. It follows the selection when that
-   * moves, and otherwise stays where the wheel left it. */
-  var HOLD_TOP = 54, HOLD_ROW = 30, HOLD = { pos: 0, sel: -1 };
+   * moves, and otherwise stays where the wheel left it. `shown` is the
+   * cargoes whose rows the last drawing had on the page. */
+  var HOLD_TOP = 54, HOLD_ROW = 30, HOLD = { pos: 0, sel: -1, per: 0, shown: {}, hidden: false };
+
+  /* MAY DEL THROW THIS ROW OUT? (2027-01-01.) Only if it is on the page. The
+   * wheel, a smaller window or an arrow not yet drawn can each leave the
+   * selection off it, and the cargo went all the same, unseen. Refused, the
+   * next drawing brings the row back; and a key still held from the press
+   * that was refused is not a second press. */
+  function holdRowReady(cid, repeat) {
+    if (repeat && HOLD.hidden) return false;
+    HOLD.hidden = !HOLD.shown[cid];
+    if (HOLD.hidden) HOLD.sel = -1;
+    return !HOLD.hidden;
+  }
   function drawHold(ctx, rx, y0, rw, h, lines, port) {
+    var was = HOLD.shown;
+    HOLD.shown = {};
     var s = G.ship, seatsN = Combat.seatsOf(s);
     /* The people ride in the same header as the tonnage, because they are
      * the same decision: the berths are hold you gave up. */
@@ -5129,7 +5134,11 @@
      * that were not on the page. */
     var n = lines.length, per = Math.max(1, Math.floor((h - HOLD_TOP - 6) / HOLD_ROW)), over = n > per;
     if (over) per = Math.max(1, Math.floor((h - HOLD_TOP - 20) / HOLD_ROW));
-    if (HOLD.sel !== G.invSel) {
+    /* A page that holds fewer rows than it did (a smaller window, another
+     * contract under it) keeps the selected one, if it had it. */
+    var shrunk = per < HOLD.per && lines[G.invSel] && was[lines[G.invSel].it.cid];
+    HOLD.per = per;
+    if (HOLD.sel !== G.invSel || shrunk) {
       HOLD.sel = G.invSel;
       if (G.invSel < HOLD.pos) HOLD.pos = G.invSel;
       if (G.invSel >= HOLD.pos + per) HOLD.pos = G.invSel - per + 1;
@@ -5185,6 +5194,7 @@
 
     for (var k = 0; k < per && HOLD.pos + k < n; k++) (function (i, yy) {
       var ln = lines[i], it = ln.it, on = i === G.invSel, tank = tankable(it);
+      HOLD.shown[it.cid] = true;
       /* FREIGHT SAYS SO ON ITS OWN ROW. Contract cargo is not yours to
        * sell, and the trade screen refuses it by name — but a refusal you
        * only meet by pressing the button is a rule the player learns at the
@@ -14690,7 +14700,7 @@
     beginNotes: beginNotes, writingNotes: writingNotes, stopNotes: stopNotes, notesPointer: notesPointer,
     exportNotes: exportNotes, scrollNotesLog: scrollNotesLog,
     /* main.js routes the wheel here before the camera zoom sees it. */
-    wheelAt: wheelAt,
+    wheelAt: wheelAt, holdRowReady: holdRowReady,
     /* The yard's window (2026-12-31). */
     drawYardWindow: drawYardWindow, yardKey: yardKey, yardRows: yardRows, yardLayout: yardLayout, yardHoldCursor: yardHoldCursor,
     yardClosed: yardClosed, yardTabRefusal: yardTabRefusal,

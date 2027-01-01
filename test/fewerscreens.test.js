@@ -15,6 +15,8 @@
  *   - and it reads as one page: two titled boards, like things in like type;
  *   - the hold has what the cargo manifest had, and the eject buttons never
  *     give way to it;
+ *   - Del throws out nothing the page is not showing: the first press
+ *     brings the row back, and another ship's contract marks nothing here;
  *   - the launch guard falls shut on every way off that tab;
  *   - the panel picker is a page opened from Options, and Esc goes back;
  *   - a header's hints come most needed first, and one that does not fit is
@@ -286,6 +288,34 @@ H.frame(16); var overRow = G.hotspots.filter(function (h) { return h.hint === 'E
 for (i = 0; i < 20; i++) { Sc.wheelAt(overRow.x - 60, overRow.y, -1); H.frame(16); }
 ok('the wheel turns it back, and the selection stays', showing(NAMES[0]) && G.invSel === 19);
 key('ArrowUp'); H.frame(16); ok('and the next arrow comes back to the selection', showing(NAMES[18]));
+/* DEL ON A ROW THAT IS NOT SHOWING (2027-01-01). The wheel, or a smaller
+ * window, can leave the selection off the page, and Del threw it out all
+ * the same. The first press only brings it back. */
+function aboard() { return JSON.stringify(G.ship.cargo); }
+function wheel(d, times) { for (var q = 0; q < times; q++) { var b = G.hotspots.filter(function (h) { return h.hint === 'EJECT 1t'; })[0]; Sc.wheelAt(b.x - 60, b.y, d); H.frame(16); } }
+CONTRACTS = contracts().slice(0, 1);                   // no overdue one: its fine would talk over the line under test
+[['Delete', false], ['Delete', true], ['Backspace', false]].forEach(function (k) {
+  var tag = (k[1] ? 'Shift+' : '') + k[0], opt = { shift: k[1] }, id = Object.keys(many)[0];
+  load(JSON.parse(JSON.stringify(many))); H.frame(16); wheel(-1, 20); wheel(1, 20);
+  var hid = G.invSel === 0 && !showing(NAMES[0]), before = aboard();
+  key(k[0], opt); key(k[0], opt);
+  ok(tag + ' on a row the wheel has put off the page throws nothing out, however fast', hid && aboard() === before, String(G.ship.cargo[id]));
+  H.frame(16); ok(tag + ': it brings the row back, and says so', showing(NAMES[0]) && G.invSel === 0 && texts(/press again/i).length > 0, texts(/press again/i).join(' | '));
+  key(k[0], { shift: k[1], repeat: true }); ok(tag + ': held down, it still throws nothing out', aboard() === before);
+  key(k[0], opt); ok(tag + ': and a second press is the one that does', G.ship.cargo[id] === (k[1] ? undefined : many[id] - 1), String(G.ship.cargo[id]));
+});
+load(JSON.parse(JSON.stringify(many))); H.frame(16); for (i = 0; i < 19; i++) key('ArrowDown');
+var unseen = aboard(); key('Delete'); ok('nor does Del on a row the arrows reached before it was drawn', aboard() === unseen);
+size(1600, 900); H.frame(16); G.invSel = 12; H.frame(16); var wide = showing(NAMES[12]);
+size(900, 600); H.frame(16); ok('a smaller window keeps the selected row on the page', wide && showing(NAMES[12]), inked(/ of 20/).map(function (b) { return b.s; }).join());
+load(JSON.parse(JSON.stringify(many))); H.frame(16); wheel(1, 3); var left = inked(/ of 20/)[0].s;
+size(900, 570); H.frame(16); ok('and does not undo the wheel', G.invSel === 0 && !showing(NAMES[0]), left + ' then ' + inked(/ of 20/).map(function (b) { return b.s; }).join());
+size(1600, 900);
+/* YOUR OTHER SHIP'S CONTRACT IS NOT THIS HOLD'S (2027-01-01). */
+load({ grain: 10, water: 5 }); CONTRACTS = contracts().slice(0, 1); CONTRACTS[0].tonnes = 10; CONTRACTS[0].carrier = 'shipB'; H.frame(16);
+ok('cargo is yours when the contract rides in another of your ships', rowOf('Grain').indexOf('free to sell') >= 0 && inked(/^CONTRACT$|on contract$/).length === 0, rowOf('Grain').join(' | '));
+CONTRACTS.push(contracts()[0]); H.frame(16);
+ok('and only what this ship carries is marked', rowOf('Grain').indexOf('8 t on contract') >= 0, rowOf('Grain').join(' | '));
 
 /* Nothing aboard and nothing signed: one panel of it, not two. */
 CONTRACTS = []; load({}); [[1600, 900], [760, 640]].forEach(function (d) {
@@ -424,12 +454,17 @@ Object.keys(everyHint).forEach(function (name) {
   ok('help, ' + name + ': has every key that header can say', sect[name] !== undefined && missing.length === 0, missing.join(' ') || undefined);
 });
 
-/* H. */
+/* H. The whole heading, bracket and all, and only among what is drawn after
+ * the card's own title (2027-01-01). The bare word was looked for in the whole
+ * frame, and the bar and the tabs behind the card say COMMS, MISSIONS, FLEET
+ * and the rest, so six screens passed whatever page had opened. */
+function helpCard() { var all = H.texts || [], at = -1; all.forEach(function (t, k) { if (/^CONTROLS(   page|$)/.test(t)) at = k; }); return at < 0 ? [] : all.slice(at + 1); }
+function headingOf(name) { var hs = (G.helpLines || []).filter(function (l) { return !l[1] && l[0].split('  ')[0] === name; }); return hs.length === 1 ? hs[0][0] : null; }
 [[1600, 900], [1280, 720], [760, 640]].forEach(function (d) {
   var bad = [];
   SCREENS.forEach(function (sc) {
     clearAll(); size(d[0], d[1]); sc[2](); H.frame(16); G.helpPage = 3; key('h'); H.frame(16);
-    var there = G.showHelp && texts(new RegExp('^' + sc[1].replace(/[-&]/g, '.') + '(  |$)')).length > 0;
+    var head = headingOf(sc[1]), there = G.showHelp && !!head && / {2}\(.+\)$/.test(head) && helpCard().indexOf(head) >= 0;
     if (!there) bad.push(sc[0] + ' (page ' + G.helpPage + ')');
     key('h'); H.frame(16); if (G.showHelp) bad.push(sc[0] + ' will not close');
   });

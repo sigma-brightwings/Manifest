@@ -5820,7 +5820,11 @@
          * else in the interface and this is the one control that throws
          * away something you paid for. */
         if (key === 'backspace' || key === 'delete') {
-          if (held[G.invSel]) jettison(held[G.invSel].cid, e.shiftKey ? Infinity : 1);
+          /* Nor does it throw out what the page is not showing (2027-01-01,
+           * Screens.holdRowReady): that press brings the row back. */
+          var pick = held[G.invSel];
+          if (pick && global.Screens.holdRowReady(pick.cid, e.repeat)) jettison(pick.cid, e.shiftKey ? Infinity : 1);
+          else if (pick && !e.repeat) say(pick.name + ' was off the page. Press again to eject it', 4);
           return true;
         }
         /* ENTER on the hydrogen row: the hold's hydrogen into the jump tank
