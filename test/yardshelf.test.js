@@ -214,7 +214,192 @@ var drawnHeads = yardBoxes().filter(function (b) { return /^(STORES|WEAPONS|DEFE
 ok('the headings on the page are drawn, in type no smaller than the rows\'', drawnHeads.length >= 1 && drawnHeads.every(function (b) { return b.px >= 13; }), drawnHeads.map(function (b) { return b.s + ' ' + b.px; }).join(', '));
 G.closeYard();
 
-/*@B@*/
+/* ======================================================================= */
+/* B. GREEN AND RED NUMBERS. What the card says a purchase would change is
+ * worked out by running the purchase itself on a copy of the ship
+ * (Combat.fitPreview). These checks make the purchase for real, on the
+ * real ship, measure her before and after with figures read here and not
+ * through the previewer, and put her back. */
+var Galaxy = global.Galaxy;
+function measure(s) {
+  var sum = Combat.fitSummary(s), full = Object.assign({}, s, { fuel: s.fuelCap });
+  return { hull: s.hullMax, shield: s.shield ? Combat.MODULES.shield.cap : 0,
+           reach: Galaxy.maxRange(full), cruise: Combat.cruiseTopC(s),
+           power: sum.powerFreeOn, mass: sum.massFree, accel: s.maxAccel * 1000, hold: s.cargoCap };
+}
+var FIG = ['hull', 'shield', 'reach', 'cruise', 'power', 'mass', 'accel', 'hold'];
+/* The ship, less her caches (a field named _something is one: her deck
+ * plan, her cockpit's mesh; they hold rings of references and are rebuilt
+ * when asked for). */
+function data(k) { return k.charAt(0) !== '_'; }
+function keepShip() { var o = {}; Object.keys(G.ship).filter(data).forEach(function (k) { o[k] = structuredClone(G.ship[k]); }); return o; }
+function putBack(kept) {
+  Object.keys(G.ship).filter(data).forEach(function (k) { delete G.ship[k]; });
+  Object.assign(G.ship, structuredClone(kept));
+}
+function world() { return JSON.stringify([keepShip(), G.fleet || null, G.patron || null, G.standing || null, G.orders || null, G.missions ? G.missions.length : 0, G.hullWarned || null]); }
+/* One row: its preview against the same purchase made for real. `real`
+ * makes it. Returns a word about what differed, or ''. */
+function agree(row, real) {
+  var w0 = world();
+  var p = Combat.fitPreview(G, row.preview);
+  if (world() !== w0) return 'the preview changed the world';
+  /* The real purchase is custom brought to the port, which its faction
+   * notes and may warm to: that is put back with the ship. */
+  var kept = keepShip(), purse = G.ship.credits, books = structuredClone([G.patron || null, G.standing || null]);
+  G.ship.credits = 1e12;                       // the card does not let the purse decide what she would gain
+  var b = measure(G.ship), r = real();
+  var took = !!r && r !== 0 && r.ok !== false && !(typeof r === 'number' && r <= 0);
+  var a = measure(G.ship);
+  putBack(kept); G.ship.credits = purse;
+  if (books[0]) G.patron = books[0]; else delete G.patron;
+  if (books[1]) G.standing = books[1]; else delete G.standing;
+  if (world() !== w0) return 'the ship was not put back (a fault in this test)';
+  if (!!p.ok !== took) return 'preview ' + (p.ok ? 'went through' : 'was refused (' + p.why + ')') + ', the real one ' + (took ? 'went through' : 'was refused');
+  if (!took) return p.deltas.length ? 'a refused purchase with figures on it' : '';
+  var bad = '';
+  FIG.forEach(function (f) {
+    var d = p.deltas.filter(function (x) { return x.id === f; })[0], by = a[f] - b[f];
+    if (d && Math.abs(d.by - by) > 1e-6 * Math.max(1, Math.abs(by))) bad = f + ' said ' + d.by + ', was ' + by;
+    if (d && (d.good !== (by > 0))) bad = f + ' coloured wrongly';
+    if (d && !/^[+\u2212-]/.test(d.text)) bad = f + ' has no sign: ' + d.text;
+    if (!d && Math.abs(by) >= (f === 'hull' || f === 'shield' || f === 'hold' ? 0.5 : 0.05)) bad = f + ' changed by ' + by + ' and was not said';
+  });
+  return bad;
+}
+
+console.log('\nB1. the previewer');
+ok('Combat works a purchase out on a copy of the ship', typeof Combat.fitPreview === 'function' && typeof Combat.shipFigures === 'function');
+dockAt(rich); G.closeYard(); G.openYard('buy'); H.frame(16);
+rows = Sc.yardRows();
+var buyable = rows.filter(function (r) { return !r.head && eqOf(r) && !/LOCKED$/.test(r.label); });
+ok('every thing on the shelf that can be looked at carries its purchase', buyable.length > 20 && buyable.every(function (r) { return typeof r.preview === 'function'; }), buyable.length + ' rows');
+
+console.log('\nB2. for every thing in stock, what the card would say is what buying it does');
+var tried = 0, went = 0, diffs = [], changed = {};
+[rich, poor, shipyard].concat(ports).filter(function (p, i, a) { return p && a.indexOf(p) === i; }).forEach(function (port) {
+  dockAt(port); G.closeYard(); G.openYard('buy'); H.frame(16);
+  Sc.yardRows().forEach(function (row) {
+    var it = eqOf(row);
+    if (!it || row.head || typeof row.preview !== 'function') return;
+    tried++;
+    var p = Combat.fitPreview(G, row.preview);
+    if (p.ok) { went++; p.deltas.forEach(function (d) { changed[d.id] = 1; }); }
+    var why = agree(row, function () { return Combat.buyEquipment(G, it.id); });
+    if (why) diffs.push(port.name + ' ' + it.id + ': ' + why);
+  });
+  G.closeYard();
+});
+ok('at every port in the system, every row', tried > 100 && went > 40 && diffs.length === 0, tried + ' rows tried, ' + went + ' that fit' + (diffs.length ? '; ' + diffs.length + ' differ: ' + diffs.slice(0, 3).join(' // ') : ''));
+ok('between them they move the shield, the reach, the top speed, the power and the fit mass', ['shield', 'reach', 'cruise', 'power', 'mass'].every(function (f) { return changed[f]; }), Object.keys(changed).join(','));
+
+console.log('\nB3. FITTING: what selling a fitted thing would change');
+dockAt(rich);
+var shieldKey = null;
+(function () { var r = Combat.buyEquipment(G, 'shield'); shieldKey = r.ok ? r.key : null; })();
+G.closeYard(); G.openYard('fit'); H.frame(16);
+var fitRows = Sc.yardRows().filter(function (r) { return typeof r.preview === 'function'; });
+ok('(a shield generator is fitted, to be sold)', !!shieldKey && G.ship.fit[shieldKey] === 'shield');
+ok('each fitted thing that can be sold carries its sale', fitRows.length >= 2 && fitRows.every(function (r) { return /SELL \d+ cr/.test(r.sub) && typeof r.sellKey === 'string'; }), fitRows.length + ' rows');
+var fdiffs = [];
+fitRows.forEach(function (row) {
+  var why = agree(row, function () { return Combat.sellFitted(G, row.sellKey); });
+  if (why) fdiffs.push(row.label + ': ' + why);
+});
+ok('and the figures are the sale\'s own', fdiffs.length === 0, fdiffs.slice(0, 3).join(' // '));
+var shRow = fitRows.filter(function (r) { return r.sellKey === shieldKey; })[0];
+var shP = shRow ? Combat.fitPreview(G, shRow.preview) : { deltas: [] };
+function dl(p, id) { return p.deltas.filter(function (d) { return d.id === id; })[0]; }
+ok('selling the shield generator loses the shield (a loss) and frees power and fit mass (gains)',
+   !!dl(shP, 'shield') && dl(shP, 'shield').by === -Combat.MODULES.shield.cap && dl(shP, 'shield').good === false &&
+   !!dl(shP, 'power') && dl(shP, 'power').good === true && !!dl(shP, 'mass') && dl(shP, 'mass').good === true, JSON.stringify(shP.deltas.map(function (d) { return d.label + ' ' + d.text; })));
+
+console.log('\nB4. the card prints them: green for a gain, red for a loss, nothing for what does not change');
+var GREEN = '#7fe0a0', RED = '#ff7a6b';
+function cardLines() {
+  var Lc = Sc.yardLayout().card;
+  return yardBoxes().filter(function (b) { return b.x0 >= Lc.x - 0.5 && b.x1 <= Lc.x + Lc.w + 0.5 && b.y0 >= Lc.y - 0.5 && b.y1 <= Lc.y + Lc.h + 0.5; });
+}
+function onCard(row, at) {
+  G.yard.sel = at; G.yard.follow = true; H.frame(16); H.frame(16);
+  return cardLines();
+}
+[[1440, 900], [760, 640]].forEach(function (dm) {
+  size(dm[0], dm[1]); G.closeYard(); G.openYard('fit'); H.frame(16);
+  var all = Sc.yardRows(), at = -1; all.forEach(function (r, k) { if (r.sellKey === shieldKey) at = k; });
+  var lines = onCard(all[at], at), tag = dm.join('x');
+  var shieldLine = lines.filter(function (b) { return /^Shield\b/.test(b.s); })[0];
+  var powerLine = lines.filter(function (b) { return /^Free power\b/.test(b.s); })[0];
+  ok(tag + ': the loss is there, signed, in red', !!shieldLine && /\u2212\d/.test(shieldLine.s) && shieldLine.ink === RED, shieldLine ? shieldLine.s + ' ' + shieldLine.ink : 'no line');
+  ok(tag + ': the gain is there, signed, in green', !!powerLine && /\+\d/.test(powerLine.s) && /MW/.test(powerLine.s) && powerLine.ink === GREEN, powerLine ? powerLine.s + ' ' + powerLine.ink : 'no line');
+  ok(tag + ': and says what it is the change of', lines.some(function (b) { return /^IF YOU SELL IT/.test(b.s); }));
+  ok(tag + ': a figure that does not change has no line', !lines.some(function (b) { return /^(Hull|Jump reach|Top speed|Acceleration|Hold)\b/.test(b.s); }), lines.map(function (b) { return b.s; }).join(' | '));
+  ok(tag + ': in type no smaller than 12 px', lines.every(function (b) { return b.px >= 12; }));
+  G.closeYard(); G.openYard('buy'); H.frame(16);
+  all = Sc.yardRows(); at = -1;
+  all.forEach(function (r, k) { var it = eqOf(r); if (at < 0 && it && it.kind === 'reactor' && r.preview && Combat.fitPreview(G, r.preview).ok) at = k; });
+  lines = at >= 0 ? onCard(all[at], at) : [];
+  var pl = lines.filter(function (b) { return /^Free power\b/.test(b.s); })[0], ml = lines.filter(function (b) { return /^Free fit mass\b/.test(b.s); })[0];
+  ok(tag + ': a reactor on BUY: more power in green, less fit mass in red, under IF YOU BUY IT', at >= 0 && !!pl && pl.ink === GREEN && !!ml && ml.ink === RED &&
+     lines.some(function (b) { return /^IF YOU BUY IT/.test(b.s); }), (pl ? pl.s : '-') + ' / ' + (ml ? ml.s : '-'));
+  G.closeYard();
+});
+size(1440, 900);
+/* The purse does not decide the figures; a thing that will not fit has none. */
+dockAt(rich); G.closeYard();
+var purseB = G.ship.credits; G.ship.credits = 1;
+G.openYard('buy'); H.frame(16);
+var poorRow = Sc.yardRows().filter(function (r) { var it = eqOf(r); return it && it.kind === 'reactor' && r.preview; })[0];
+var poorP = poorRow ? Combat.fitPreview(G, poorRow.preview) : null;
+ok('a thing you cannot afford still says what it would change', !!poorP && poorP.ok && poorP.deltas.length > 0 && /short/.test(poorRow.sub), poorRow && poorRow.sub);
+G.ship.credits = purseB;
+var twin = Sc.yardRows().filter(function (r) { var it = eqOf(r); return it && it.id === 'shield' && r.preview; })[0];
+var twinP = twin ? Combat.fitPreview(G, twin.preview) : null;
+ok('a thing that will not fit says why and gives no figures', !!twinP && twinP.ok === false && twinP.deltas.length === 0 && /already fitted/.test(twinP.why), twinP && twinP.why);
+G.closeYard();
+Combat.sellFitted(G, shieldKey);
+
+console.log('\nB5. HULLS: the hull under the cursor against the ship you are in');
+var hullPorts = ports.filter(function (p) { return Combat.hullsAt(p, G.t).filter(function (id) { return id !== G.ship.hullId; }).length > 0; });
+var hTried = 0, hWent = 0, hdiffs = [], hChanged = {};
+hullPorts.forEach(function (port) {
+  dockAt(port); G.closeYard(); G.openYard('hull'); H.frame(16);
+  Sc.yardRows().forEach(function (row) {
+    if (!row.hull || typeof row.preview !== 'function') return;
+    hTried++;
+    var p = Combat.fitPreview(G, row.preview);
+    if (p.ok) { hWent++; p.deltas.forEach(function (d) { hChanged[d.id] = 1; }); }
+    var why = agree(row, function () { return Combat.buyHull(G, row.hull, false, { look: 0 }); });
+    if (why) hdiffs.push(port.name + ' ' + row.hull + ': ' + why);
+  });
+  G.closeYard();
+});
+ok('every hull on every floor in the system: the figures are the trade-in\'s own', hTried >= 3 && hWent >= 2 && hdiffs.length === 0,
+   hTried + ' hulls tried, ' + hWent + ' that can be traded for' + (hdiffs.length ? '; ' + hdiffs.slice(0, 3).join(' // ') : ''));
+ok('between them they move hull points, hold, reach and acceleration', ['hull', 'hold', 'reach', 'accel'].every(function (f) { return hChanged[f]; }), Object.keys(hChanged).join(','));
+dockAt(hullPorts[0]); G.closeYard(); G.openYard('hull'); H.frame(16);
+var hAll = Sc.yardRows(), hAt = -1;
+hAll.forEach(function (r, k) { if (hAt < 0 && r.hull && r.preview && Combat.fitPreview(G, r.preview).ok) hAt = k; });
+var hLines = hAt >= 0 ? onCard(hAll[hAt], hAt) : [], hP = hAt >= 0 ? Combat.fitPreview(G, hAll[hAt].preview) : { deltas: [] };
+var hHull = hLines.filter(function (b) { return /^Hull\b/.test(b.s); })[0], hHold = hLines.filter(function (b) { return /^Hold\b/.test(b.s); })[0];
+ok('the card sets her against your ship: hull points and hold, signed and coloured', !!hHull && !!hHold && hLines.some(function (b) { return /^AGAINST YOUR /.test(b.s); }) &&
+   hHull.ink === (dl(hP, 'hull').good ? GREEN : RED) && hHold.ink === (dl(hP, 'hold').good ? GREEN : RED), (hHull ? hHull.s : '-') + ' / ' + (hHold ? hHold.s : '-'));
+/* Built to order: she cannot be traded for today, so nothing can be run.
+ * The card says so, and gives the two figures that are her papers'. */
+if (shipyard) {
+  dockAt(shipyard); G.closeYard(); G.openYard('hull'); H.frame(16);
+  var bAll = Sc.yardRows(), bAt = -1;
+  bAll.forEach(function (r, k) { if (bAt < 0 && r.hull && !r.disabled && /on the slip/.test(r.label)) bAt = k; });
+  var bLines = bAt >= 0 ? onCard(bAll[bAt], bAt) : [];
+  var bh = bAt >= 0 ? Combat.HULLS[bAll[bAt].hull] : null;
+  var bHull = bLines.filter(function (b) { return /^Hull\b/.test(b.s); })[0];
+  ok('a hull built to order: her papers against your ship, and it says they are her papers', bAt >= 0 && bLines.some(function (b) { return /BY HER PAPERS/.test(b.s); }) &&
+     (bh.hullMax === G.ship.hullMax ? !bHull : (!!bHull && bHull.ink === (bh.hullMax > G.ship.hullMax ? GREEN : RED))), bHull ? bHull.s : 'no hull line');
+}
+G.closeYard(); dockAt(rich);
+
+/*@C@*/
+
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

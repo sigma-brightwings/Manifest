@@ -5081,7 +5081,15 @@
        * HEADINGS, by the cursor. */
       rows.push({ label: label, sub: sub, fn: fn, disabled: !!disabled || !!(opts && opts.head),
                   hot: !!(opts && opts.hot), icon: (opts && opts.icon) || null,
-                  hull: (opts && opts.hull) || null, head: (opts && opts.head) || 0 });
+                  hull: (opts && opts.hull) || null, head: (opts && opts.head) || 0,
+                  /* What pressing the thing through would do, for the card's
+                   * green and red numbers (2027-01-01, drawYardCard): the
+                   * purchase itself, to be run on a copy of the ship, and
+                   * the words that head its figures. sellKey is the slot a
+                   * FITTING row sells; papers, a hull that can only be set
+                   * against yours by what is written of her. */
+                  preview: (opts && opts.preview) || null, says: (opts && opts.says) || null,
+                  sellKey: (opts && opts.sellKey) || null, papers: (opts && opts.papers) || null });
     }
 
     // Repairs and the law come first on every tab: they are what you limp
@@ -5816,8 +5824,46 @@
                      color: r.disabled ? '#9fb4bd' : '#c9d8e6', lh: side ? 18 : 16, before: i ? (side ? 5 : 0) : (side ? 10 : 3) });
       }
     }
+    yardDeltaItems(r, side).forEach(function (it) { items.push(it); });
     textFrame(ctx, 'yard-card', tx, ty, tw, th, items);
     return drew;
+  }
+
+  /* ---- GREEN AND RED NUMBERS (2027-01-01) ---------------------------------
+   * The owner's decision of 2026-12-31: under the row's own words the card
+   * says what going through with it would change on the ship - her hull
+   * points, shield, jump reach, top speed in cruise, free reactor power,
+   * free fit mass, acceleration and hold - each as a signed number, green
+   * where she gains and red where she loses. A figure that would not
+   * change has no line, so a card with three lines is a thing that changes
+   * three things.
+   *
+   * The numbers are Combat.fitPreview's: the row's own purchase, made on a
+   * copy of the ship. Nothing is worked out here.
+   *
+   * A hull that cannot be traded for as things stand (built to order, or
+   * refused) has no purchase to run. It is set against yours by her
+   * papers alone, hull points and bare hold, and the card says that is
+   * what they are. */
+  var YARD_GAIN = '#7fe0a0', YARD_LOSS = '#ff7a6b';
+  function yardDeltaItems(r, side) {
+    var out = [];
+    if (!r || r.head || (!r.preview && !r.papers) || !Combat.fitPreview) return out;
+    var p = r.preview ? Combat.fitPreview(G, r.preview) : null;
+    var deltas = p && p.ok ? p.deltas : [], says = r.says;
+    if (!(p && p.ok) && r.papers && Combat.hullPapers) {
+      deltas = Combat.hullPapers(G, r.papers);
+      says = 'BY HER PAPERS, AGAINST YOUR ' + hereName(G.ship).toUpperCase();
+      if (p && p.why && !/^need \d/.test(p.why)) says += '  (she cannot be traded for as things stand: ' + p.why + ')';
+    }
+    if (!deltas.length) return out;
+    var px = side ? 13 : 12, lh = side ? 18 : 16;
+    out.push({ s: says || 'WHAT IT WOULD CHANGE', font: 'bold 12px ui-monospace, monospace', color: '#7fd6c0', lh: 16, before: side ? 12 : 4 });
+    deltas.forEach(function (d, i) {
+      out.push({ s: d.label + '  ' + d.text, font: 'bold ' + px + 'px ui-monospace, monospace',
+                 color: d.good ? YARD_GAIN : YARD_LOSS, lh: lh, before: i ? 0 : 2 });
+    });
+    return out;
   }
 
   /* ---- THE WINDOW'S KEYS (2026-12-31) -------------------------------------
@@ -7035,7 +7081,10 @@
                 say(got ? 'Sold the ' + nm.toLowerCase() + ' for ' + got + ' cr'
                         : (yardNo ? 'No: ' + yardNo : 'Nothing in that slot'), 4);
               };
-            })(key, item.name), !!yardNo);
+            })(key, item.name), !!yardNo,
+            /* The call this row's own click makes (2027-01-01). */
+            { sellKey: key, says: 'IF YOU SELL IT',
+              preview: (function (k) { return function (g) { return Combat.sellFitted(g, k); }; })(key) });
         /* Fire-group assignment gets its own row rather than sharing the
          * slot's. The slot row is SELL, and a control that sometimes sells
          * a 38,000 cr gun and sometimes moves it between triggers is a
@@ -7323,7 +7372,10 @@
        * is how you decide to save for it. */
       row(it.name.toUpperCase() + cls + ' — ' + it.price + ' cr', sub,
           (function (eq) { return function () { G.yardItem = eq.id; }; })(it),
-          false, { hot: G.yardItem === it.id, icon: 'eq_' + it.id });
+          false, { hot: G.yardItem === it.id, icon: 'eq_' + it.id,
+                   /* The call the item card's BUY makes (drawItemCard). */
+                   preview: (function (eq) { return function (g) { return Combat.buyEquipment(g, eq.id); }; })(it),
+                   says: 'IF YOU BUY IT' });
     }
   }
 
@@ -8006,6 +8058,9 @@
    * only says how much room to keep for it. */
   var HULL_CARD_H = 132;
 
+  /* The name of the hull you are in, for "against your ...". */
+  function hereName(s) { return ((Combat.HULLS[(s && s.hullId) || 'talon'] || {}).name) || 'ship'; }
+
   function drawYardHulls(ctx, x, w, row, s, port) {
     /* WHAT IS ACTUALLY ON THE FLOOR, which is not the catalogue. Every port
      * sells ships — a surface pad is where most pilots buy their first —
@@ -8073,7 +8128,13 @@
       row(hull.name.toUpperCase() + '  [' + (hull.size || 'M') + ']  —  ' + deal.cost + ' cr',
           sub,
           (function (hid) { return function () { G.yardHull = hid; G.yardBuild = false; }; })(hull.id),
-          false, { hot: !G.yardBuild && G.yardHull === hull.id, hull: hull.id });
+          false, { hot: !G.yardBuild && G.yardHull === hull.id, hull: hull.id,
+                   /* The call TRADE IN makes (buyTheSelectedHull). KEEP HER
+                    * would park this ship in the fleet, which a trial on a
+                    * copy must not do, and the hull you would be flying is
+                    * the same one either way (2027-01-01). */
+                   preview: (function (hid) { return function (g) { return Combat.buyHull(g, hid, false, { look: G.yardLook | 0 }); }; })(hull.id),
+                   says: 'AGAINST YOUR ' + hereName(s).toUpperCase() + ', TRADED IN', papers: hull.id });
     }
 
     /* ---- BUILT TO ORDER (2026-10-19) -------------------------------------
@@ -8092,7 +8153,7 @@
               (e.why ? '  —  LOCKED' : '  —  from ' + bh.price + ' cr  ·  ' + days + ' days on the slip'),
               e.why || (bh.cargoCap + 't hold · ' + bh.hullMax + ' hull · ' + bh.blurb),
               function () { G.yardHull = e.id; G.yardBuild = true; }, !!e.why,
-              { hot: G.yardBuild && G.yardHull === e.id, hull: e.id });
+              { hot: G.yardBuild && G.yardHull === e.id, hull: e.id, papers: e.id });
         })(built[b]);
       }
     }

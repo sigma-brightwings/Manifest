@@ -104,6 +104,7 @@ function boxText(t, s, x, y) {
     if (b.x1 - b.x0 < 1 || b.y1 - b.y0 < 1) return;
   }
   b.s = s; b.px = px * Math.abs(draw.sy); b.zone = H.zone || null;
+  b.ink = String(t.fillStyle || '');       // its colour (2027-01-01: the yard's green and red numbers)
   (kept.textBoxes = kept.textBoxes || []).push(b);
 }
 var KEPT = ['font', 'textAlign', 'textBaseline', 'globalAlpha', 'fillStyle'];

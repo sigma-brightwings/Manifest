@@ -10965,6 +10965,9 @@
   function patronFor(G, amount, what) {
     var M = global.Missions;
     if (!M || !M.patronage || !(amount > 0)) return;
+    /* A purchase being tried on a copy of the ship (fitPreview, below) is
+     * no custom brought to anybody (2027-01-01). */
+    if (DRY_RUN) return;
     M.patronage(G, dockedPort(G), amount, what);
   }
 
@@ -11459,6 +11462,125 @@
     var rf = Slip && Slip.rangeFactor ? Slip.rangeFactor : function () { return 1; };
     return { ok: true, key: 'core0', replaces: old || null, tradeIn: tradeIn,
              net: item.price - tradeIn, reachNow: rf(s), reachAfter: rf(probe), core: true };
+  }
+
+  /* ---- WHAT A PURCHASE WOULD CHANGE (2027-01-01) ---------------------------
+   * The owner's decision of 2026-12-31: the yard's card says what fitting,
+   * selling or trading in for the thing under the cursor would change on
+   * the ship, each as a signed number, green for a gain and red for a loss.
+   *
+   * WORKED OUT BY MAKING THE PURCHASE, ON A COPY. drivePreview and
+   * corePreview, above, each rebuild one consequence of one kind of
+   * purchase by hand (a probe ship, the new drive put in its slot), and
+   * that is the shape that drifts: a third kind of item, or a rule added
+   * to fitItem, and the card says one thing while the till does another.
+   * So nothing is modelled here. `act(g)` is the same call the yard's
+   * button makes (buyEquipment, sellFitted, buyHull), handed a game whose
+   * ship is a copy of the real one; the figures are read off the copy
+   * before and after by the one function, shipFigures. A test holds every
+   * row of every shelf in a system to the real purchase
+   * (test/yardshelf.test.js).
+   *
+   * The copy is given a purse that cannot run short: what a thing would do
+   * to her does not depend on whether it can be afforded today, and the
+   * row already says how short the purse is. Every other refusal stands,
+   * in its own words (doctrine 5), and a refused purchase has no figures.
+   *
+   * Nothing of the real game is touched: `g` inherits from G, so a field
+   * the purchase WRITES lands on g; the one thing it reaches through to
+   * (patronage, on the faction's books) is stood down by DRY_RUN. Trading
+   * a hull in with `keep` would park the old one in G.fleet, so a hull is
+   * previewed as the trade-in, which parks nothing. */
+  var DRY_RUN = 0;
+  /* The figures a pilot weighs a ship by. `better` is the direction that
+   * is good for her: every one of these is better for being bigger. */
+  var FIGURES = [
+    { id: 'hull',   label: 'Hull',          unit: '',     dp: 0, better: 1 },
+    { id: 'shield', label: 'Shield',        unit: '',     dp: 0, better: 1 },
+    { id: 'reach',  label: 'Jump reach',    unit: ' ly',  dp: 1, better: 1, note: 'on a full tank, as she is loaded' },
+    { id: 'cruise', label: 'Top speed',     unit: 'c',    dp: 1, better: 1, note: 'cruise' },
+    { id: 'power',  label: 'Free power',    unit: ' MW',  dp: 1, better: 1 },
+    { id: 'mass',   label: 'Free fit mass', unit: ' t',   dp: 1, better: 1 },
+    { id: 'accel',  label: 'Acceleration',  unit: ' m/s²', dp: 1, better: 1, note: 'as she is loaded' },
+    { id: 'hold',   label: 'Hold',          unit: ' t',   dp: 0, better: 1 }
+  ];
+  function shipFigures(ship) {
+    var sum = fitSummary(ship), Gx = global.Galaxy;
+    /* Reach on a FULL tank: the tank's level today is not a property of
+     * the ship, and two hulls are not compared by which was fuelled last. */
+    var full = {};
+    for (var k in ship) full[k] = ship[k];
+    full.fuel = ship.fuelCap || 0;
+    return {
+      hull: ship.hullMax || 0,
+      shield: ship.shield ? MODULES.shield.cap : 0,
+      reach: Gx && Gx.maxRange ? Gx.maxRange(full) : 0,
+      cruise: cruiseTopC(ship),
+      /* With the survey switch on, as the yard's budget bar judges it. */
+      power: sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree,
+      mass: sum.massFree,
+      accel: (ship.maxAccel || 0) * 1000,       // km/s² to m/s²
+      hold: ship.cargoCap || 0
+    };
+  }
+  /* A copy deep enough that nothing the purchase writes reaches the ship:
+   * plain data only, which is all a ship is made of. A field whose name
+   * starts with an underscore is a cache (the cockpit's mesh) and is not
+   * carried. */
+  function copyShip(v, depth) {
+    if (!v || typeof v !== 'object') return v;
+    if ((depth || 0) > 12) return null;
+    if (Array.isArray(v)) return v.map(function (x) { return copyShip(x, (depth || 0) + 1); });
+    var o = {};
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || k.charAt(0) === '_' || typeof v[k] === 'function') continue;
+      o[k] = copyShip(v[k], (depth || 0) + 1);
+    }
+    return o;
+  }
+  function signed(by, f) {
+    var n = Math.abs(by).toFixed(f.dp);
+    return (by > 0 ? '+' : '\u2212') + n + f.unit;
+  }
+  function figureDeltas(before, after) {
+    var out = [];
+    FIGURES.forEach(function (f) {
+      var by = after[f.id] - before[f.id];
+      /* A change too small to print is no change: "+0.0" is not a figure. */
+      if (!(Math.abs(by) >= 0.5 * Math.pow(10, -f.dp))) return;
+      out.push({ id: f.id, label: f.label, unit: f.unit, dp: f.dp, note: f.note || null,
+                 before: before[f.id], after: after[f.id], by: by,
+                 good: by * f.better > 0, text: signed(by, f) });
+    });
+    return out;
+  }
+  function fitPreview(G, act) {
+    var before = shipFigures(G.ship);
+    var g = Object.create(G), r = null;
+    g.ship = copyShip(G.ship);
+    g.ship.credits = 1e12;
+    DRY_RUN++;
+    try { r = act(g); }
+    catch (err) { r = { ok: false, why: 'the yard cannot work that out (' + (err && err.message) + ')' }; }
+    finally { DRY_RUN--; }
+    /* The three shapes the yard's calls answer in: { ok, why }, a sum paid
+     * (0 or less is a refusal), or nothing. */
+    var ok = !!r && r !== 0 && r.ok !== false && !(typeof r === 'number' && r <= 0);
+    if (!ok) return { ok: false, why: (r && r.why) || null, before: before, after: before, deltas: [], result: r };
+    var after = shipFigures(g.ship);
+    return { ok: true, why: null, before: before, after: after, deltas: figureDeltas(before, after), result: r };
+  }
+  /* A hull that cannot be traded for today (built to order, or refused):
+   * nothing can be run, so only what is written on her papers and copied
+   * to the ship unchanged by buyHull is set against yours - her hull
+   * points and her bare hold. */
+  function hullPapers(G, hullId) {
+    var to = HULLS[hullId], s = G.ship;
+    if (!to || !s) return [];
+    var now = { hull: s.hullMax || 0, hold: s.cargoCap || 0 }, b = {}, a = {};
+    FIGURES.forEach(function (f) { b[f.id] = a[f.id] = 0; });
+    b.hull = now.hull; b.hold = now.hold; a.hull = to.hullMax || 0; a.hold = to.cargoCap || 0;
+    return figureDeltas(b, a);
   }
 
   /* The original signature, preserved. Positive = bought at that price,
@@ -12214,6 +12336,7 @@
     fitItem: fitItem, unfitItem: unfitItem, sellFitted: sellFitted,
     syncLegacy: syncLegacy, migrateFit: migrateFit, replanFit: replanFit,
     buyEquipment: buyEquipment, stockAt: stockAt,
+    fitPreview: fitPreview, shipFigures: shipFigures, hullPapers: hullPapers, FIGURES: FIGURES,
     CRUISE_DRIVES: CRUISE_DRIVES, CRUISE_BASE_C: CRUISE_BASE_C, CRUISE_REF_MASS: CRUISE_REF_MASS,
     cruiseDrives: cruiseDrives, cruiseMultiplier: cruiseMultiplier, cruiseTopC: cruiseTopC,
     cruiseOnMilfuel: cruiseOnMilfuel, drivePreview: drivePreview, driveSlotCount: driveSlotCount,
