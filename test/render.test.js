@@ -172,6 +172,7 @@ require('../src/shiptrade.js');
  * global.TradeAnalyser and the page draws nothing without it. */
 require('../src/tradeanalyser.js');
 require('../src/sound.js');
+require('../src/music.js');
 require('../src/save.js');
 /* The title card's artwork — the wordmark outline and the compass rose. */
 require('../src/logo.js');
@@ -7436,7 +7437,9 @@ console.log('--- options ---');
                            /* And G.renderAuto (2026-12-22): Auto is the
                             * render scale row's fourth choice, and from 50%
                             * it leaves renderScale where it is. */
-                           G.renderAuto]);
+                           G.renderAuto,
+                           /* And the score's two rows (2027-01-01). */
+                           G.musicVolume, G.musicTrack]);
   }
   /* THE PAUSE MENU IS NOT A FIXED LIST (fixed 2026-11-14). This used to
    * press Escape and exactly three ArrowDowns, Options being the fourth
@@ -7467,7 +7470,7 @@ console.log('--- options ---');
   var stuck = [], where = null;
   check('the options page opens from the pause menu', openOptions(),
         'without this the rest of this file never runs');
-  for (var i = 0; i < 20 && G.menu; i++) {
+  for (var i = 0; i < 22 && G.menu; i++) {
     if (!G.menu || G.menu.page !== 'options') {
       if (!openOptions()) break;
       if (where !== null) G.menu.sel = where;    // carry on from where we were
