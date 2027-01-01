@@ -40,6 +40,21 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, a platform down from a high bay door)
+
+- **At the spines and the cylinders she no longer falls into her bay.** Those
+  bays have their door high up a wall. The berth fix below moved her berth
+  from the doorway to the floor of the room, and the way in dropped her to it,
+  400 to 490 m in four seconds with nothing under her. Each of those doors
+  now has a platform, level with its sill, on two rails up the wall. She
+  rolls on, rides it down at the other lifts' speed and rolls off to her
+  stand, and leaves the same way. It stays at the floor while she is in.
+- **She stops on the spines' hub lift, not past it.** At the medium and large
+  spines she rolled 95 to 150 m beyond it, stopped and backed up on to it.
+- **The ride takes 15 to 17 s longer** where there is a platform: 110 to 125 s
+  at a 2.8 km spine, 102 to 117 s at a 2.1 km navy cylinder.
+- **Saves:** unaffected. A ship saved at a berth is where she was.
+
 ### Fixed (2027-01-01, no long taxi across a ring's bay)
 
 - **At a ring station she stands straight in from her door again.** The
