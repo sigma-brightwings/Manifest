@@ -994,6 +994,25 @@
                                                    : ['No. That is what I am worth.', 'I would rather wait for a better offer.'], 'haggleNo');
     }
   };
+  /* WHICH SHIP (2027-01-01). With another of yours on this clamp, signing a
+   * hand asks which of them, as a list of its own (SUB.signfor): a sixth
+   * line on the first list is one nobody sees (TOPICS, below). With no other
+   * ship here they sign onto the one you fly, as before. */
+  function signOn(ctx, ship) {
+    var CrewM = global.Crew, P = ctx.person.forHire;
+    var r = CrewM.hire(ctx.G, P, ctx.port && ctx.port.name, ship, fee(ctx));
+    ctx.state.node = null;
+    if (!r.ok) return 'That will not work: ' + r.why + '.';
+    record(ctx.G, ctx.p.key, 'hired', ctx.t);
+    ctx.state.hired = true;
+    ctx.state.end = true;
+    if (ship !== ctx.G.ship) {
+      return sayLine(ctx, ['The ' + r.ship + '. I will find her.', 'Done. I will have my kit aboard the ' + r.ship + ' within the hour.',
+                           'The ' + r.ship + ' it is, Captain.'], 'signedHers');
+    }
+    return sayLine(ctx, ['Done. I will get my kit and see you aboard.', 'You will not regret it, Captain.',
+                         'Right. Where is she berthed?'], 'signed');
+  }
   var SIGN = {
     id: 'sign', label: function (ctx) { return 'Sign on (' + fee(ctx) + ' cr)'; },
     when: function (ctx) {
@@ -1001,18 +1020,27 @@
       if (credits(ctx.G) < fee(ctx)) return 'you have ' + credits(ctx.G) + ' cr';
       return true;
     },
+    /* Asked again after "let me think", it must still be there. */
+    repeat: true,
     run: function (ctx) {
-      var CrewM = global.Crew, P = ctx.person.forHire, s = ctx.G.ship;
-      var cost = fee(ctx);
-      s.credits -= cost;
-      CrewM.sign(ctx.G, P, ctx.port && ctx.port.name);
-      record(ctx.G, ctx.p.key, 'hired', ctx.t);
-      ctx.state.hired = true;
-      ctx.state.end = true;
-      return sayLine(ctx, ['Done. I will get my kit and see you aboard.', 'You will not regret it, Captain.',
-                           'Right. Where is she berthed?'], 'signed');
+      var CrewM = global.Crew;
+      if (CrewM.berthed(ctx.G).length > 1) {
+        ctx.state.node = 'signfor';
+        return sayLine(ctx, ['You have more than one ship in. Which?', 'Which of them am I for?'], 'signWhich');
+      }
+      return signOn(ctx, ctx.G.ship);
     }
   };
+  function signForSheet(ctx) {
+    var CrewM = global.Crew, G = ctx.G;
+    return CrewM.berthed(G).map(function (ship, i) {
+      var flown = ship === G.ship;
+      return { id: 'signfor-' + i, sub: 'signfor',
+               label: 'The ' + CrewM.shipName(G, ship) + (flown ? ', with me' : '') + ' (' + CrewM.wantsWords(ship, flown) + ')',
+               run: function (c2) { return signOn(c2, ship); } };
+    }).concat([{ id: 'signfor-no', sub: 'signfor', label: 'Let me think about it.',
+                 run: function (c2) { c2.state.node = null; return 'I am not going anywhere today.'; } }]);
+  }
 
   /* ---- the law ---- */
   function scans(ctx) {
@@ -1535,7 +1563,7 @@
   /* A sub-menu is a list, or a function of the conversation for one whose
    * rows depend on what you have chosen (the trading house's deal sheet). */
   var SUB = { business: CLAIMS.map(claimTopic), firm: firmSheet, firmgoods: goodsSheet, account: accountSheet,
-              fixer: fixerSheet, fixjob: fixJobSheet };
+              fixer: fixerSheet, fixjob: fixJobSheet, signfor: signForSheet };
 
   /* ---- the conversation ------------------------------------------------------ */
   function ctxOf(G, sys, port, state) {

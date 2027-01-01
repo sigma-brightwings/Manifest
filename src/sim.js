@@ -4075,6 +4075,7 @@
    * held. */
   var FORMATION_SNAP_DT = 5;
   var HUNTER_NEAR_KM = 12;
+  var ERRAND_KMS = 5;             // km/s: how fast a patrol heads back to her beat, at most
 
   /* ---- WHAT IS AHEAD (2026-11-01) ----------------------------------------
    * Astra: "we need a faster way to target ships and stations in front of
@@ -4133,6 +4134,7 @@
                  : spec.mode === 'alongside' || spec.ordered ? (spec.standoffKm || 0.03)
                  /* A chase holds what aggression.js asked for (CHASE_KM). */
                  : spec.mode === 'chase' ? (spec.standoffKm || 4)
+                 : spec.mode === 'errand' ? (spec.standoffKm || 0)
                  : spec.kind === 'pirate' ? PIRATE_STANDOFF : POLICE_STANDOFF;
 
     /* A DEAD TANK (upkeep.js, 2026-10-30). A trader lifted off her rail
@@ -4195,7 +4197,14 @@
      * heavy hull is left behind by a light one's burn; and her closing
      * speed is whatever she can still brake from, with no docking cap,
      * because she may have a thousand km to make up. */
-    if (ordered || spec.mode === 'alongside' || spec.mode === 'chase' || spec.mode === 'formation') {
+    /* ERRAND (2027-01-01, shiplife.js): a patrol done with you flying to
+     * another ship, or back to her own rail. The same approach once more,
+     * with two differences marked below: what she flies at is on a rail,
+     * not falling, so what the rail does is given to her and her drive is
+     * spent on the closing alone; and her rail may be thousands of km off,
+     * so she closes at what she can brake from, up to ERRAND_KMS. */
+    var errand = spec.mode === 'errand' && ship.route !== undefined && ship !== live;
+    if (ordered || errand || spec.mode === 'alongside' || spec.mode === 'chase' || spec.mode === 'formation') {
       var formation = spec.mode === 'formation';
       /* HER CLOCK FIRST (2026-10-29). This runs after your ship has taken
        * this frame's step, so her position is a frame older than yours.
@@ -4268,10 +4277,14 @@
       /* 0.4 km/s is a docking approach; a chase closes at up to 1.5. In
        * formation, the speed she can stop from, with the hunter law's 0.8
        * in hand for the size of a step (see HUNTER_NEAR_KM's law below). */
+      if (errand) aMax = (accelOf(spec) || 0.002);
       var vClose = formation ? Math.sqrt(2 * aMax * dA * 0.8)
+                 : errand ? Math.min(ERRAND_KMS, Math.sqrt(2 * aMax * dA * 0.5), dA / Math.max(dtA, 1e-3))
                  : Math.min(spec.mode === 'chase' ? 1.5 : 0.4, Math.sqrt(2 * aMax * dA));
       var wantV = dA > 1e-9 ? V.addScaled(ship.vel, offA, vClose / dA) : V.clone(ship.vel);
       var dvA = V.sub(wantV, live.vel), dvL = V.len(dvA), lim = aMax * Math.max(dtSim, 1e-6);
+      /* The pull her rail is bent by comes free with it. */
+      if (errand) lim += V.len(acceleration(live.pos, sys, t)) * 1.5 * Math.max(dtSim, 1e-6);
       if (dvL > lim) dvA = V.scale(dvA, lim / dvL);
       live.vel = V.add(live.vel, dvA);
       /* Her nose. Burning hard, it points the way her drive is pushing —
@@ -4280,6 +4293,8 @@
        * attitude of her slot, so she settles lying the way you lie. */
       if (slot && dA < 0.3) slotAttitude(live, ship, slot, Math.min(1, dtA * 0.9));
       else if (dvL > lim * 0.5) turnTo(live, V.norm(dvA), live.up, Math.min(1, dtA * 0.9));
+      /* There: looking at the ship she came to look at, or along her rail. */
+      else if (errand) turnTo(live, standoff > 0 && range > 1e-6 ? V.scale(toShip, 1 / range) : ship.fwd, live.up, Math.min(1, dtA * 0.5));
       live.mode = spec.mode;
       live.throttle = Math.min(1, dvL / Math.max(lim, 1e-9));
       return V.dist(ship.pos, live.pos);
@@ -4354,6 +4369,16 @@
       // velocity — the stranded ship is falling, and a place is not.
       var bearing = range > 1e-6 ? V.scale(toShip, -1 / range) : { x: 1, y: 0, z: 0 };
       aim = V.addScaled(shipThen, bearing, standoff);
+      /* ROUND YOU, NOT AT YOU (2027-01-01, shiplife.js). An attacker flew to
+       * 6 km and stopped there, which is a target and not a fight. Inside
+       * twice her standoff she circles, one way and then the other, and how
+       * briskly is her nerve; the bearing above still keeps the range. Kept
+       * under 60 m/s on purpose: both sides' gunnery reads the crossing
+       * speed (Combat.updateNpcFire), and at that it costs her eight points
+       * in a hundred at worst. */
+      if (spec.mode === 'attack' && range < standoff * 2 && global.ShipLife) {
+        matchVel = V.add(matchVel, global.ShipLife.weave(spec, bearing, ship, t));
+      }
     }
 
     var offset = V.sub(aim, live.pos);
@@ -4388,6 +4413,8 @@
     // the hull silhouette readable.
     var fwd = V.len(live.vel) > 1e-9 ? V.norm(V.sub(live.vel, ship.vel)) : live.fwd;
     if (V.len(fwd) < 1e-6) fwd = live.fwd;
+    /* Circling, her guns stay on you and not on the way she is going. */
+    if (spec.mode === 'attack' && range < standoff * 2.5 && range > 1e-6) fwd = V.scale(toShip, 1 / range);
     live.fwd = fwd;
     live.right = V.norm(V.cross(live.fwd, V.norm(live.pos)));
     if (V.len(live.right) < 1e-9) live.right = anyPerpendicular(live.fwd);
@@ -4492,7 +4519,8 @@
          * change). You, unless aggression.js has given her somebody else:
          * a target to close on, or a threat to run from. The range that
          * wakes and sleeps her is still the range to YOU. */
-        var focus = !spec.ordered && global.Aggression && global.Aggression.focusOf ? global.Aggression.focusOf(spec, ship) : ship;
+        var errand = spec.mode === 'errand' && global.ShipLife ? global.ShipLife.focus(spec, sys, t) : null;
+        var focus = errand ? errand : !spec.ordered && global.Aggression && global.Aggression.focusOf ? global.Aggression.focusOf(spec, ship) : ship;
         range = steerNpc(spec, sys, t, dtSim, focus);
         if (spec.live) spec.live._stepT = t;
         if (focus !== ship) range = V.dist(spec.live.pos, ship.pos);
@@ -5426,6 +5454,10 @@
       if (x.dead || x.suppressed) continue;
       list.push(trafficState(x, sys, t));
     }
+    /* What they are doing of their own accord (shiplife.js, 2027-01-01):
+     * laid over the timetable here, for whoever looks at a ship, and not
+     * in trafficState, which berths, markets and clocks are read off. */
+    if (sys._life && global.ShipLife) global.ShipLife.overlay(sys, t, list);
     sys._traffic = { t: t, list: list };
     return list;
   }
@@ -13527,7 +13559,7 @@
     clearanceText: clearanceText, controlLine: controlLine, fightLine: fightLine, queueAt: queueAt,
     CLEAR_CALL_U: CLEAR_CALL_U, CLEAR_ANSWER_U: CLEAR_ANSWER_U,
     bodyStateAt: bodyStateAt,
-    patrolState: patrolState, railState: railState, wakeNpc: wakeNpc,
+    patrolState: patrolState, railState: railState, wakeNpc: wakeNpc, steerNpc: steerNpc,
     RESCUE_HANDOFF: RESCUE_HANDOFF, RESCUE_STANDOFF: RESCUE_STANDOFF,
     shipsAll: shipsAll, accelOf: accelOf, POLICE_BURN: POLICE_BURN,
     nearestShip: nearestShip,
