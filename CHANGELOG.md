@@ -40,6 +40,37 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, music)
+
+- **The game has a score.** Four slow, lonely tracks made out of the
+  trailer's music: *Coasting* (the theme, at a third of its speed),
+  *Callsign* (a beacon calling, and the turning figure losing notes each time
+  round), *Nobody on This Channel* (D going to D minor, and an open channel's
+  hiss) and *Far Side* (the raised fourth, held). Each lasts a couple of
+  minutes and is followed by a minute or two of quiet.
+- **It stands aside.** It fades out while somebody with guns is on you and
+  for twenty seconds after, and in a station's bar, which has its own band.
+- **Options, SOUND: Music and Music track.** Music is its own level, under
+  Volume; 0% is the game as it was. Choosing a track plays it there and then.
+- No audio files: like every other sound it is synthesised as it plays
+  (`src/music.js`). `node tools/render-music.js <folder>` writes the tracks
+  out as .wav files.
+
+**Saves:** unaffected. The two new settings are kept with the other
+preferences.
+
+### Fixed (2027-01-01, controls nothing told you about)
+
+- **Help (`H`) lists five working keys that were written down nowhere in the
+  game:** `Shift`+`Z` arms the military drive, `Shift`+`X` is silent running,
+  `Shift`+`K` the grav-drive, `G` a tug's grab arms, and `K` the cockpit
+  chrome. Help used to say cockpit chrome had no key.
+- Help sent a docked pilot to `M` for the market. It is `F4`, then `Enter`.
+- In a short window, the highlight on an Options row sits round its words
+  instead of cutting across them, and Vector assist's ON or off is legible.
+
+**Saves:** unaffected.
+
 ### Fixed (2027-01-01, a platform down from a high bay door)
 
 - **At the spines and the cylinders she no longer falls into her bay.** Those
