@@ -270,6 +270,7 @@ no new saved field, save version stays 6.
   the second row of buttons. It is now cut short of them.
 - **Saves:** unaffected. The setting is saved with the ship; an older save
   loads with the boost OFF. The save version is unchanged.
+
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The
@@ -491,6 +492,16 @@ audio. The voices are first numbers and want an ear.
 
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
+
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
 
 ### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
 
