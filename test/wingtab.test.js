@@ -311,6 +311,9 @@ check('the hand at the outpost is still on your books', G.ship.crew.indexOf(asho
  * orbit: the review found you left hanging 1,000 km up at no speed, and
  * falling back onto the world in seven minutes. */
 console.log('\n9. a crash: the ship in orbit takes you off the wreck, into a real orbit');
+/* The camera is still on the last ship's wreck (main.js deathView, 2026-12-31)
+ * and takes no orders while it is; this one is a later flight. */
+G.deathView = null;
 G.fleet = []; G.missions = [];
 var s9 = G.ship, home9 = G.homeStation.id;
 var lark = T.park('talon', 'Lark', undefined, home9);

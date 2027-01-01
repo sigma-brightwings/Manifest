@@ -30,7 +30,12 @@ function check(n, c, d) {
   else { fail++; console.log('  FAIL  ' + n + (d ? '   ' + d : '')); }
 }
 
-function opts(gal, st, extra) { var o = {}, b = Galaxy.systemOpts(gal, st); for (var k in b) o[k] = b[k]; for (var e in (extra || {})) o[e] = extra[e]; return o; }
+/* Built without the sea terminals (2026-12-31). They are ports added after the buoy, last
+ * of all, so with them the buoy is no longer the last body and the old contract rule below
+ * (oldMain) would name one; this file holds the buoy against the generator it was specified
+ * on. That the terminals move neither the buoy nor the main port is held in
+ * seaterminal.test.js, over every claimed star. */
+function opts(gal, st, extra) { var o = { noSeaTerminals: true }, b = Galaxy.systemOpts(gal, st); for (var k in b) o[k] = b[k]; for (var e in (extra || {})) o[e] = extra[e]; return o; }
 function build(gal, st, extra) { var s = Gen.generateSystem(st.seed, opts(gal, st, extra)); s.starId = st.id; return s; }
 function planetOf(b) { while (b && b.kind !== 'planet') b = b.parentBody; return b; }
 function mark(sys) { return sys.buoy ? JSON.stringify([sys.buoy.id, sys.buoy.orbit]) : 'none'; }
