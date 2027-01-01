@@ -28636,6 +28636,14 @@
           if (b.seaPlatform && Render.drawSeaDomes) {
             Render.drawSeaDomes(ctx, cam, frame, sun, b.color, seaDomes(b));
           }
+          /* And the town it stands off, four kilometres over the water
+           * (Sim.seaCityBasis, 2026-12-29). With the rig, so it is in view
+           * whenever the rig is and from as far; not from inside a dome's
+           * cut or the tube's, which are sections of the rig alone. */
+          if (b.seaPlatform && b.seaCity && !indoors && Render.drawSeaCity && Sim.seaCityBasis) {
+            if (seaCut) Render.setCutaway(null);
+            Render.drawSeaCity(ctx, cam, Sim.seaCityBasis(b, G.sys, G.t), b.seaCity.seed, sun, b.color);
+          }
           if (seaCut) Render.setCutaway(null);
           /* And the boats and aircraft that work round it (seatraffic.js,
            * 2026-12-29). After the cut is cleared: they are out on the

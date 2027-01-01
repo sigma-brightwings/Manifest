@@ -152,6 +152,45 @@ before they update.
   read. Both could already go down from orbit, but only by pinning a cell on
   the survey map; that is still how to choose the ground or set a drop pip.
 - **Saves:** unaffected.
+### Added (2026-12-29, sea terminals off the land cities)
+
+- **Cities near the sea have a sea terminal of their own.** A new sea platform
+  stands at the nearest open water to the city, named for it ("Harrow Deep"
+  has "Harrow Seaport"), under the same flag, with its own market and a ferry
+  route to the city. In `kawartha` that is 121 new ports in 87 systems.
+- **How near is near.** Coasts here are broad: the nearest open water to any
+  city is 47 km away, and 350 km is typical. A city gets a terminal when the
+  sea is within 500 km, which is about half the cities on worlds that have a
+  sea. The terminal is over the horizon from its city, never in sight of it.
+- A terminal has no floating town: its city is the one ashore.
+- The wars are fought as they were. The terminals are left out of what a
+  system brings to a war, as the microchip fabs are.
+- A terminal is never a system's main port, and none stands off a berth a
+  restricted system keeps off the sheets. The FTL link buoy hangs over the
+  main port's world and its fuel is contracted to that port; a terminal
+  taken for the main port sent the fuel to a rig on another world (6 of
+  kawartha's 221 claimed systems, found when the two met).
+
+**Saves:** carry on. No port that existed has moved or changed, and no ship's
+timetable has changed; the terminals and their ferries are added after
+everything else.
+
+### Added (2026-12-29, a town off every seaport)
+
+- **Every sea platform now stands off a floating town,** four kilometres over
+  the water and in plain sight from the pads: a tower and its neighbours on a
+  middle deck, domes, tanks and housing on the decks round it, and a harbour
+  on the side facing the port.
+- **Why it floats.** A port is only built on the sea when its world has no dry
+  ground it can use, so no seaport has a coast to stand off: over the 512
+  systems of `kawartha`, 201 of 238 are on worlds with no land at all.
+- The town has a quay at the water and a shuttle deck over its middle, for
+  the boats and shuttles round a seaport to run to.
+- It is scenery, as the rig's own structure is: nothing collides with it.
+
+**Saves:** carry on. No port moved, and the town is worked out from the
+system's seed and the port, never stored.
+
 ### Changed (2026-12-31, each kind of gun fires as itself)
 
 Astra: "make individual weapons fire unique to each type of weapon."
@@ -222,6 +261,26 @@ audio. The voices are first numbers and want an ear.
 
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
+
+### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+- **A platform's ferries and shuttles now go somewhere.** Where a sea
+  platform has a floating town (`Gen.seaCity` gives a `quay` and a `pad`),
+  each ferry runs out to the quay, stands ninety seconds with her bow ten
+  metres off it, turns and comes back; each shuttle climbs away, comes down
+  onto the pad's middle, stands forty seconds and lifts again. They share
+  one timetable per landing, spaced by when they ARRIVE, so a landing never
+  has two craft at it. The rig has no jetty or shuttle deck of its own, so
+  at that end they stand off at the ring where ships wait for a pad
+  (0.75 km), as before.
+- Inert until the town itself is in (`Gen.seaCity` absent or without a
+  quay: the plan is exactly what it was, and the test holds that). A sea
+  terminal, whose city is ashore over the horizon, keeps its circuits.
+- Still scenery on rails: seeded, closed-form in sim time, nothing solid.
+
+### Saves (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+Nothing is saved; no save changes.
 
 ### Added (2026-12-29, traffic round the sea platforms)
 
@@ -844,6 +903,25 @@ station's. A design still cannot be flown: the game does not build ships from
 plans yet, and Walk it covers one deck at a time.
 
 **Saves:** unaffected. Designs saved before this open as they did.
+
+### Fixed (2026-12-28, the star chart's borders turn with its stars)
+
+Dragging the galaxy chart round turned the stars and left the coloured
+territory where it was, so borders ended up over somebody else's systems.
+It was slightly out even before you touched it, because the chart opens
+tilted. Territory now goes through the same camera as the stars: it turns
+with them, and flattens with the disc as you tilt it.
+
+- The test that should have caught this worked the territory out with the
+  same flat formula the game used, so the two agreed with each other. It
+  asks the chart's camera now, and checks the chart turned and tilted.
+- Turning has to rebuild the territory each frame. With every star charted
+  the chart takes about 30 ms a frame while it is being dragged round and
+  10 to 15 ms at rest (browser pane, 1600 x 900). The spare margin kept for
+  panning is no longer built during a turn or a zoom, which had made it 69
+  ms at mid zoom.
+
+**Saves**: unaffected. Nothing about the galaxy or a career changed.
 
 ### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
 

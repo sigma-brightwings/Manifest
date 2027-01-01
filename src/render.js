@@ -6437,6 +6437,197 @@
     return (SEA_PLATFORM_MESH = m);
   }
 
+  /* ---- THE TOWN A SEAPORT STANDS OFF (2026-12-29) ------------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well."
+   * No platform has a coast to stand off (generate.js seaCitySite has the
+   * measurement), so the town floats too: a cluster of semi-submersible
+   * decks four kilometres over the water, built the way the rig is and in
+   * its colours, so the two read as one place.
+   *
+   * WHAT HAS TO READ FROM A PAD FOUR KILOMETRES AWAY, which is where it
+   * will nearly always be seen from: a skyline. So the middle is tall -
+   * a tower of 120 to 170 m and a handful of blocks round it - where the
+   * rig's tallest thing is a 60 m derrick, and every storey band is lit,
+   * because at night the lights are all there is. The outer decks are low
+   * and wide (domes, tanks, housing, panels), which is what makes the
+   * middle look tall.
+   *
+   * IN KILOMETRES, like the rig, in the town's own frame: +z up off the
+   * sea, +x TOWARD THE PORT. The harbour is on that side - the quay the
+   * boats use is at (Gen.SEA_CITY.quay, 0) at the water - and the shuttle
+   * deck is over the middle at Gen.SEA_CITY.padZ, so what Gen.seaCity
+   * tells traffic and what is drawn are the same two places. Those two do
+   * not vary; everything else is laid out from the port's seed, sixteen
+   * towns in all (the mesh is a few thousand triangles and is kept, so the
+   * count is bounded rather than one per port in the galaxy).
+   *
+   * Scenery, as the rig's own structure is: nothing collides with it. */
+  var SEA_CITY_VARIANTS = 16;
+  var SEA_CITY_CACHE = {};
+  /* A dome of radius R and height `rise`, base at z = 0: stacked frusta. */
+  function seaCityDome(m, x, y, z, R, rise, col) {
+    var rings = 4;
+    for (var i = 0; i < rings; i++) {
+      var a0 = i / rings * Math.PI / 2, a1 = (i + 1) / rings * Math.PI / 2;
+      var z0 = rise * Math.sin(a0), z1 = rise * Math.sin(a1);
+      merge(m, tube(14, R * Math.cos(a0), Math.max(R * Math.cos(a1), R * 0.02), (z1 - z0) / 2, i === rings - 1),
+            x, y, z + (z0 + z1) / 2, 1, col);
+    }
+  }
+  function seaCityMesh(seed) {
+    var Gen = global.Gen, C = Gen && Gen.SEA_CITY;
+    var v = Math.max(0, Math.min(SEA_CITY_VARIANTS - 1, Math.floor((seed || 0) * SEA_CITY_VARIANTS)));
+    if (SEA_CITY_CACHE[v]) return SEA_CITY_CACHE[v];
+    var m = emptyMesh();
+    if (!C) return (SEA_CITY_CACHE[v] = m);
+    var rnd = seeded((v + 0.5) / SEA_CITY_VARIANTS);
+    var PONTOON = '#3c2f2a', STEEL = '#8d969e', DARK = '#4a5158', RUST = '#a5603a', DECK = '#5d646b',
+        PAINT = '#d9b23a', WHITE = '#dfe6ea', GLASS = '#8fc4d6', GREEN = '#6fae7c', PANEL = '#27384f';
+    var WARM = '!#ffd28f', COOL = '!#bfe2ff';
+    var D = 0.030;                       // the decks, above the sea: the rig's is 0.028
+    function column(x, y, half, top) {
+      var bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
+      merge(m, box(half, half, hz), x, y, bot + hz, 1, STEEL);
+      merge(m, box(half * 1.04, half * 1.04, 0.0025), x, y, 0.0005, 1, RUST);
+    }
+    /* A deck on four columns and two pontoons, turned `a`. */
+    function deck(x, y, hx, hy, a, top) {
+      var c = Math.cos(a), s = Math.sin(a), px = hx * 0.74, py = hy * 0.74;
+      [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
+        column(x + q[0] * px * c - q[1] * py * s, y + q[0] * px * s + q[1] * py * c, Math.min(hx, hy) * 0.11, top - 0.003);
+      });
+      [-1, 1].forEach(function (sd) {
+        mergeTurned(m, box(hx * 0.94, Math.min(hx, hy) * 0.13, SEA_PONTOON_HZ), x - s * sd * py, y + c * sd * py, SEA_PONTOON_Z, a, PONTOON);
+      });
+      mergeTurned(m, box(hx, hy, 0.003), x, y, top - 0.003, a, DECK);
+      mergeTurned(m, box(hx * 1.01, hy * 1.01, 0.0012), x, y, top - 0.0062, a, DARK);
+      /* lamps at its corners */
+      [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (q) {
+        merge(m, box(0.0014, 0.0014, 0.0014), x + q[0] * hx * 0.96 * c - q[1] * hy * 0.96 * s,
+              y + q[0] * hx * 0.96 * s + q[1] * hy * 0.96 * c, top + 0.0014, 1, '!#fff2c8');
+      });
+    }
+    /* A block of storeys with a lit band round every third of its height. */
+    function block(x, y, hx, hy, h, base, a, col, lit) {
+      mergeTurned(m, box(hx, hy, h / 2), x, y, base + h / 2, a, col);
+      var bands = Math.max(1, Math.round(h / 0.012));
+      for (var i = 0; i < bands; i++) {
+        mergeTurned(m, box(hx * 1.012, hy * 1.012, 0.0011), x, y, base + h * (i + 0.6) / bands, a, lit);
+      }
+    }
+    /* A covered bridge between two points at deck height, on one trestle. */
+    function bridge(x0, y0, x1, y1) {
+      var dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+      if (len < 0.004) return;
+      var c = dx / len, s = dy / len, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, tz = D + SEA_TUBE_R + 0.0006;
+      var dir = [c, s, 0], side = [-s, c, 0], upv = [0, 0, 1];
+      mergeAxes(m, tube(8, SEA_TUBE_R, SEA_TUBE_R, len / 2, false), [mx, my, tz], side, upv, dir, '#c4ccd2');
+      [-1, 1].forEach(function (sd) {
+        mergeAxes(m, box(0.0004, 0.0007, len / 2 * 0.96),
+                  [mx + side[0] * sd * SEA_TUBE_R * 0.98, my + side[1] * sd * SEA_TUBE_R * 0.98, tz + 0.0012],
+                  side, upv, dir, '!#d9b27a');
+      });
+      mergeAxes(m, box(SEA_TUBE_R * 1.2, 0.0012, len / 2), [mx, my, D - 0.0018], side, upv, dir, DARK);
+      var top = D - 0.0012, bot = -SEA_COL_DOWN, hz = (top - bot) / 2;
+      mergeTurned(m, box(0.0022, SEA_TUBE_R * 0.9, hz), mx, my, bot + hz, Math.atan2(s, c), STEEL);
+    }
+
+    /* THE MIDDLE: one wide deck, the shuttle deck on a podium over its
+     * centre, the tower and its neighbours round that. */
+    var MID = 0.105;
+    deck(0, 0, MID, MID, 0, D);
+    var padR = 0.030, padZ = C.padZ;
+    merge(m, box(0.040, 0.040, (padZ - 0.004 - D) / 2), 0, 0, D + (padZ - 0.004 - D) / 2, 1, WHITE);        // podium
+    merge(m, box(0.0405, 0.0405, 0.0012), 0, 0, D + (padZ - D) * 0.45, 1, COOL);
+    merge(m, tube(20, padR * 1.12, padR * 1.12, 0.002, true), 0, 0, padZ - 0.002, 1, DECK);                // the deck
+    merge(m, box(padR * 0.5, padR * 0.07, 0.00003), 0, 0, padZ + 0.00004, 1, PAINT);                       // its cross
+    merge(m, box(padR * 0.07, padR * 0.5, 0.00003), 0, 0, padZ + 0.00004, 1, PAINT);
+    for (var li = 0; li < 12; li++) {
+      var la = li / 12 * Math.PI * 2;
+      merge(m, box(0.0012, 0.0012, 0.0006), Math.cos(la) * padR, Math.sin(la) * padR, padZ + 0.0006, 1, '!#9fe3ff');
+    }
+    /* The tower stands on the side AWAY from the port, so the deck and the
+     * harbour are in front of it and the skyline is behind them. */
+    var th = 0.120 + rnd() * 0.050, tx = -0.066, ty = (rnd() - 0.5) * 0.06;
+    block(tx, ty, 0.020, 0.020, th * 0.72, D, 0, STEEL, COOL);
+    block(tx, ty, 0.013, 0.013, th * 0.28, D + th * 0.72, 0, WHITE, COOL);
+    merge(m, box(0.0008, 0.0008, 0.014), tx, ty, D + th + 0.014, 1, PAINT);                                  // mast
+    merge(m, box(0.0016, 0.0016, 0.0016), tx, ty, D + th + 0.029, 1, '!#ff4a3a');                            // air light
+    var spots = [[-0.07, -0.07], [-0.02, 0.075], [0.07, 0.07], [0.072, -0.068], [-0.075, 0.07], [0.0, -0.078]];
+    spots.forEach(function (sp, i) {
+      if (Math.hypot(sp[0] - tx, sp[1] - ty) < 0.045) return;
+      var h = 0.022 + rnd() * 0.050;
+      block(sp[0], sp[1], 0.014 + rnd() * 0.008, 0.012 + rnd() * 0.008, h, D, 0, i & 1 ? WHITE : STEEL, i % 3 ? WARM : COOL);
+    });
+
+    /* THE OUTER DECKS, on a ring, none in the sector the harbour takes. */
+    var n = 5 + Math.floor(rnd() * 3), gap = 0.62;               // radians either side of +x kept clear
+    var kinds = ['habitat', 'tanks', 'housing', 'green', 'solar', 'housing', 'habitat'];
+    var k0 = Math.floor(rnd() * kinds.length);
+    for (var i = 0; i < n; i++) {
+      var a = gap + (i + 0.5) / n * (2 * Math.PI - 2 * gap) + (rnd() - 0.5) * 0.12;
+      var half = 0.052 + rnd() * 0.018, ring = 0.245 + rnd() * 0.045;
+      var x = Math.cos(a) * ring, y = Math.sin(a) * ring, kind = kinds[(k0 + i) % kinds.length];
+      deck(x, y, half, half, a, D);
+      bridge(Math.cos(a) * MID * 1.02, Math.sin(a) * MID * 1.02, Math.cos(a) * (ring - half), Math.sin(a) * (ring - half));
+      if (kind === 'habitat') {
+        seaCityDome(m, x, y, D, half * 0.78, half * 0.50, GLASS);
+        merge(m, tube(14, half * 0.80, half * 0.80, 0.0012, false), x, y, D + 0.0014, 1, WARM);
+      } else if (kind === 'green') {
+        seaCityDome(m, x, y, D, half * 0.80, half * 0.34, GREEN);
+        merge(m, tube(14, half * 0.82, half * 0.82, 0.0010, false), x, y, D + 0.0012, 1, '!#c8ffb0');
+      } else if (kind === 'tanks') {
+        [[-0.4, -0.4], [0.4, -0.4], [0, 0.42]].forEach(function (q) {
+          merge(m, tube(12, half * 0.30, half * 0.30, 0.011, true), x + q[0] * half, y + q[1] * half, D + 0.011, 1, WHITE);
+          merge(m, tube(12, half * 0.305, half * 0.305, 0.0008, false), x + q[0] * half, y + q[1] * half, D + 0.016, 1, RUST);
+        });
+        merge(m, box(0.0012, 0.0012, 0.012), x, y, D + 0.012, 1, PAINT);
+        merge(m, box(0.0014, 0.0014, 0.0014), x, y, D + 0.025, 1, '!#ff4a3a');
+      } else if (kind === 'solar') {
+        for (var r = -2; r <= 2; r++) {
+          mergeAxes(m, box(half * 0.80, half * 0.13, 0.0005), [x, y + r * half * 0.36, D + 0.004],
+                    [1, 0, 0], [0, 0.94, 0.34], [0, -0.34, 0.94], PANEL);
+        }
+      } else {
+        [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]].forEach(function (q, j) {
+          block(x + q[0] * half, y + q[1] * half, half * 0.30, half * 0.26, 0.012 + rnd() * 0.022, D, a, j & 1 ? WHITE : STEEL, WARM);
+        });
+      }
+    }
+
+    /* THE HARBOUR, toward the port: a low quay at the water for the boats,
+     * two breakwater arms out from it making a basin, sheds and a crane,
+     * and a ramp down to it from the middle. */
+    var Q = C.quay, qz = 0.004;                                    // the quay's deck, 4 m over the water
+    merge(m, box(0.050, 0.085, 0.0035), Q - 0.050, 0, qz - 0.0035, 1, DECK);
+    [[-0.085, -0.07], [-0.085, 0.07], [-0.015, -0.07], [-0.015, 0.07]].forEach(function (q) {
+      merge(m, box(0.005, 0.005, (qz + SEA_COL_DOWN) / 2), Q + q[0], q[1], (qz - SEA_COL_DOWN) / 2, 1, STEEL);
+    });
+    merge(m, box(0.0015, 0.085, 0.0010), Q - 0.0015, 0, qz + 0.0010, 1, PAINT);                             // the quay's edge
+    [-1, 1].forEach(function (sd) {
+      /* an arm each side, angled in, awash like the pontoons */
+      mergeTurned(m, box(0.060, 0.006, 0.0045), Q + 0.012, sd * 0.118, 0.0005, -sd * 0.42, PONTOON);
+      merge(m, box(0.0016, 0.0016, 0.004), Q + 0.066, sd * 0.094, 0.008, 1, sd > 0 ? '!#57ff8a' : '!#ff4a3a');  // harbour lights
+      block(Q - 0.060, sd * 0.050, 0.022, 0.022, 0.012, qz, 0, sd > 0 ? RUST : STEEL, WARM);                 // sheds
+    });
+    merge(m, box(0.003, 0.003, 0.012), Q - 0.012, 0.074, qz + 0.012, 1, PAINT);                             // crane
+    mergeAxes(m, box(0.026, 0.0012, 0.0012), [Q + 0.006, 0.070, qz + 0.026],
+              [0.90, -0.14, 0.41], [0.15, 0.99, 0], [-0.41, 0.06, 0.91], PAINT);
+    /* the ramp from the middle deck down to the quay */
+    var r0 = MID, r1 = Q - 0.100, rl = Math.hypot(r1 - r0, D - qz);
+    mergeAxes(m, box(rl / 2, 0.008, 0.0012), [(r0 + r1) / 2, 0, (D + qz) / 2 - 0.0012],
+              [(r1 - r0) / rl, 0, (qz - D) / rl], [0, 1, 0], [(D - qz) / rl, 0, (r1 - r0) / rl], DARK);
+    return (SEA_CITY_CACHE[v] = m);
+  }
+  /* Drawn by main.js with the rig, on Sim.seaCityBasis's frame. */
+  function drawSeaCity(ctx, cam, basis, seed, sunDir, tint) {
+    if (!basis) return false;
+    var fr = { pos: basis.pos, right: basis.toPort, up: basis.left, fwd: basis.up };
+    paintPart(ctx, cam, fr, seaCityMesh(seed), SEA_MESH_SCALE, sunDir, tint);
+    return true;
+  }
+
   /* ONE PETAL, in its hinge's frame: x along the hinge (the drum's
    * tangent), y radially OUT, z up; the hinge line through the origin.
    * Closed, it is an eighth of a flattened dome of radius R and rise h
@@ -26130,7 +26321,7 @@
     HOLO_BRACKET: HOLO_BRACKET,
     drawHullModel: drawHullModel,
     drawStationModel: drawStationModel,
-    drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
+    drawSeaCity: drawSeaCity, seaCityMesh: seaCityMesh, drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
     berthDressing: berthDressing, WAY_HALF_M: WAY_HALF_M, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
