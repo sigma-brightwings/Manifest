@@ -40,6 +40,118 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
+
+- **In a bay with a force field for a door, she now stands in the bay.** The
+  place marked for her there is the field itself, hung in the doorway, and
+  she was stood in the middle of it: half in, half out, with the door frame
+  through her stand. She comes in through the doorway and on to a stand
+  beside the bay's side wall, 130 m or more past the door. Every ring, spine,
+  cylinder, skimmer, refinery and fab station, 222 berths in all. Where the
+  bay's floor is down a wall from its door she comes in level and then down.
+- The stand, its covered walkway or lift, the camera and the ships of others
+  go with her. Ships are sent to the berths they were sent to before, but for
+  large ones at the smallest spine stations, which have one more to use.
+- Walkways are now at stations from 1.5 to 2.7 km in radius (they were from
+  about 1.8 to 2.6), at all of these but the rings. A ring's bay is a wedge
+  with no square wall to build one to, so its small berths have the lift.
+- **Saves:** unaffected. A ship saved in one of these berths is in the same
+  berth, on its new stand.
+
+### Fixed (2027-01-01, ground port bays are lit by their own lamps)
+
+- **Doors and walls in a ground port's bay are no longer black on one side.**
+  Looking down into the bay from above the street, everything in it was lit
+  by the sun, hundreds of metres underground, and whatever faced away from
+  it went dark. Below the street the bay's lamps light it now, every side
+  alike, and the stripes, numbers and window rows can be read.
+- The town above the street, stations in orbit and the 2D fallback are as
+  they were.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, ground port bays have doors that shut)
+
+- **Every bay under a ground port is the size of its doors, and its doors
+  close.** The pads, runways and mountain sites had bays cut up to 2.6 times
+  as high as their doors, and the doors themselves stood beside the opening
+  when they were meant to be shut, so you looked from one berth into the
+  next. All 63 bays now shut edge to edge and open clear.
+- **Heavy bays have their own doors back.** They were closed by plain grey
+  slabs standing at the wrong depth in the bay; the real pair, with its
+  stripes and warning lights, does the job now.
+- Neighbouring heavy and small doors no longer carry off each other's plates.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, station bays open as wide as their doors)
+
+- **The launch hatch on a ring station is the size of its doors again.** One
+  long piece of its frame was taken for part of a door, so the hole was cut
+  2.2 times as long as the doors, and slabs of roof slid off with them. The
+  skimmer stations, the large yard and the large Syndicate refinery had the
+  same fault. The approach, the lift and the berths have not moved.
+- Tanks and masts that stood clear of the false hole stand nearer the bay on
+  those stations.
+- **Saves:** unaffected.
+
+### Added (2026-12-31, engineers see to the faults)
+
+- **An engineer aboard finds damage and mends it without being told.** Each
+  takes a fault nobody else is on, life support first and then the worst,
+  says which room it is in, and says when it is patched. Two engineers do two
+  at once. If you are on that deck you see them walk over and stand at it.
+- **A better one is quicker,** both to notice (65 seconds at the lowest
+  rating, 25 at the highest) and to mend: a steady hand works at about your
+  own pace, the best half as fast again. They use no parts.
+- They stop where your own hands stop, at 30% of the fault, and a yard does
+  the rest. A fault you are working on stays yours. Anybody out on the hull or
+  left behind mends nothing.
+- **Saves:** unaffected. Who is at which fault is not saved; after a load
+  they notice it again.
+
+### Added (2026-12-31, ships blow up)
+
+- **A ship that dies comes apart.** Her own hull, in her own plating and
+  paint, is cut into about a dozen pieces along ragged seams and thrown
+  outward, tumbling, with the torn edges glowing and cooling. Traffic,
+  pirates, wingmen and pods all go this way. The plates and salvage that
+  could be scooped before are still there among them.
+- **And goes up in fire.** A flash, a boiling ball of burning gas cooling
+  from white to soot, a thin shell running ahead of it, embers, and a few
+  late pops. Bigger ships burn bigger and longer. It sits in the scene: hulls
+  and worlds hide it. Without WebGL the canvas draws a plainer version.
+- **You see your own.** When your ship is lost the camera stays with the wreck
+  for six seconds before going to the new one; Space, Enter or Escape ends it
+  after the first. The respawn itself is unchanged and as immediate as it was.
+- **Hitting the ground too hard leaves wreckage,** not a whole ship tinted
+  red. B still gets you another.
+- Debris plates are no longer bigger than the ship they came off, and are
+  burnt instead of pale grey.
+- **Saves:** unaffected. Wrecks are not saved.
+
+### Changed (2026-12-31, surveying is a living)
+
+- **Survey data and charts sell at any desk,** whatever system they are of.
+  They used to sell only in their own, and half of all systems have no port:
+  the wild ones, where the charts are worth most.
+- **Both offices pay 1.8 times what they did.** The best three worlds of a
+  system, mapped and sold to both, now come to about 42,000 cr at the median,
+  level with a good 64 t cargo run. Survey contracts went up to match.
+  Standing is earned at the same rate as before.
+- **The Cartographers buy magnetic maps and weather records** with the chart.
+  Weather is paid by the season, so a world is worth coming back to.
+- **A folio bonus:** publishing the last planet of a system pays a quarter
+  again of what its planets' charts are worth, once a system.
+- The SURVEY page shows what everything on file would fetch.
+- **Saves:** kept. Anything mapped and unsold sells at the new rates, magnetic
+  and weather data already recorded included.
+
+### Added (2026-12-31, drones and crewed pods from orbit on one key)
+
+- **`N` in orbit over your claim drops a mining drone, `Shift+N` sends the
+  crewed pod** to found an outpost, each to the best ground your survey has
+  read. Both could already go down from orbit, but only by pinning a cell on
+  the survey map; that is still how to choose the ground or set a drop pip.
+- **Saves:** unaffected.
 ### Added (2026-12-29, sea terminals off the land cities)
 
 - **Cities near the sea have a sea terminal of their own.** A new sea platform

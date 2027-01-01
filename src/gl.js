@@ -3679,6 +3679,7 @@
     'uniform float uIndoors;',
     'uniform vec3 uSkyFill;',     // the ground sky's light, as ambient; 0 off the ground
     'uniform float uSunK;',       // how much direct sun gets through the weather overhead; 1 off the ground
+    'uniform vec3 uBay;',         // street height km, fill, sun left: GL.setBayLit
     'uniform float uSheen;',      // a sun highlight, 0..1 (GL.setSheen); 0 for everything that never asked
     /* Whole-mesh opacity, multiplied into the per-face alpha. 1.0 is the
      * default and the opaque path short-circuits on it, so a hull costs one
@@ -3905,12 +3906,15 @@
     '    else if (vMat > 0.5 && vQuad.z > 0.0) sEm = surfMat(vMat, vQuad, uSurf.y, uSurf.z, base);',
     '    else sEm = surfDetail(sP, sN, min(uIndoors, 1.0), uSurf.y, uSurf.z, uSurfT, uSurfK.x, step(1.5, uSurf.x), base);',
     '  }',
-    '  vec3 lit = base * (0.26 + 0.70 * lam * uSunK);',
+    /* Under the street the bay's lamps, instead of the sky and the
+     * weather and not on top of them: there is no sky down there. */
+    '  bool bay = vLoc.z < uBay.x;',
+    '  vec3 lit = base * (0.26 + 0.70 * lam * (bay ? uBay.z : uSunK));',
     /* SKY FILL (2026-11-02): under a daylit ground sky the shade side of a
      * structure is lit by the sky, not black - a sea platform's domes,
      * backlit against the sun, went near-black over a bright sea. Outdoors
      * only (the mix with `dim` below takes it away indoors). */
-    '  lit += base * uSkyFill;',
+    '  lit += base * (bay ? vec3(uBay.y) : uSkyFill);',
     '  if (uLampK > 0.0) {',
     '    vec3 hn = normalize(vLN) * nSign;',
     '    float fl = 0.0;',
@@ -4632,7 +4636,7 @@
       meshUni = uniforms(gl, meshProg, ['uModelRel', 'uRot', 'uScale',
                                         'uRight', 'uUp', 'uFwd', 'uFlen',
                                         'uCenterPx', 'uViewportPx', 'uSunDir',
-                                        'uNear', 'uInvLogRange', 'uIndoors', 'uSkyFill', 'uSheen', 'uSunK',
+                                        'uNear', 'uInvLogRange', 'uIndoors', 'uSkyFill', 'uSheen', 'uSunK', 'uBay',
                                         'uGlow', 'uWind',
                                         'uAlpha', 'uCut', 'uCutR', 'uCutRim',
                                         'uCutBand', 'uCutUp', 'uCutCap',
@@ -5340,6 +5344,28 @@
    * platform's domes, render.js drawSeaDomes); 0 for everything else. */
   var sheenFlag = 0;
   GL.setSheen = function (k) { sheenFlag = k > 0 ? k : 0; };
+
+  /* LIT BY THE BAY, NOT THE SUN (2027-01-01), for the meshes queued while
+   * it is set: what a ground port has under the street, seen down through
+   * the cutaway from above it. The eye is out in the daylight, so the port
+   * is lit as an outside, and a door hundreds of metres underground took
+   * the sun's direction: one face of it bright and the back of the same
+   * door 0.26 of its paint, which on dark plate is black. The bay has lamps.
+   * So most of the light is theirs and comes from no side in particular
+   * (BAY_FILL), and a little is left directional (BAY_SUN) or a door and
+   * its edges run into one flat shape. Between them a face is 0.86 to
+   * 1.03 of its paint whichever way it is turned, which is what the sun
+   * gives the side it is on (0.96), so neither side reads as the back.
+   *
+   * A HEIGHT and not a yes or no: it was the doors alone for an hour, and
+   * the walls round them stayed black. The walls are one mesh with the town
+   * over them, which does stand in the sun, so the shader has to be told
+   * where the street is: `z`, km up the port's own axis, null for off. */
+  var BAY_FILL = 0.60, BAY_SUN = 0.25;
+  /* Lower than anything is: the plain daylight every other mesh has. */
+  var BAY_OFF = -1e9;
+  var bayLitZ = null;
+  GL.setBayLit = function (z) { bayLitZ = typeof z === 'number' && isFinite(z) ? z : null; };
   /* A hull's flood lamps, for the meshes queued while it is set: 24
    * floats, six of x, y, z and reach in the MESH'S OWN UNITS (render.js
    * hullLampUniform), or null. Scaled to km at the draw, where the mesh's
@@ -5432,6 +5458,7 @@
                       * them is being looked at from within. */
                      indoors: indoorsFlag,
                      sheen: sheenFlag,
+                     bayZ: bayLitZ,
                      lamps: lampFlag,
                      surf: surfFlag,
                      /* Relative to the eye here, in doubles, for the same
@@ -7191,6 +7218,7 @@
       var fill = groundSky && groundSky.fill;
       gl.uniform3f(meshUni.uSkyFill, fill ? fill[0] : 0, fill ? fill[1] : 0, fill ? fill[2] : 0);
       gl.uniform1f(meshUni.uSunK, (groundSky && groundSky.over) ? groundSky.over.sunK : 1);
+      gl.uniform3f(meshUni.uBay, typeof m.bayZ === 'number' ? m.bayZ : BAY_OFF, BAY_FILL, BAY_SUN);
       /* m.cam: this loop has no `cam` of its own, and until the canopy
        * wells (2026-10-31) nothing queued a mesh with a box to find out. */
       if (m.box) uploadBox(meshUni, m.box, m.cam);

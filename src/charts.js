@@ -87,7 +87,31 @@
    * the far rim is about 4,700 cr and the very best sheet in the galaxy is
    * about 8,400 - comfortably under the 16,000 a fully mapped rich world's
    * assay pays. */
-  var CHART_BASE = 3600;          // cr for a whole unmapped Earth on the frontier
+  /* 3600 until 2026-12-31: raised with the assay's rate and by the same
+   * factor (survey.js BUY_RATE has the measurement), so which of the two a
+   * given world is good for is unchanged - every figure above is 1.8 times. */
+  var RAISE = 1.8;
+  var CHART_BASE = 3600 * RAISE;  // cr for a whole unmapped Earth on the frontier
+
+  /* ---- the other two instruments (2026-12-31) ----------------------------
+   * A magnetometer is 4,200 cr and the weather instruments run to 21,000,
+   * both draw real maps, and nobody bought either. The Cartographers print
+   * them on the same sheet. Paid on the ground each has read, like the chart
+   * itself; less than the chart, since a pilot can land without them. The
+   * weather is by SEASON, a quarter of it each, because four seasons are four
+   * visits, and that is what the higher figure is for.
+   * Less particular about novelty than the chart: a system that has been
+   * charted for a century has not had its field read. */
+  var MAG_BASE = 2400;            // cr for the field of a whole Earth
+  var MET_BASE = 5600;            // cr for its weather, all four seasons
+  var EXTRA_NOVELTY = 0.4;        // the least new either can be
+
+  /* THE FOLIO (2026-12-31). Every planet of a system in the record - planets,
+   * not the forty moons - is worth more to them than its sheets, because it
+   * can be sold as one book. Once a system, a quarter again of what its
+   * planets' whole sheets are worth. */
+  var FOLIO_COV = 0.9;            // of a planet, before it counts as done
+  var FOLIO_FRAC = 0.25;
   var COV_POWER = 1.5;            // a half-mapped world is not half a sheet
   var COV_FLOOR = 0.15;           // below this there is no sheet to sell
   var REF_RAD_KM = 6371;          // a sheet's size reference
@@ -241,9 +265,31 @@
 
   /* ---- the price -------------------------------------------------------- */
 
-  /* What the Cartographers would pay for the unpublished part of this
-   * record. No age term, deliberately. */
+  /* The field and the weather on a record that they have not had, as shares
+   * of a whole one. The same floor to begin with as a sheet has. */
+  function freshMag(rec) {
+    var c = rec.covM || 0;
+    return c >= COV_FLOOR ? Math.max(0, c - (rec.pubM || 0)) : 0;
+  }
+  function freshMet(rec) {
+    var Sv = global.Survey, c = Sv && Sv.metSpan ? Sv.metSpan(rec) : 0;
+    return c >= COV_FLOOR / 4 ? Math.max(0, c - (rec.pubW || 0)) : 0;
+  }
+  function extras(rec, tgt, sys, galaxy, star) {
+    var m = freshMag(rec), w = freshMet(rec);
+    if (!(m > 0.01) && !(w > 0.01)) return 0;
+    var px = (MAG_BASE * (m > 0.01 ? m : 0) + MET_BASE * (w > 0.01 ? w : 0)) * sizeOf(tgt) *
+             Math.max(EXTRA_NOVELTY, noveltyOf(galaxy, star, sys)) * reachOf(galaxy, star);
+    return Math.round(px / 10) * 10;
+  }
+  /* What the Cartographers would pay for everything on this record they have
+   * not had: the sheet, and the field and the weather with it. */
   function value(rec, sys, galaxy, star) {
+    var Sv = global.Survey, tgt = Sv && rec ? Sv.targetFor(sys, rec) : null;
+    return tgt ? sheetValue(rec, sys, galaxy, star) + extras(rec, tgt, sys, galaxy, star) : 0;
+  }
+  /* The unpublished part of the sheet alone. No age term, deliberately. */
+  function sheetValue(rec, sys, galaxy, star) {
     var Sv = global.Survey;
     if (!Sv || !rec) return 0;
     var fresh = unpublished(rec);
@@ -260,38 +306,59 @@
     return Math.round(px / 10) * 10;
   }
 
-  /* Everything in THIS system with sheet the Cartographers have not had,
-   * each with what it pays and what publishing it costs with the Guild. */
+  /* How a system's book stands: its planets, how many are in the record, and
+   * what the folio pays when the last one is. */
+  function folio(G, sys, galaxy, star) {
+    var id = (star && star.id) || 'sys', done = 0, sum = 0;
+    var planets = (sys && sys.bodies || []).filter(function (b) { return b.kind === 'planet'; });
+    planets.forEach(function (b) {
+      var rec = (G.surveys || {})[id + ':' + b.id];
+      if (published(rec) >= FOLIO_COV) done++;
+      sum += CHART_BASE * sizeOf(b);
+    });
+    return { of: planets.length, done: done, paid: !!(G.carto && G.carto.folios && G.carto.folios[id]),
+             pay: Math.round(sum * noveltyOf(galaxy, star, sys) * reachOf(galaxy, star) * FOLIO_FRAC / 10) * 10 };
+  }
+
+  /* Everything you hold with something on it the Cartographers have not had,
+   * each with what it pays and what publishing it costs with the Guild. From
+   * any system, as the Guild's desk is (survey.js saleable has the why), and
+   * the ones from elsewhere priced once an hour of game time likewise: a
+   * sheet does not go off, but ports and flags move. */
   function offers(G, sys, galaxy) {
     var Sv = global.Survey;
     if (!Sv || !G || !sys) return [];
-    var here = (G.here && G.here.id) || 'sys';
-    var star = (galaxy && galaxy.byId) ? galaxy.byId[here] : G.here;
-    var out = [];
+    var here = (G.here && G.here.id) || 'sys', hour = Math.floor((G.t || 0) / 3600), far = G._chFar;
+    var out = [], away = [], fresh = !far || far.of !== G.surveys || far.here !== here || far.hour !== hour;
     Object.keys(G.surveys || {}).forEach(function (k) {
-      var rec = G.surveys[k];
+      var rec = G.surveys[k], hers = here === rec.star;
+      if (!hers && !fresh) return;
       Sv.migrateRec(rec);
-      if (rec.star !== here) return;
-      var price = value(rec, sys, galaxy, star);
+      var s = Sv.sysOf(G, sys, rec.star);
+      if (!s) return;
+      var star = (galaxy && galaxy.byId) ? galaxy.byId[rec.star] : G.here;
+      var price = value(rec, s, galaxy, star);
       if (!(price > 0)) return;
-      var tgt = Sv.targetFor(sys, rec);
-      out.push({
-        rec: rec, key: k, target: tgt,
+      var tgt = Sv.targetFor(s, rec);
+      (hers ? out : away).push({
+        rec: rec, key: k, target: tgt, away: hers ? null : ((star && star.name) || rec.star),
         name: (tgt && tgt.name) || k,
         price: price,
         cov: sheetCov(rec),
         was: published(rec),
-        guild: guildCost(tgt, sys),
-        ore: oreInterest(tgt, sys),
+        guild: guildCost(tgt, s),
+        ore: oreInterest(tgt, s),
         frontier: frontierOf(galaxy, star) 
       });
     });
+    if (fresh) far = G._chFar = { of: G.surveys, here: here, hour: hour, list: away };
+    out = out.concat(far.list);
     out.sort(function (a, b) { return b.price - a.price; });
     return out;
   }
 
   /* The one the desk would act on: the world your nav is locked to if it
-   * has a sheet to sell, else the best-paying one here. The same rule the
+   * has a sheet to sell, else the best-paying one you hold. The same rule the
    * claim row follows, for the same reason - publishing is a per-world
    * decision and a desk that published everything at once would be taking
    * it for you. */
@@ -300,7 +367,7 @@
     if (!list.length) return null;
     if (G.navTarget && G.navTarget.kind === 'body') {
       for (var i = 0; i < list.length; i++) {
-        if (list[i].target && list[i].target.id === G.navTarget.id) return list[i];
+        if (!list[i].away && list[i].target && list[i].target.id === G.navTarget.id) return list[i];
       }
     }
     return list[0];
@@ -310,22 +377,20 @@
   function why(G, sys, galaxy) {
     var Sv = global.Survey;
     if (!Sv) return 'no survey instrument aboard';
-    var here = (G.here && G.here.id) || 'sys';
     var any = false, part = 0, allPub = false;
     Object.keys(G.surveys || {}).forEach(function (k) {
       var rec = G.surveys[k];
-      if (rec.star !== here) return;
       any = true;
       part = Math.max(part, sheetCov(rec));
       if (sheetCov(rec) >= COV_FLOOR && unpublished(rec) <= 0.01) allPub = true;
     });
-    if (!any) return 'nothing of this system mapped yet';
+    if (!any) return 'nothing mapped yet';
     if (part < COV_FLOOR) {
       return 'a sheet starts at ' + Math.round(COV_FLOOR * 100) + '% of a world - ' +
-             'best here is ' + Math.round(part * 100) + '%';
+             'your best is ' + Math.round(part * 100) + '%';
     }
-    if (allPub) return 'every sheet you hold here is already in the record';
-    return 'nothing here they have not got';
+    if (allPub) return 'every sheet you hold is already in the record';
+    return 'nothing on file they have not got';
   }
 
   /* The faction whose capital is nearest, for the frontier nod. */
@@ -411,9 +476,9 @@
     var rec = (G.surveys || {})[key];
     if (!rec) return { ok: false, why: 'no survey of that' };
     Sv.migrateRec(rec);
-    var here = (G.here && G.here.id) || 'sys';
-    if (rec.star !== here) return { ok: false, why: 'that survey is of another system' };
-    var star = (galaxy && galaxy.byId) ? galaxy.byId[here] : G.here;
+    sys = Sv.sysOf(G, sys, rec.star);
+    if (!sys) return { ok: false, why: 'nobody here can place that system' };
+    var star = (galaxy && galaxy.byId) ? galaxy.byId[rec.star] : G.here;
     var price = value(rec, sys, galaxy, star);
     if (!(price > 0)) return { ok: false, why: why(G, sys, galaxy) };
 
@@ -421,15 +486,31 @@
     var cost = guildCost(tgt, sys);
     var M = global.Missions;
 
-    rec.pubCov = sheetCov(rec);
+    /* A sheet too thin to sell is not marked as sold by the field that went
+     * in without it. */
+    if (sheetValue(rec, sys, galaxy, star) > 0) rec.pubCov = sheetCov(rec);
+    if (freshMag(rec) > 0.01) rec.pubM = rec.covM;
+    if (freshMet(rec) > 0.01) rec.pubW = Sv.metSpan(rec);
+    G._chFar = null;
     if (G.ship) G.ship.credits += price;
 
-    var up = cartoCredit(G, price);
+    /* The ledger is kept in the money of before the raise (RAISE): a point
+     * is still one good frontier world, and a career that had filed ten
+     * points' worth has not suddenly filed five. */
+    var up = cartoCredit(G, price / RAISE);
     if (cost > 0 && M && M.bumpStanding) M.bumpStanding(G, 'guild', -cost);
     var nod = frontierNod(G, galaxy, star, key);
 
+    var book = folio(G, sys, galaxy, star), bonus = 0;
+    if (book.of > 0 && book.done === book.of && !book.paid && book.pay > 0) {
+      G.carto = G.carto || { paid: 0, given: 0, frontier: {} };
+      (G.carto.folios = G.carto.folios || {})[rec.star] = 1;
+      bonus = book.pay;
+      if (G.ship) G.ship.credits += bonus;
+    }
+
     var res = {
-      ok: true, price: price, guild: cost, carto: up,
+      ok: true, price: price, folio: bonus, guild: cost, carto: up,
       name: (tgt && tgt.name) || key,
       cov: rec.pubCov, nod: nod
     };
@@ -438,6 +519,7 @@
       if (up > 0) line += ', +' + up + ' with the Cartographers';
       if (cost > 0) line += '. The Guild has noticed (-' + cost + ')';
       if (nod && nod.up > 0) line += '. ' + (nod.fac.name || nod.fac.id) + ' is pleased (+1)';
+      if (bonus > 0) line += '. That is every planet of ' + ((star && star.name) || 'the system') + ': ' + bonus + ' cr more for the folio';
       hooks.say(line, 6);
     }
     return res;
@@ -457,6 +539,8 @@
     sizeOf: sizeOf, knownness: knownness, noveltyOf: noveltyOf,
     frontierOf: frontierOf, reachOf: reachOf,
     oreInterest: oreInterest, mindFrac: mindFrac, guildCost: guildCost,
+    MAG_BASE: MAG_BASE, MET_BASE: MET_BASE, FOLIO_COV: FOLIO_COV, FOLIO_FRAC: FOLIO_FRAC, RAISE: RAISE,
+    folio: folio, sheetValue: sheetValue,
     value: value, offers: offers, pick: pick, why: why,
     nearestPower: nearestPower,
     cartoCredit: cartoCredit, frontierNod: frontierNod, publish: publish

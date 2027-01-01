@@ -223,8 +223,11 @@
    * (Survey.sell): what the client bought is a copy. */
 
   var SURVEY_DEADLINE = 12 * 86400;
-  var SURVEY_CR_PER_POINT = 95;         // per percent of the world
-  var SURVEY_FLOOR = 2600;
+  /* 95 and 2,600 until 2026-12-31: raised as the desks' own rates were
+   * (survey.js BUY_RATE), or a contract to map a world would have become the
+   * poor way to be paid for mapping it. */
+  var SURVEY_CR_PER_POINT = 170;        // per percent of the world
+  var SURVEY_FLOOR = 4600;
 
   var SURVEY_WHY = [
     'A consortium is deciding whether this rock is worth a claim and will not pay for an opinion.',
