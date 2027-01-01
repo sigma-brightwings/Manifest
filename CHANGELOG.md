@@ -238,6 +238,47 @@ Unaffected. Nothing new is saved and the save version is unchanged (6).
 Nothing new is saved and the save version is unchanged (6). The old
 equipment ids still load and still mean the same guns.
 
+### Added (2027-01-01, ships with something to do)
+
+- **Ships in the roads are alive.** Most ships you ever see are waiting for a
+  berth, and they used to hang there like cut-outs. Now they shift their
+  station under their own drives, move over if you are about to pass too
+  close (and may tell you what they think of it), and clear out when there is
+  shooting nearby. Some turn to look when you come in close.
+- **Captains show what they think of you.** One who is fond of you rocks her
+  wings as you pass. One you have wronged, or whose flag has a price on you,
+  edges off and keeps her nose on you.
+- **It depends who she is.** Every rule reads the captain's own temper: the
+  nervous go early and go far, the brave stay put.
+- **Patrols move on.** A patrol that had read your papers used to sit off your
+  beam until you docked. Now she looks over another ship or two, then goes
+  back to her beat. The contacts panel says which.
+- **Attackers circle you** at their gun range with their noses on you, where
+  they used to stop dead at six kilometres. Crossing you makes them a little
+  harder to hit, and their own shooting a little worse.
+- Timetables, berths and markets are untouched: a ship is always back on her
+  timetable before her berth comes free.
+- **Saves:** existing careers carry on. None of this is saved.
+
+### Added (2027-01-01, hands for the ship beside you)
+
+- **Hire for a ship you aren't flying.** With another ship of yours berthed
+  at the same port, the shipyard's CREW tab asks at the top which one you are
+  hiring for, and everything on the page is then about her: who she has, what
+  she still wants, and who will sign. The FLEET tab has HIRE CREW FOR HER on
+  each ship berthed with you, and someone you talk into signing in the
+  concourse asks which ship.
+- **Move a hand across.** Anyone aboard one of them can change ships from the
+  same page, free.
+- The tutorial's wording follows: her pilot no longer has to be signed from
+  her own deck.
+
+### Fixed (2027-01-01)
+
+- **A new hand isn't owed for days before signing on.** A ship's wage clock is
+  brought up to date when somebody joins her.
+- **Saves:** existing careers carry on.
+
 ### Changed (2026-12-31, the yard has a window of its own)
 
 The yard was the lower right of the F5 ship page: a narrow list in small

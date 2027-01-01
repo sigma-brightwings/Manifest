@@ -12400,6 +12400,12 @@
       try { global.Aggression.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
       catch (e) { if (global.console) console.error(e); }
     }
+    /* And what the rest of them do with themselves (shiplife.js,
+     * 2027-01-01): after the fights, since a fight is what they run from. */
+    if (global.ShipLife && !G.paused) {
+      try { global.ShipLife.update(G.sys, G, G.t, G.lastDtSim || 0, HOOKS); }
+      catch (e) { if (global.console) console.error(e); }
+    }
     /* A ship on your wing fires the guns fitted to her (wingfight.js,
      * 2026-12-28). After Aggression.update, so the strangers' fire and
      * hers are dealt in one order every frame, and after Wing.sync above,
@@ -22600,7 +22606,13 @@
         npcScene.roster = dkey;
         return npcScene;
       }
-      /* Rebuilt when you sign somebody on: they leave the hall. */
+      /* Rebuilt when you sign somebody on: they leave the hall. Onto any
+       * ship of yours on this clamp (2027-01-01, crew.js berthed), so the
+       * hands of the ones you are not flying count here too. */
+      if (Crew && Crew.berthed) {
+        Crew.berthed(G).slice(1).forEach(function (sh) { Crew.aboard(sh).forEach(function (c) { signed.push(c.id || c.name); }); });
+        roster = signed.join(',');
+      }
       if (npcScene && npcScene.plan === plan && npcScene.roster === roster) return npcScene;
       var port = G.sys && G.sys.byId ? G.sys.byId[plan.portId] : null;
       npcScene = NpcM.stationScene(plan, port, G.sys, {
@@ -31059,6 +31071,7 @@
         : spec.questioning ? (spec.mode === 'inspect' ? 'HEAVE TO ORDERED' : 'answering an alarm')
         : scanningYou(spec) ? 'SCANNING YOU'
         : spec.escorting ? 'escorting'
+        : spec.mode === 'errand' && global.ShipLife ? global.ShipLife.words(spec)
         : spec.kind === 'police' ? 'inspecting'
         /* Not everything awake is an escort: the old last word was. */
         : spec.kind === 'tug' || spec.kind === 'tender' ? 'standing by'
