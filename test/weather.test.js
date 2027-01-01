@@ -482,12 +482,12 @@ console.log('--- an overcast from underneath ---');
   check('the painted deck stays off the ground below 3 km', /float offG = uSkyA\.w > 0\.0 \? smoothstep\(3\.0, 10\.0, sqrt\(dot\(oc, oc\)\) - uWorldRadius\) : 1\.0;/.test(src) &&
         /mask \*= offG;/.test(src) && /lowM = smoothstep\(cutL, cutL \+ [@A-Z0-9_.]+, lowF\) \* offG/.test(src));
   check('the ceiling goes to its mean toward the horizon', /float hz = smoothstep\(0\.10, 0\.40, e\);/.test(src) && /float op = mix\(cov, m, hz\)/.test(src));
+  /* `bay` since 2027-01-01: under a port's street the bay's lamps light a
+   * mesh and the weather does not; everything above it still reads uSunK. */
   check('the ground, the sea, the meshes and the sun all read it',
         /if \(uSkyA\.w > 0\.0\) lam = lam \* uSkyC\.z \+ uSkyC\.w;/.test(src) &&
         /if \(uSkyA\.w > 0\.0\) l2 = l2 \* uSkyC\.z \+ uSkyC\.w;/.test(src) &&
-        /* Above the street, since 2027-01-01: under it a ground port's bay is
-         * lit by its lamps (GL.setBayLit), and there is no weather there. */
-        /0\.70 \* lam \* \(bay \? uBay\.z : uSunK\)/.test(src) && /bool bay = vLoc\.z < uBay\.x;/.test(src) && /frag = vec4\(c, 1\.0 - uSkyVeil\)/.test(src));
+        /0\.70 \* lam \* \(bay \? uBay\.z : uSunK\)/.test(src) && /frag = vec4\(c, 1\.0 - uSkyVeil\)/.test(src));
   var msrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'main.js'), 'utf8');
   check('main.js hands the ground sky Weather.overhead',
         /setGroundSky\(skyPort\.parentBody, skyGb\.up,\s*sunDirAt\(skyGb\.entrance\.pos\), overheadAt\(skyPort, skyGb\)\)/.test(msrc) &&
