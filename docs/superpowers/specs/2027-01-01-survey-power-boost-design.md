@@ -297,6 +297,8 @@ and the changelog now states what was measured instead of a bound.
 Changing to 0.5 is one number in `src/survey.js`; the real-ships table
 below would need flying again.
 
+*Decided 2027-01-01 by the owner, shown both figures: the cap stays at 0.7.*
+
 ### Real ships
 
 Orbits to 90%, mean of polar and inclined-60 orbits at 1.3 R over the six
