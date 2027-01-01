@@ -59,6 +59,24 @@ hulls, crew, fleet, industry, and the crate shelf where there is one.
   price, then its figures. A cursor walks it: `↑` `↓`, `PgUp` `PgDn`,
   `Home` `End`, and the wheel; `Enter` does what a click does; `←` `→` or
   `Tab` and `Shift`+`Tab` change tab. Clicks work as they did.
+- **`Enter` presses a row you chose, and no other.** The cursor is gold on
+  a row you put it on, with an arrow, a page key or the pointer. Where the
+  window put it (as it opens, on the top of a tab you turned to) or where
+  the list changed under it (a repair done, a hand hired, a ship's rows
+  folded away by an order) it is pale: `Enter` then says which row it is
+  on, and the next `Enter` presses it. The first row of every tab is a
+  repair, a bounty or a bribe, and as first built `B` then `Enter` paid
+  it. When rows are added above the row you chose, the cursor goes with
+  its row.
+- **What the yard says is in the window:** sold, bought, not enough
+  credits, why a row will not press, why a dark dock's counters are shut.
+  It is a band at the foot of the list, wrapped and whole, for as long as
+  the line lasts, and it stays readable with an item or crate card open.
+  As first built those lines went above the deck, under the window, and
+  could not be read.
+- **DESIGN YOUR OWN puts the window away** as the drawing board opens;
+  `B` brings the yard back afterwards. Left up behind the board it took
+  the pointer from the designer and was drawn over a plan being walked.
 - **A card beside the list** says the whole of the row under the cursor,
   wrapped and never cut, with the item's picture or the hull's where there
   is one. In a window too narrow for it the card lies under the list

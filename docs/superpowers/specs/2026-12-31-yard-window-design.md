@@ -43,6 +43,32 @@ shared a column with the cargo hold, so each had less room than it needed.
 - The card stands to the right of the window when the screen has the room,
   and otherwise lies inside the window under the list.
 
+### After the review (2026-12-31)
+
+Two reviewers pressed keys at the built window and three parts of the
+design above changed. What was there before is kept here because the
+reasons are the useful part.
+
+- **Enter presses only a row the player chose.** As designed, the window
+  opened with the cursor on row 0 and Enter was a click. Row 0 on every
+  tab is a one-press spend (repair, bounty, bribe), so B then Enter paid
+  a bribe; and the cursor was an index, so a press that shortened the
+  list left it on whatever slid under, live (TRADE ON, then STAND HER
+  DOWN). The cursor now remembers its row by label, follows it when rows
+  are added above, and is "at rest" (pale, not pressed by Enter) wherever
+  the window or a changed list put it. The first Enter there names the
+  row; the second presses it. A click acts at once, as before. Cost if
+  wrong: one extra Enter after opening, turning a tab, or an action that
+  changed the row under the cursor.
+- **The yard's replies are drawn in the window.** They went to the HUD's
+  message line, which the window, opaque and drawn later, covered at every
+  size. The list gives up a band at its foot while a line is live.
+- **The ship designer closes the window.** DESIGN YOUR OWN left `G.yard`
+  set behind the board. It is put away as the board opens, and is not
+  brought back when the board is left (B does that). Standing it aside and
+  restoring it on HULLS would be kinder; it needs the designer to tell
+  the game it has closed, which it does not do today.
+
 ## Calls that are mine, and what each costs if wrong
 
 1. **A dark port opens the window on INDUSTRY only.** The brief names
