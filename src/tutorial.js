@@ -306,11 +306,13 @@
     if (!G.ship.docked || !F || !F.berthedWithYou) return null;
     return ownShips(G).filter(function (r) { return F.berthedWithYou(G, r); })[0] || null;
   }
-  /* The hands who came with the ship you are standing in, still to be
-   * signed here (crew.js offerAt). */
+  /* The hands who came with a ship of yours, still to be signed here: the
+   * one you are standing in, or the one on the next clamp (crew.js offerAt). */
   function offered(G, port, env) {
-    var C = global.Crew;
-    return C && C.offerAt && port ? C.offerAt(G, port, env.t) : [];
+    var C = global.Crew, other = otherHere(G, env);
+    if (!C || !C.offerAt || !port) return [];
+    var own = C.offerAt(G, port, env.t);
+    return own.length || !other ? own : C.offerAt(G, port, env.t, other);
   }
   function pilotIn(list) { return (list || []).filter(function (p) { return p.role === 'pilot'; })[0] || null; }
   /* Is the fleet console beside this seat (a small ship: F5's FLEET tab is
@@ -812,12 +814,13 @@
      * so a captain who does them in another order, or to another ship of
      * theirs, has passed them all the same.
      *
-     * WHY THE ORDER IS ABOARD, HIRE, STEP BACK. A hand signs on to the hull
-     * you are standing in (Crew.sign), and stays with that hull when you
-     * step off her (takeCommand, 'keep'). So the way to crew a ship you
-     * mean to leave on the clamp is to be aboard her when you hire. That is
-     * the one thing about a fleet nobody would guess, and it is what the
-     * three cards teach.
+     * THE ORDER IS ABOARD, HIRE, STEP BACK. A hand stays with the hull they
+     * signed on to when you step off her (takeCommand, 'keep'). Until
+     * 2027-01-01 the only hull the hall signed anybody on to was the one
+     * you stood in, which nobody would guess and these cards had to teach.
+     * It can be any ship of yours on the clamp now (crew.js berthed), and
+     * the cards say so; a captain who crews the Patience from the Talon has
+     * passed both this card and the next, which ask only for the crew.
      *
      * A PILOT IS ALWAYS TO BE HAD. Measured over 30 openings (2026-12-28):
      * a new career has 7,000 cr and a pilot's signing fee runs 735 to
@@ -839,7 +842,7 @@
         return (aboardHer ? 'She\'s yours. ' : '') +
           'A ship this size is too much for one pair of hands, and a ship you\'re not aboard goes nowhere without a pilot. ' +
           'Hands sign on at a yard: B, and CREW on its row of tabs. A fee up front, then a wage for every day they\'re aboard, ' +
-          'working or not. They sign on to the ship you\'re standing in, so hire for her from her own deck. ' +
+          'working or not. With two ships on one clamp, the top of that page asks which of them you\'re hiring for. ' +
           (pil ? pil.name + ' flew the ' + CAPTAIN.ship + ' for me and would stay on with her: the top of the list. '
                : 'Take a pilot: a pilot can helm her when you\'re somewhere else. ');
       },
@@ -872,7 +875,7 @@
       done: function (G) { return !!crewedShip(G); },
       words: function (G, tut, env) {
         var other = otherHere(G, env), pil = helmOf(G.ship);
-        if (!pil) return 'Nobody aboard can helm her yet. Sign a pilot first, from the deck of the ship you mean to leave behind.';
+        if (!pil) return 'Nobody aboard can helm her yet. Sign a pilot first, on to the ship you mean to leave behind.';
         return pil.name + '\'s aboard, and stays with this ship, not with you. Now step back across' +
           (other ? ' to the ' + other.name : '') + ': the yard\'s FLEET tab, TAKE COMMAND, and keep this one. ' +
           'She stays on the clamp, crewed, and still yours. A crewed ship on a clamp is a ship you can give orders to. ' +
@@ -990,8 +993,8 @@
       talk: true, close: true,
       words: function (G, tut) {
         if (tut.oneShip) {
-          return 'One ship, so there\'s no fleet to teach you on. When you\'ve a second hull: hire her pilot from her own deck, ' +
-            'step back across, and the ship\'s FLEET tab gives her orders. Fly safe, Captain.';
+          return 'One ship, so there\'s no fleet to teach you on. When you\'ve a second hull: dock beside her, sign her a pilot on the yard\'s CREW tab, ' +
+            'and the ship\'s FLEET tab gives her orders. Fly safe, Captain.';
         }
         return 'That\'s a fleet: hands, a second hull, and orders she\'ll answer. Mind what it costs. A ship on a clamp pays ' +
           'berth by the week, and her people draw wages every day, moving or not. I\'ve paid the ' + CAPTAIN.ship +
