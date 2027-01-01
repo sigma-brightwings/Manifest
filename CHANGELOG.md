@@ -40,15 +40,15 @@ before they update.
 
 ## Unreleased
 
-### Fixed (2027-01-01, Follow me stays on the fleet desk)
+### Fixed (2027-01-01, no long taxi across a ring's bay)
 
-- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
-  system with many ports. The list puts them after every port a ship can be
-  sent to, and the new sea terminals made that list longer than the panel.
-  Until you scroll to it, the order now stands at the foot of the list, where
-  it can be read and clicked. The order of the list and its keys are the same.
-
-**Saves:** carry on. Nothing is stored.
+- **At a ring station she stands straight in from her door again.** The
+  berth fix below put her beside a side wall, and a ring's bays are wedges
+  so wide that she taxied up to 1.5 km across one to get there. The ride in
+  at a 2.6 km ring took 101 s and takes 85. Other stations are as they were:
+  their side walls are near, and the covered walkways are built to them.
+- **Saves:** unaffected. A ship saved at a ring is at the new spot when it
+  loads.
 
 ### Changed (2027-01-01, fewer screens)
 
@@ -492,6 +492,16 @@ audio. The voices are first numbers and want an ear.
 
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
+
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
 
 ### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
 
@@ -981,7 +991,6 @@ built.
   same shape without the graphics card. `test/plasma.test.js`.
 
 **Saves**: unaffected. The trail is never saved.
-
 
 ### Changed (2026-12-29, the tests take less time)
 
@@ -1492,7 +1501,6 @@ the fighting.
 
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
-
 
 ### Changed (2026-12-25, Follow me at the fleet desk)
 
@@ -6994,7 +7002,6 @@ commit rather than the working tree). Proved it can fail
 caught, 0 once restored). Pinned from `34ffae5`; today's uncommitted weather,
 climate and missile work moves nothing. `Save.VERSION` is now exported.
 Saves are untouched.
-
 
 ### Added (2026-11-23, three missiles that fail in different ways)
 
