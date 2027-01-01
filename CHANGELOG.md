@@ -49,6 +49,7 @@ before they update.
   their side walls are near, and the covered walkways are built to them.
 - **Saves:** unaffected. A ship saved at a ring is at the new spot when it
   loads.
+
 ### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
 
 - **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
