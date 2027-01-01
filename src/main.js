@@ -19411,6 +19411,20 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* A SEA PLATFORM'S PAD SHUTTLE (walk.js seaLayout, 2026-12-29): the stop
+   * in the hub rides you to your ramp, the one in your dome to the hub.
+   * The berth lift's ride exactly - dark as the doors shut, out at the
+   * other end - and a little longer the further out your pad is, so the
+   * large pads feel further than the close ones without anybody waiting
+   * on a black screen: 2.4 s plus a second for every 80 m of tube. */
+  function startPadShuttle(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
+               said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
+    w.near = null;
+  }
+
   /* WALKED INTO (2026-12-31): a berth with no walkway has a lift where its
    * door is (walk.js carQuads), and stepping into the car is the asking. In
    * from the berth it goes to the lobby; in from the spine, to the berth.
@@ -19533,7 +19547,8 @@
   function seaWalkSpec(port) {
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
-    return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+    /* The tube is YOUR pad's: they are three lengths (Gen.SEA_TUBE_KM). */
+    return { tube: Gen.seaPad(mine).tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
              open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }
@@ -23273,6 +23288,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A sea platform's pad shuttle: to your ship, or back to the hub. */
+    if (it.kind === 'padshuttle') { startPadShuttle(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
     if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
