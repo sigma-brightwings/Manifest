@@ -41,7 +41,13 @@ var G = { ship: { fittings: [] }, fleet: [], seenItems: {} };
 console.log('--- what is in it ---');
 var all = Cat.all(G), groups = Cat.groups(G);
 check('the catalogue is not empty', all.length > 100, all.length + ' entries');
-check('it covers every group', groups.length === 9, groups.map(function (g) { return g.label; }).join(' '));
+/* Eleven since 2027-01-01: SENSORS became SURVEY EQUIPMENT, SHIP SCANNERS
+ * and TRADE INSTRUMENTS, the shelves the yard's BUY list is sold under
+ * (the owner's decision of 2026-12-31; catalogue.js EQ_GROUP). Nine before. */
+check('it covers every group', groups.length === 11, groups.map(function (g) { return g.label; }).join(' '));
+var labelsNow = groups.map(function (g) { return g.label; });
+check('the sensors are three shelves: worlds, ships, markets', labelsNow.indexOf('SENSORS') < 0 && labelsNow.indexOf('SURVEY EQUIPMENT') >= 0 &&
+      labelsNow.indexOf('SHIP SCANNERS') >= 0 && labelsNow.indexOf('TRADE INSTRUMENTS') >= 0);
 
 var ids = {}, dupes = [];
 all.forEach(function (e) { if (ids[e.group + '/' + e.id]) dupes.push(e.id); ids[e.group + '/' + e.id] = 1; });
@@ -132,7 +138,7 @@ groups.forEach(function (g) {
 check('inside a kind, cheapest first', okSort, badGroup);
 
 var ladder = null;
-groups.forEach(function (g) { if (g.id === 'sensors') ladder = g; });
+groups.forEach(function (g) { if (g.id === 'survey') ladder = g; });      // 'sensors' until 2027-01-01
 var gravs = ladder.items.filter(function (e) { return /^grav(I|II|III|IV)$/.test(e.id); });
 check('the four gravimeters read as a ladder', gravs.length === 4,
       gravs.map(function (e) { return e.name; }).join(' < '));

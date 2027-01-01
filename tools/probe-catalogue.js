@@ -44,8 +44,8 @@ await wait(300);
 await shot('good');
 
 /* The new gravimeters, which have no model of their own yet. */
-for (var si = 0; si < gs.length; si++) if (gs[si].id === 'sensors') G.catalogue.group = si;
-var sens = gs.filter(function (g) { return g.id === 'sensors'; })[0];
+for (var si = 0; si < gs.length; si++) if (gs[si].id === 'survey') G.catalogue.group = si;      // 'sensors' until 2027-01-01
+var sens = gs.filter(function (g) { return g.id === 'survey'; })[0];
 for (var q = 0; q < sens.items.length; q++) {
   if (sens.items[q].id === 'gravII') { G.catalogue.sel = q; break; }
 }

@@ -548,7 +548,7 @@
              : port && Combat().isShipyard(port) ? ' (shipyard)' : '';
     return FOCUS_NAME[p.focus] + ' start: ' + p.hullName + ' at ' +
            (port ? port.name : 'port') + kind +
-           '  -  F4 to trade or ask to launch, F5 for the yard, then U';
+           '  -  F4 to trade or ask to launch, B for the yard, then U';
   }
 
   /* ---- the showcase start (2026-12-12) -----------------------------------
