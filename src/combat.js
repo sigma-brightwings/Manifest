@@ -11507,7 +11507,8 @@
   var FIGURES = [
     { id: 'hull',   label: 'Hull',          unit: '',     dp: 0, better: 1 },
     { id: 'shield', label: 'Shield',        unit: '',     dp: 0, better: 1 },
-    { id: 'reach',  label: 'Jump reach',    unit: ' ly',  dp: 1, better: 1, note: 'on a full tank, as she is loaded' },
+    { id: 'reach',  label: 'Jump reach',    unit: ' ly',  dp: 1, better: 1, note: 'fuel aboard' },
+    { id: 'reachFull', label: 'Jump reach', unit: ' ly',  dp: 1, better: 1, note: 'tank full', twin: 'reach' },
     { id: 'cruise', label: 'Top speed',     unit: 'c',    dp: 1, better: 1, note: 'cruise' },
     { id: 'power',  label: 'Free power',    unit: ' MW',  dp: 1, better: 1 },
     { id: 'mass',   label: 'Free fit mass', unit: ' t',   dp: 1, better: 1 },
@@ -11518,13 +11519,26 @@
     var sum = fitSummary(ship), Gx = global.Galaxy;
     /* Reach on a FULL tank: the tank's level today is not a property of
      * the ship, and two hulls are not compared by which was fuelled last. */
+    /* TWO REACHES, NOT ONE (2027-01-01, the second review). The full tank
+     * was the only reach given, under the bare words "Jump reach", and the
+     * card was wrong about the purchase itself: a hull trade carries the
+     * fuel aboard across into a bigger, heavier ship, so a full Talon
+     * (37 t) traded for a Longhaul (37 t in a tank of 100) was told
+     * "+7.4 ly" in green while the range she left the yard with fell from
+     * 24.3 ly to 15.6. Both are true and the pilot needs both: what the
+     * purchase does to the range on the chart today (`reach`, the fuel
+     * aboard, which is Galaxy.maxRange of the ship as she is), and what
+     * she will reach once the tank is filled (`reachFull`). figureDeltas
+     * prints one line where the two agree and names each where they do
+     * not. */
     var full = {};
     for (var k in ship) full[k] = ship[k];
     full.fuel = ship.fuelCap || 0;
     return {
       hull: ship.hullMax || 0,
       shield: ship.shield ? MODULES.shield.cap : 0,
-      reach: Gx && Gx.maxRange ? Gx.maxRange(full) : 0,
+      reach: Gx && Gx.maxRange ? Gx.maxRange(ship) : 0,
+      reachFull: Gx && Gx.maxRange ? Gx.maxRange(full) : 0,
       cruise: cruiseTopC(ship),
       /* With the survey switch on, as the yard's budget bar judges it. */
       power: sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree,
@@ -11561,6 +11575,18 @@
       out.push({ id: f.id, label: f.label, unit: f.unit, dp: f.dp, note: f.note || null,
                  before: before[f.id], after: after[f.id], by: by,
                  good: by * f.better > 0, text: signed(by, f) });
+    });
+    /* A figure with a twin (jump reach: the fuel aboard, and the tank
+     * full) is one line when both change by the same printed amount, and
+     * the plain label is then true either way. Where they differ, or only
+     * one of them moves, each line says which it is, so a green and a red
+     * "Jump reach" are never left to explain themselves (2027-01-01). */
+    FIGURES.forEach(function (f) {
+      if (!f.twin) return;
+      var mine = null, hers = null;
+      out.forEach(function (d) { if (d.id === f.id) mine = d; if (d.id === f.twin) hers = d; });
+      if (mine && hers && mine.text === hers.text) { out.splice(out.indexOf(mine), 1); return; }
+      [mine, hers].forEach(function (d) { if (d && d.note) d.label = d.label + ', ' + d.note; });
     });
     return out;
   }

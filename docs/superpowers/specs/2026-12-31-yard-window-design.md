@@ -187,6 +187,18 @@ strip with every hull on the floor.
 4. *Jump reach is quoted on a full tank, as she is loaded.* The tank's
    level today is not a property of the ship. If wrong: it differs from
    the range the galaxy map shows with a part-empty tank.
+   **It was wrong, and is changed (2027-01-01, the second review).** A
+   hull trade carries the fuel aboard across, so a full Talon traded for
+   a Longhaul was shown a green gain of 7.4 ly while the range she left
+   the yard with fell from 24.3 ly to 15.6; and the card never said which
+   tank it meant. The card now gives the reach **with the fuel aboard**,
+   which is the range the galaxy map shows before and after the purchase,
+   and the reach **on a full tank** beside it. Where the two change by
+   the same printed amount there is one line, "Jump reach"; where they
+   differ each line is named ("Jump reach, fuel aboard", "Jump reach,
+   tank full") and coloured on its own. This is still a call of mine: the
+   alternative was one line with the qualifier written on it. If wrong:
+   drop one entry from `FIGURES` in `src/combat.js`.
 5. *The figures do not depend on the purse.* A thing you cannot afford
    still says what it would do; the row already says how short you are.
    Every other refusal stands and a refused purchase shows no figures.
@@ -212,6 +224,28 @@ strip with every hull on the floor.
     button.
 12. *The item and crate cards are 40 px wider and taller* where the
     screen has it, for the same words in 12 px.
+
+**What the second review found (2027-01-01)**, each reproduced first:
+
+- *The jump reach on the card could have the opposite sign to what the
+  purchase does.* Call 4 above; fixed in `shipFigures` and
+  `figureDeltas`, which is where the card's words come from.
+- *The check for a held Esc was empty.* It looked at the pause menu once,
+  after six repeats; without the fix the menu opens and shuts on
+  alternate repeats, so it was shut when looked at. The check now looks
+  after every repeat, and fails with the fix taken out.
+- *The printed figure was not held to the real change*, only the number
+  behind it: a previewer that printed every figure doubled passed. The
+  test now formats the real before and after itself and compares the
+  text; and a new section (B6) reads every coloured line off every BUY
+  and HULLS card as drawn, at a full tank and at two fifths, against the
+  real purchase.
+
+Seen while doing this and left as it is: a hull that changes nine
+figures has more lines than the side card has room for above the drawing
+of your ship at 1440x900 (the two reach lines make it one more), so the
+last lines are below the fold of the card's scrolling frame, with its
+scrollbar showing.
 
 Not done, and not claimed: the window has been run under the headless
 canvas the tests use, which records every piece of text, its size, place

@@ -51,8 +51,12 @@ before they update.
   be chosen or pressed.
 - **The card says what the thing under the cursor would change on your
   ship**, in signed numbers, green where she gains and red where she
-  loses: hull points, shield, jump reach (on a full tank), top speed in
-  cruise, free reactor power, free fit mass, acceleration and hold. A
+  loses: hull points, shield, jump reach, top speed in
+  cruise, free reactor power, free fit mass, acceleration and hold. Jump
+  reach is the range with the fuel aboard, as the galaxy map gives it;
+  where a full tank would change it by a different amount (a hull with a
+  bigger tank takes your fuel across: less reach today, more once she is
+  filled) the card gives both, each under its own name. A
   figure that would not change has no line. On BUY it is buying it; on
   FITTING, selling it; on HULLS, trading in for her. The figures come from
   making the purchase on a copy of the ship, by the same code that makes

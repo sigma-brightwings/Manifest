@@ -223,11 +223,41 @@ G.closeYard();
 var Galaxy = global.Galaxy;
 function measure(s) {
   var sum = Combat.fitSummary(s), full = Object.assign({}, s, { fuel: s.fuelCap });
+  /* Two reaches (2027-01-01, the second review): `reach` is the range the
+   * chart gives her as she is fuelled, which is what a purchase really
+   * changes the moment it is made; `reachFull` is the tank filled. This
+   * used to measure the full tank only, as the previewer did, and so
+   * could not see the card promise a gain where the trade was a loss. */
   return { hull: s.hullMax, shield: s.shield ? Combat.MODULES.shield.cap : 0,
-           reach: Galaxy.maxRange(full), cruise: Combat.cruiseTopC(s),
+           reach: Galaxy.maxRange(s), reachFull: Galaxy.maxRange(full), cruise: Combat.cruiseTopC(s),
            power: sum.powerFreeOn, mass: sum.massFree, accel: s.maxAccel * 1000, hold: s.cargoCap };
 }
-var FIG = ['hull', 'shield', 'reach', 'cruise', 'power', 'mass', 'accel', 'hold'];
+var FIG = ['hull', 'shield', 'reach', 'reachFull', 'cruise', 'power', 'mass', 'accel', 'hold'];
+/* What each figure is called and how it is printed, written out here and
+ * not read from Combat.FIGURES: the words on the card are what is under
+ * test. Before 2027-01-01 (the second review) only the number `by` was
+ * held to the real change, and a previewer that printed every figure
+ * doubled passed every check. */
+var UNIT = { hull: ['', 0], shield: ['', 0], reach: [' ly', 1], reachFull: [' ly', 1], cruise: ['c', 1],
+             power: [' MW', 1], mass: [' t', 1], accel: [' m/s\u00b2', 1], hold: [' t', 0] };
+var LABEL = { hull: 'Hull', shield: 'Shield', reach: 'Jump reach', reachFull: 'Jump reach', cruise: 'Top speed',
+              power: 'Free power', mass: 'Free fit mass', accel: 'Acceleration', hold: 'Hold' };
+function fmt(by, f) { return (by > 0 ? '+' : '\u2212') + Math.abs(by).toFixed(UNIT[f][1]) + UNIT[f][0]; }
+/* The lines the card should carry for a ship measured before and after:
+ * one per figure that changes by an amount that can be printed; the two
+ * reaches as one line where they print alike, each named where not. */
+function wantLines(b, a) {
+  var t = {}, out = [];
+  FIG.forEach(function (f) { var by = a[f] - b[f]; t[f] = Math.abs(by) >= 0.5 * Math.pow(10, -UNIT[f][1]) ? fmt(by, f) : null; });
+  var same = !!t.reach && t.reach === t.reachFull;
+  FIG.forEach(function (f) {
+    if (!t[f] || (f === 'reachFull' && same)) return;
+    var lab = LABEL[f] + (same ? '' : f === 'reach' ? ', fuel aboard' : f === 'reachFull' ? ', tank full' : '');
+    out.push({ s: lab + '  ' + t[f], ink: a[f] > b[f] ? '#7fe0a0' : '#ff7a6b' });
+  });
+  return out;
+}
+var lastReal = null;      // the last real purchase agree() made: the ship measured before and after
 /* The ship, less her caches (a field named _something is one: her deck
  * plan, her cockpit's mesh; they hold rings of references and are rebuilt
  * when asked for). */
@@ -251,6 +281,7 @@ function agree(row, real) {
   var b = measure(G.ship), r = real();
   var took = !!r && r !== 0 && r.ok !== false && !(typeof r === 'number' && r <= 0);
   var a = measure(G.ship);
+  lastReal = took ? { b: b, a: a } : null;
   putBack(kept); G.ship.credits = purse;
   if (books[0]) G.patron = books[0]; else delete G.patron;
   if (books[1]) G.standing = books[1]; else delete G.standing;
@@ -263,6 +294,13 @@ function agree(row, real) {
     if (d && Math.abs(d.by - by) > 1e-6 * Math.max(1, Math.abs(by))) bad = f + ' said ' + d.by + ', was ' + by;
     if (d && (d.good !== (by > 0))) bad = f + ' coloured wrongly';
     if (d && !/^[+\u2212-]/.test(d.text)) bad = f + ' has no sign: ' + d.text;
+    /* The words, not only the number: what is printed is the real change,
+     * printed (by either of two figures that agree to a millionth). */
+    if (d && d.text !== fmt(by, f) && d.text !== fmt(d.by, f)) bad = f + ' prints ' + d.text + ' for a change of ' + fmt(by, f);
+    /* The tank-full reach has no line of its own where it prints the same
+     * as the reach with the fuel aboard: that line speaks for both. */
+    var twin = f === 'reachFull' && !d ? p.deltas.filter(function (x) { return x.id === 'reach'; })[0] : null;
+    if (twin && twin.text === fmt(by, f)) return;
     if (!d && Math.abs(by) >= (f === 'hull' || f === 'shield' || f === 'hold' ? 0.5 : 0.05)) bad = f + ' changed by ' + by + ' and was not said';
   });
   return bad;
@@ -396,6 +434,73 @@ if (shipyard) {
   ok('a hull built to order: her papers against your ship, and it says they are her papers', bAt >= 0 && bLines.some(function (b) { return /BY HER PAPERS/.test(b.s); }) &&
      (bh.hullMax === G.ship.hullMax ? !bHull : (!!bHull && bHull.ink === (bh.hullMax > G.ship.hullMax ? GREEN : RED))), bHull ? bHull.s : 'no hull line');
 }
+
+/* B6 (2027-01-01, the second review). Two things the checks above let
+ * through. The card gave one jump reach, on a full tank, and did not say
+ * so: a full Talon traded for a Longhaul read "+7.4 ly" in green while the
+ * range she left with fell by nine light years, because the fuel aboard
+ * goes across into a bigger tank and a heavier ship. And nothing read the
+ * card itself against the purchase: B2 to B5 held the previewer's numbers,
+ * B4 two lines' colours. Here every line on the card, as drawn, is set
+ * against the ship measured before and after the real thing. */
+console.log('\nB6. the lines on the card are the real change, and the reach is the reach she leaves with');
+size(1440, 900);
+function coloured(lines) { return lines.filter(function (b) { return b.ink === GREEN || b.ink === RED; }); }
+function flat(ls) { return ls.map(function (b) { return b.s.replace(/\s+/g, ' ').trim() + ' ' + b.ink; }).join(' | '); }
+/* Every row of a tab that goes through: the card's coloured lines against
+ * wantLines of the real before and after. Returns what differed. */
+function cardHolds(real, pick, seen) {
+  var bad = [], all = Sc.yardRows();
+  all.forEach(function (row, at) {
+    if (row.head || typeof row.preview !== 'function' || !pick(row)) return;
+    var why = agree(row, function () { return real(row); });
+    if (why) { bad.push(row.label.trim() + ': ' + why); return; }
+    if (!lastReal) return;
+    var want = wantLines(lastReal.b, lastReal.a), got = coloured(onCard(row, at));
+    /* A hull that changes nine things has more lines than the card has
+     * room for above the drawing of your ship: the card is then a frame
+     * that scrolls, and the rest is read by turning it with the wheel. */
+    var Lc = Sc.yardLayout().card;
+    for (var turn = 0; turn < 8 && Sc.yardLayout().cardScrolls && got.length < want.length; turn++) {
+      var wy = got.length ? got[0].y0 : Lc.y + Lc.h / 2;       // over the words: the picture above them is not the frame
+      ev('mousemove', Lc.x + Lc.w / 2, wy); ev('wheel', Lc.x + Lc.w / 2, wy, { deltaY: 100 }); H.frame(16);
+      coloured(cardLines()).forEach(function (l) { if (!got.some(function (g) { return g.s === l.s; })) got.push(l); });
+    }
+    seen.n++; seen.lines += want.length;
+    if (want.some(function (w) { return /fuel aboard/.test(w.s); })) seen.split++;
+    if (want.some(function (w) { return /fuel aboard/.test(w.s) && w.ink === RED; }) && want.some(function (w) { return /tank full/.test(w.s) && w.ink === GREEN; })) seen.opposed++;
+    if (flat(got) !== flat(want)) bad.push(row.label.trim() + ': the card says [' + flat(got) + '], the purchase did [' + flat(want) + ']');
+  });
+  return bad;
+}
+var fuelWas = G.ship.fuel;
+/* A full tank, as a ship is that has just been fuelled at this dock. */
+G.ship.fuel = G.ship.fuelCap;
+dockAt(rich); G.closeYard(); G.openYard('buy'); H.frame(16);
+var seenB = { n: 0, lines: 0, split: 0, opposed: 0 };
+var cb = cardHolds(function (row) { return Combat.buyEquipment(G, eqOf(row).id); }, function (row) { return !!eqOf(row); }, seenB);
+ok('BUY, tank full: every line drawn on every card is the purchase\'s own, to the digit', seenB.n > 20 && seenB.lines > 40 && cb.length === 0,
+   seenB.n + ' cards, ' + seenB.lines + ' lines' + (cb.length ? '; ' + cb.length + ' differ: ' + cb.slice(0, 2).join(' // ') : ''));
+/* Two fifths of a tank: what a drive or a tank adds today is not what it
+ * adds once she is filled, and the card gives each under its own name. */
+G.ship.fuel = Math.round(G.ship.fuelCap * 0.4);
+G.closeYard(); G.openYard('buy'); H.frame(16);
+var seenP = { n: 0, lines: 0, split: 0, opposed: 0 };
+var cp = cardHolds(function (row) { return Combat.buyEquipment(G, eqOf(row).id); }, function (row) { return !!eqOf(row); }, seenP);
+ok('BUY, tank two fifths full: the same, and where today\'s reach and the full tank\'s differ each line says which it is', seenP.n > 20 && seenP.split >= 1 && cp.length === 0,
+   seenP.n + ' cards, ' + seenP.split + ' with the two reaches apart' + (cp.length ? '; ' + cp.length + ' differ: ' + cp.slice(0, 2).join(' // ') : ''));
+/* A hull: the fuel aboard goes across with you. */
+G.ship.fuel = G.ship.fuelCap;
+var seenH = { n: 0, lines: 0, split: 0, opposed: 0 }, ch = [];
+hullPorts.forEach(function (port) {
+  dockAt(port); G.closeYard(); G.openYard('hull'); H.frame(16);
+  ch = ch.concat(cardHolds(function (row) { return Combat.buyHull(G, row.hull, false, { look: 0 }); }, function (row) { return !!row.hull; }, seenH));
+  G.closeYard();
+});
+ok('HULLS, tank full: every line on every hull\'s card is the trade-in\'s own', seenH.n >= 2 && ch.length === 0,
+   seenH.n + ' cards, ' + seenH.lines + ' lines' + (ch.length ? '; ' + ch.length + ' differ: ' + ch.slice(0, 2).join(' // ') : ''));
+ok('a hull with a bigger tank: less reach with the fuel aboard in red, more with the tank full in green, each named', seenH.opposed >= 1, seenH.opposed + ' of ' + seenH.n + ' hulls');
+G.ship.fuel = fuelWas;
 G.closeYard(); dockAt(rich);
 
 /* ======================================================================= */
@@ -592,13 +697,19 @@ var anItem = null; Sc.yardRows().forEach(function (r) { var it = eqOf(r); if (!a
 G.yardItem = anItem; H.frame(16);
 keydown('Escape'); H.frame(16);
 ok('Esc shuts the open card', G.yardItem === null && !!G.yard);
-for (var rp = 0; rp < 6; rp++) { keydown('Escape', { repeat: true }); H.frame(16); }
-ok('held, it does not go on to shut the window', !!G.yard && !G.menu);
+/* LOOKED AT AFTER EVERY REPEAT (2027-01-01, the second review). These two
+ * checks sent six repeats and looked once, at the end. Without the fix
+ * each repeat toggles the pause menu, so after an even number it was shut
+ * again and the check passed with the fix taken out. */
+var escBad = [];
+for (var rp = 0; rp < 7; rp++) { keydown('Escape', { repeat: true }); H.frame(16); if (!G.yard || G.menu) escBad.push(rp + 1); }
+ok('held, it does not go on to shut the window: not after any repeat', !!G.yard && !G.menu && escBad.length === 0, escBad.length ? 'wrong after repeat ' + escBad.join(', ') : '');
 keyup('Escape');
 keydown('Escape'); H.frame(16);
 ok('let go and pressed again, it shuts the window', !G.yard && !G.menu);
-for (rp = 0; rp < 6; rp++) { keydown('Escape', { repeat: true }); H.frame(16); }
-ok('held, it does not go on to open the pause menu', !G.menu && !G.yard, G.menu ? 'the menu is up' : '');
+escBad = [];
+for (rp = 0; rp < 7; rp++) { keydown('Escape', { repeat: true }); H.frame(16); if (G.menu || G.yard) escBad.push(rp + 1); }
+ok('held, it does not go on to open the pause menu: not after any repeat', !G.menu && !G.yard && escBad.length === 0, escBad.length ? 'the menu was up after repeat ' + escBad.join(', ') : '');
 keyup('Escape');
 keydown('Escape'); H.frame(16);
 ok('let go and pressed again, it is the pause menu\'s, as anywhere', !!G.menu);

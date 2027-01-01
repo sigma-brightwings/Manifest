@@ -5917,6 +5917,13 @@
    * The numbers are Combat.fitPreview's: the row's own purchase, made on a
    * copy of the ship. Nothing is worked out here.
    *
+   * Nor are the words (2027-01-01, the second review): the line is the
+   * figure's label and its text as Combat gives them. Jump reach comes as
+   * one line where the range with the fuel aboard and the range on a full
+   * tank change alike, and as two, each named, where they do not (a hull
+   * with a bigger tank: less today, more once she is filled). The card
+   * used to print the full tank's alone under the bare label.
+   *
    * A hull that cannot be traded for as things stand (built to order, or
    * refused) has no purchase to run. It is set against yours by her
    * papers alone, hull points and bare hold, and the card says that is
