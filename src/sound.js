@@ -48,10 +48,12 @@
     node.gain.exponentialRampToValueAtTime(0.0001, t0 + a + decay);
   }
 
-  function tone(type, f0, f1, dur, peak, a) {
+  /* `delay` (2026-12-31): seconds from now, for the second and third report
+   * of a burst (SHOT_VOICE). Scheduled on the audio clock, not a timer. */
+  function tone(type, f0, f1, dur, peak, a, delay) {
     var c = ready();
     if (!c) return;
-    var t0 = c.currentTime;
+    var t0 = c.currentTime + (delay > 0 ? delay : 0);
     var o = c.createOscillator(), g = c.createGain();
     o.type = type;
     o.frequency.setValueAtTime(f0, t0);
@@ -89,10 +91,10 @@
     return noiseBuf;
   }
 
-  function noise(dur, peak, freq, q, drop) {
+  function noise(dur, peak, freq, q, drop, delay) {
     var c = ready();
     if (!c) return;
-    var t0 = c.currentTime;
+    var t0 = c.currentTime + (delay > 0 ? delay : 0);
     var src = c.createBufferSource(); src.buffer = noiseBuffer(c); src.loop = true;
     var f = c.createBiquadFilter();
     f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t0); f.Q.value = q || 1;
@@ -103,12 +105,122 @@
     src.start(t0); src.stop(t0 + dur + 0.1);
   }
 
+  /* ---- WHAT EACH GUN SOUNDS LIKE (2026-12-31, shotlook.js) -------------------
+   * Astra: "make individual weapons fire unique to each type of weapon."
+   * Every laser in the catalogue made the one report (`laser`, below, kept
+   * for anything that still asks for it). Now a look names a VOICE, and a
+   * voice is two things:
+   *
+   *   shot(k, d)  one report, `k` its loudness (a burst's later bolts are
+   *               quieter) and `d` its delay - so an intermittent is heard as
+   *               the two or three bolts it is drawn as, on the same gap
+   *               (ShotLook.burst: one number for the eye and the ear).
+   *   hold        what a BEAM of it is while the trigger is down: a
+   *               continuous sound, because a beam is a continuous thing. It
+   *               used to be the pulse's report eight times a second, which
+   *               is a machine gun.
+   *
+   * The voices follow the particles the way the pictures do:
+   *   photon   clean and high - light, and nothing else
+   *   proton   the klystron's square buzz with a crack on it
+   *   pion     low and rough, mostly noise: a beam coming apart
+   *   muon     a deep thrum you feel, with a high ping riding over it */
+  var SHOT_VOICE = {
+    laser:   { shot: function (k, d) { tone('sawtooth', 880, 140, 0.12, 0.16 * k, 0, d); } },
+    photon:  { shot: function (k, d) { tone('sawtooth', 1500, 520, 0.085, 0.12 * k, 0, d); tone('sine', 2400, 1200, 0.05, 0.05 * k, 0, d); },
+               hold: { osc: [['sine', 1250, 0.045], ['sine', 2506, 0.012]] } },
+    proton:  { shot: function (k, d) { tone('square', 520, 150, 0.13, 0.10 * k, 0, d); noise(0.05, 0.16 * k, 2600, 2, 900, d); },
+               hold: { osc: [['square', 130, 0.030], ['sawtooth', 262, 0.016]], lowpass: 900 } },
+    pion:    { shot: function (k, d) { noise(0.20, 0.26 * k, 420, 0.8, 110, d); tone('sawtooth', 190, 60, 0.20, 0.13 * k, 0, d); },
+               hold: { osc: [['sawtooth', 96, 0.035]], noise: [520, 0.7, 0.09], lowpass: 1400 } },
+    muon:    { shot: function (k, d) { tone('sine', 110, 46, 0.34, 0.26 * k, 0, d); tone('triangle', 1900, 2500, 0.20, 0.045 * k, 0, d); },
+               /* Two sines 2.5 Hz apart: the throb is the beat between them. */
+               hold: { osc: [['sine', 82, 0.085], ['sine', 84.5, 0.085], ['triangle', 1960, 0.008]] } },
+    /* A heat lamp on rock: a sizzle, and the emitter's whine under it. */
+    mininglaser: { shot: function (k, d) { noise(0.12, 0.10 * k, 3800, 1.2, 2200, d); },
+                   hold: { osc: [['sine', 620, 0.030]], noise: [4200, 0.9, 0.05] } },
+    /* The cannon: one heavy report, then the capacitors climbing back for
+     * the three seconds the gun makes you wait - the cooldown, heard. */
+    miningcannon: { shot: function (k, d) {
+                      noise(0.14, 0.30 * k, 1800, 1, 260, d); tone('sine', 220, 40, 0.5, 0.28 * k, 0, d);
+                      tone('sine', 280, 1500, 2.6, 0.022 * k, 0.5, (d || 0) + 0.25);
+                    } },
+    turret:  { shot: function (k, d) { tone('square', 620, 200, 0.08, 0.10 * k, 0, d); } },
+    battery: { shot: function (k, d) { noise(0.16, 0.22 * k, 700, 0.9, 140, d); tone('square', 300, 70, 0.22, 0.12 * k, 0, d); } },
+    popgun:  { shot: function (k, d) { tone('triangle', 980, 620, 0.06, 0.07 * k, 0, d); } }
+  };
+
+  /* A beam's held voice: built the first time that beam is fired and then
+   * STEERED, never restarted - "starting a source per frame is how audio
+   * contexts die" (thrust, below). Each shot of the beam pushes the release a
+   * little further off, so the sound is up for exactly as long as shots keep
+   * arriving and falls away a moment after the last one. Idle, a held voice
+   * is an oscillator or three at zero gain; there are at most a handful. */
+  var HOLD_FOR = 0.24;            // s a beam shot keeps its voice up (a beam cycles every 0.12-0.16)
+  var holds = {};
+  function holdVoice(name, grey) {
+    var c = ready(), v = SHOT_VOICE[name];
+    if (!c || !v || !v.hold) return false;
+    var key = name + (grey ? '~' : ''), h = holds[key];
+    if (!h) {
+      var out = c.createGain(); out.gain.value = 0;
+      var dest = out;
+      if (v.hold.lowpass) {
+        var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = v.hold.lowpass;
+        lp.connect(out); dest = lp;
+      }
+      (v.hold.osc || []).forEach(function (o) {
+        var osc = c.createOscillator(), g = c.createGain();
+        /* A bootleg emitter is its tier's voice a little flat and unsteady. */
+        osc.type = o[0]; osc.frequency.value = o[1] * (grey ? 0.94 : 1); g.gain.value = o[2];
+        osc.connect(g); g.connect(dest); osc.start();
+      });
+      if (v.hold.noise) {
+        var src = c.createBufferSource(); src.buffer = noiseBuffer(c); src.loop = true;
+        var bp = c.createBiquadFilter(); bp.type = 'bandpass';
+        bp.frequency.value = v.hold.noise[0]; bp.Q.value = v.hold.noise[1];
+        var ng = c.createGain(); ng.gain.value = v.hold.noise[2];
+        src.connect(bp); bp.connect(ng); ng.connect(dest); src.start();
+      }
+      out.connect(master);
+      h = holds[key] = { out: out };
+    }
+    var t0 = c.currentTime, g2 = h.out.gain;
+    g2.cancelScheduledValues(t0);
+    g2.setTargetAtTime(grey ? 0.75 + 0.5 * Math.random() : 1, t0, 0.02);
+    g2.setTargetAtTime(0, t0 + HOLD_FOR, 0.05);
+    return true;
+  }
+
+  /* One gun's report: `a` is { look, variety } (combat.js fireGroup). */
+  function shot(a) {
+    var SL = global.ShotLook;
+    var lookId = (a && a.look) || '', variety = (a && a.variety) || 'pulse';
+    var L = SL ? SL.of(lookId) : null;
+    var name = (L && SHOT_VOICE[L.voice]) ? L.voice : 'laser';
+    var grey = !!(L && L.grey);
+    if (variety === 'beam' && holdVoice(name, grey)) return;
+    var b = SL ? SL.burst(lookId, variety) : { n: variety === 'intermittent' ? 3 : 1, gap: 0.055 };
+    for (var i = 0; i < b.n; i++) {
+      /* A bootleg's reports are not quite the same twice (a sound is not
+       * part of the seed, like the noise buffer). */
+      var k = (i ? 0.75 : 1) * (grey ? 0.7 + 0.5 * Math.random() : 1);
+      SHOT_VOICE[name].shot(k, i * b.gap);
+      if (grey) noise(0.06, 0.07, 5200, 3, 1800, i * b.gap);
+    }
+  }
+
   /* One entry per thing that happens. Naming them here rather than passing
    * envelopes around means the whole soundscape can be retuned on one
    * screenfull. */
   var FX = {
     laser:     function () { tone('sawtooth', 880, 140, 0.12, 0.16); },
     turret:    function () { tone('square', 620, 200, 0.08, 0.10); },
+    /* A gun's own report: its particle's voice, its delivery's rhythm. */
+    shot:      function (a) { shot(a); },
+    /* A bootleg emitter that did not cycle: the charge going into the
+     * housing instead of out of the end. */
+    fizzle:    function () { noise(0.28, 0.13, 3200, 3, 420); tone('sawtooth', 240, 70, 0.22, 0.05); },
     /* The mass driver: a coil dumping into a slug — a hard electric crack
      * over a low knock you feel through the deck (2026-11-02). */
     massdriver: function () { noise(0.10, 0.30, 3200, 1.5, 600); tone('sine', 140, 55, 0.22, 0.20); },
@@ -326,6 +438,9 @@
   function mute(on) {
     enabled = !on ? true : false;
     if (on && thrustGain) thrustGain.gain.value = 0;
+    if (on && ctx) Object.keys(holds).forEach(function (k) {
+      holds[k].out.gain.cancelScheduledValues(ctx.currentTime); holds[k].out.gain.value = 0;
+    });
     if (on && amb) { ['hum', 'murmur', 'murmurLfo', 'rumble', 'air', 'music'].forEach(function (k) { amb[k].gain.value = 0; }); ambKind = '__muted'; }
   }
 
@@ -336,8 +451,16 @@
    * happening, and that is how 'alarm' and 'blip' stayed missing. */
   function has(name) { return Object.prototype.hasOwnProperty.call(FX, name); }
 
-  var Sound = { fx: fx, thrust: thrust, poke: poke, setVolume: setVolume,
-                mute: mute, has: has, ambience: ambience, AMB: AMB };
+  /* Where the score plugs in (music.js, 2027-01-01): this context and this
+   * master, so Volume and Mute are over the music too. Null until the first
+   * keypress has woken the context, since a note written on a stopped clock
+   * sounds when it starts, all of them together. */
+  function bus() {
+    return enabled && ctx && ctx.state === 'running' ? { ctx: ctx, out: master } : null;
+  }
+
+  var Sound = { fx: fx, bus: bus, thrust: thrust, poke: poke, setVolume: setVolume,
+                mute: mute, has: has, ambience: ambience, AMB: AMB, SHOT_VOICE: SHOT_VOICE };
   global.Sound = Sound;
   if (typeof module !== 'undefined' && module.exports) module.exports = Sound;
 })(typeof window !== 'undefined' ? window : globalThis);

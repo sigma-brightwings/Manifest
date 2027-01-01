@@ -53,13 +53,16 @@ check('its ledger is its own, not a flag\'s',
       Arcs.powerFaction ? true : true);
 
 console.log('--- the ledger ---');
-check('a step of data is fifteen thousand credits', Sv.GUILD_PER === 15000);
+/* In the money of before the 1.8 raise (survey.js RAISE, 2026-12-31): the
+ * same data still earns the same standing, though it sells for more. */
+check('a step of data is fifteen thousand credits at the old rates', Sv.GUILD_PER === 15000);
+var STEP = Math.ceil(Sv.GUILD_PER * Sv.RAISE);
 var Gl = { ship: { credits: 0 }, standing: {} };
-check('a small sale buys nothing', Sv.guildCredit(Gl, 14999) === 0);
+check('a small sale buys nothing', Sv.guildCredit(Gl, STEP - 1) === 0);
 check('and leaves the books where they were', M.standing(Gl, 'guild') === 0);
-check('a step buys a point', Sv.guildCredit(Gl, 15000) === 1);
+check('a step buys a point', Sv.guildCredit(Gl, STEP) === 1);
 check('and it is the Guild\'s books it goes in', M.standing(Gl, 'guild') === 1);
-check('one enormous sale is capped', Sv.guildCredit(Gl, 15000 * 100) === Sv.GUILD_MAX_PER_SALE);
+check('one enormous sale is capped', Sv.guildCredit(Gl, STEP * 100) === Sv.GUILD_MAX_PER_SALE);
 check('so the relationship is built, not bought',
       M.standing(Gl, 'guild') === 1 + Sv.GUILD_MAX_PER_SALE);
 

@@ -23,7 +23,7 @@ for (const b of G.sys.bodies) {
 }
 out.push('low: ' + (best ? best.b.name + ' ' + Gr.describe(best.c) + ' [' + best.c.kind + ']' : 'none in ' + G.sys.name));
 const lock = (b) => { G.lock = b; G.focus = b; G.navTarget = { kind: 'body', id: b.id }; };
-G.panel = 11;
+G.panel = 9;
 G.ship.fittings = ['gammasurvey', 'gravIV'];
 if (best) {
   lock(best.b);

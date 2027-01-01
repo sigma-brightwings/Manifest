@@ -98,6 +98,7 @@ var GROUPS = {
     'test/turningground.test.js', 'test/stars.test.js', 'test/starsurface.test.js', 'test/habitable.test.js', 'test/multiples.test.js',
     'test/saveroundtrip.test.js', 'test/stellar.test.js', 'test/magnetars.test.js', 'test/starvariants.test.js', 'test/starviewer.test.js', 'test/stormwind.test.js', 'test/radreading.test.js',
     'test/plasma.test.js',
+    'test/wreck.test.js',
     'test/crawlerplay.test.js', 'test/gpucheck.test.js', 'test/makeshortcut.test.js', 'test/workshop.test.js'
   ],
   render: ['test/render.test.js'],
@@ -106,7 +107,7 @@ var GROUPS = {
     'test/hangar.test.js', 'test/berthlift.test.js', 'test/liftpanel.test.js', 'test/cruisesky.test.js', 'test/navsystem.test.js', 'test/linkbuoyplay.test.js',
     'test/tear.test.js', 'test/arrival.test.js', 'test/shieldbrake.test.js', 'test/exotics.test.js', 'test/groundport-look.test.js', 'test/outworks.test.js',
     'test/galaxyzoom.test.js', 'test/surfaces.test.js', 'test/doorstencil.test.js', 'test/stationlift.test.js', 'test/liftrecess.test.js',
-    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/stationberths.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
+    'test/liftgates.test.js', 'test/textoverlap.test.js', 'test/fewerscreens.test.js', 'test/yardwindow.test.js', 'test/yardshelf.test.js', 'test/stationberths.test.js', 'test/curtainberth.test.js', 'test/bayhoist.test.js', 'test/barsky.test.js', 'test/backroomsplay.test.js',
     'test/liftmouth.test.js', 'test/lifthead.test.js', 'test/railnose.test.js'
   ],
   berths: ['test/berths.test.js', 'test/berthrefusal.test.js', 'test/interiors.test.js', 'test/arrivalrest.test.js', 'test/flythrough.test.js', 'test/navyyard.test.js', 'test/stationsize.test.js', 'test/setdown.test.js', 'test/setdownplay.test.js', 'test/ridestop.test.js', 'test/ridepauses.test.js', 'test/ridetimetable.test.js'],
@@ -114,7 +115,7 @@ var GROUPS = {
     'test/meshcull.test.js', 'test/outside.test.js', 'test/wingfold.test.js', 'test/wholemesh.test.js',
     'test/ships.test.js', 'test/shipyard.test.js', 'test/start.test.js', 'test/showcase.test.js', 'test/devlaunch.test.js',
     'test/fleetdesk.test.js',
-    'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/faults.test.js', 'test/faultwalk.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
+    'test/crew.test.js', 'test/hands.test.js', 'test/crewoffer.test.js', 'test/systems.test.js', 'test/faults.test.js', 'test/faultwalk.test.js', 'test/faultcrew.test.js', 'test/hullkit.test.js', 'test/fleet.test.js', 'test/fleettab.test.js', 'test/shipdeck.test.js', 'test/navaldeck.test.js', 'test/crawlerdecks.test.js', 'test/entrances.test.js', 'test/lockroom.test.js', 'test/liftshaft.test.js', 'test/reactorglow.test.js', 'test/hullwindows.test.js', 'test/deckselect.test.js', 'test/launchdeck.test.js', 'test/crawlerstack.test.js',
     'test/nosecockpit.test.js', 'test/walk.test.js', 'test/npc.test.js', 'test/crowds.test.js', 'test/fabfloor.test.js', 'test/suitjets.test.js',
     'test/wing.test.js', 'test/wingplay.test.js', 'test/wingtab.test.js', 'test/wingfight.test.js', 'test/wingfightplay.test.js', 'test/shippod.test.js',     // Follow me; on their own line so the long lines above stop conflicting
     'test/towers.test.js', 'test/patrolsize.test.js', 'test/airlock.test.js', 'test/rampride.test.js', 'test/bellymouth.test.js', 'test/hull-seal.test.js',
@@ -124,14 +125,16 @@ var GROUPS = {
   /* The exit transfer runs every port's carrier route: 2.2 GB, a heavy
    * file in the same class as berths, so it stands alone too. */
   transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/lockfloor.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/reentry.test.js', 'test/airstep.test.js', 'test/reentryplay.test.js', 'test/descent.test.js', 'test/descentplay.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
-             'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js'],
+             'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js',
+              /* On its own line: the long one above is edited by every branch at once. */
+              'test/standways.test.js'],
   combat: [
     'test/throttle.test.js',
     'test/mounts.test.js',
     'test/wokenlock.test.js',
     'test/seatkeys.test.js',
     'test/glassview.test.js', 'test/glassarrows.test.js', 'test/glassnames.test.js',
-    'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js',
+    'test/combat.test.js', 'test/renames.test.js', 'test/gunnery.test.js', 'test/frozenpoints.test.js', 'test/massdriver.test.js', 'test/shotlook.test.js',
     'test/syndicate-fleet.test.js', 'test/aggression.test.js', 'test/band.test.js', 'test/npctraffic.test.js',
     'test/rendezvous.test.js', 'test/hunters.test.js', 'test/flights.test.js', 'test/civilians.test.js', 'test/turncoats.test.js', 'test/crookedlaw.test.js', 'test/doctrine.test.js',
     'test/stealth.test.js', 'test/mark.test.js', 'test/arms.test.js', 'test/guns.test.js', 'test/hullprofile.test.js', 'test/drives.test.js',
@@ -147,9 +150,9 @@ var GROUPS = {
     'test/appeal.test.js', 'test/tourism.test.js', 'test/resorts.test.js', 'test/seams.test.js', 'test/catalogue.test.js', 'test/lore.test.js'
   ],
   ground: [
-    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/scanwhy.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
+    'test/survey.test.js', 'test/rockbody.test.js', 'test/rockshelf.test.js', 'test/rockwalk.test.js', 'test/rockstep.test.js', 'test/rockoutpost.test.js', 'test/rockoutpostscreen.test.js', 'test/rockport.test.js', 'test/habitat.test.js', 'test/rocklost.test.js', 'test/rocklanded.test.js', 'test/gravdrive.test.js', 'test/gravkey.test.js', 'test/rockdrone.test.js', 'test/pips.test.js', 'test/pipscreen.test.js', 'test/crewpod.test.js', 'test/surveyswitch.test.js', 'test/surveyboost.test.js', 'test/scanwhy.test.js', 'test/sweepkey.test.js', 'test/fieldview.test.js', 'test/sounder.test.js', 'test/weather-layer.test.js', 'test/guidance.test.js', 'test/charts.test.js', 'test/gravity.test.js', 'test/interior.test.js', 'test/magnetics.test.js', 'test/interior-cut.test.js', 'test/claims.test.js', 'test/outposts.test.js', 'test/digs.test.js', 'test/dronedrop.test.js', 'test/ground.test.js',
     'test/mining.test.js', 'test/prospectors.test.js', 'test/biomes.test.js',
-    'test/seaplatform.test.js', 'test/sealaunch.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/chartafterload.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
+    'test/seaplatform.test.js', 'test/seacity.test.js', 'test/seaterminal.test.js', 'test/seatraffic.test.js', 'test/sealaunch.test.js', 'test/portleave.test.js', 'test/jumpkeeps.test.js', 'test/chartafterload.test.js', 'test/shieldbrakeplay.test.js', 'test/padspot.test.js', 'test/liftoff.test.js', 'test/padwait.test.js'],
   /* The station and ship designers (2026-12-19). */
   design: ['test/stationplans.test.js', 'test/planedit.test.js', 'test/shipplans.test.js', 'test/customhull.test.js', 'test/customdeck.test.js', 'test/yarddesign.test.js', 'test/planfixes.test.js', 'test/planrules.test.js', 'test/ruleswork.test.js', 'test/planparts.test.js', 'test/plansfs.test.js', 'test/bakeplans.test.js', 'test/launcher.test.js', 'test/offline.test.js', 'test/designer.test.js'],
   story: [
@@ -160,7 +163,7 @@ var GROUPS = {
     'test/clipboard.test.js', 'test/journal.test.js', 'test/recap.test.js', 'test/reach.test.js', 'test/concourse.test.js', 'test/legends.test.js', 'test/houses.test.js', 'test/warstory.test.js', 'test/historypage.test.js', 'test/bartalk.test.js', 'test/groundports.test.js', 'test/launchabort.test.js', 'test/fixer.test.js', 'test/tutorial.test.js', 'test/tutorialgate.test.js', 'test/tutorialfleet.test.js', 'test/landlesson.test.js', 'test/newcareer.test.js', 'test/rescue.test.js', 'test/slipspace.test.js',
     'test/cruisedrive.test.js', 'test/intercept.test.js', 'test/autores.test.js',
     'test/radio.test.js', 'test/radiomail.test.js', 'test/radiocalls.test.js', 'test/radioread.test.js', 'test/radiomarket.test.js', 'test/fleetmail.test.js', 'test/fleettradewords.test.js', 'test/fleettradeload.test.js', 'test/radiowriter.test.js',
-    'test/readerrules.test.js', 'test/orbitassist.test.js'
+    'test/readerrules.test.js', 'test/orbitassist.test.js', 'test/music.test.js'
   ]
 };
 

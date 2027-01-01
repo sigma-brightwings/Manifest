@@ -20,7 +20,8 @@ if (!yard) return 'FAIL: no shipyard within 40 stars';
 Sim.dockShip(G.ship, yard, G.sys, G.t);
 G.ship.credits = 2000000;
 await wait(800);
-G.panel = 4; G.yardTab = 'hull'; G.yardHull = 'longhaul'; G.yardBuild = true; G.yardOrder = null;
+/* (2026-12-31: the yard is a window of its own, opened as B opens it; it was the lower half of the F5 page, set with G.panel = 4.) */
+G.openYard('hull'); G.yardHull = 'longhaul'; G.yardBuild = true; G.yardOrder = null;
 await wait(800);
 await shot('yard-hulls');
 await wait(2500);
@@ -32,14 +33,14 @@ await wait(2500);           // the screenshot pump is slower than the page
 const o = G.yardOrder || { fit: {} };
 const c = Combat.commission(G, 'longhaul', { fit: o.fit, name: 'Probe', paint: { p: '#8f2630', t: '#c9b48a' } });
 if (!c.ok) return 'FAIL: ' + c.why;
-G.yardTab = 'fleet'; G.yardScroll = 0;
+G.openYard('fleet'); G.yardScroll = 0;
 await wait(800);
 await shot('yard-fleet-on-slip');
 await wait(2500);
 /* Skip the build. */
 G.t = c.order.due + 1;
 await wait(1500);
-G.yardTab = 'fleet';
+G.openYard('fleet');
 await wait(800);
 await shot('yard-fleet-handed-over');
 await wait(2500);
@@ -50,7 +51,7 @@ if (!r.ok) return 'FAIL: ' + r.why;
 await wait(800);
 await shot('yard-fleet-in-command');
 await wait(2500);
-G.panel = 0;
+G.closeYard(); G.panel = 0;
 await wait(1500);
 await shot('flight-painted');
 return 'yard: ' + yard.name + ' · commissioned ' + c.days + ' days · flying ' + G.ship.hullId +

@@ -835,10 +835,12 @@
     var spec = sys ? specOf(sys, pod) : null;
     if (spec) {
       if (spec.live && V) {
-        (G.explosions = G.explosions || []).push({
+        var blast = {
           pos: V.clone(spec.live.pos), at: (typeof performance !== 'undefined' ? performance.now() : 0),
           size: 0.5, vel: V.clone(spec.live.vel), t: t
-        });
+        };
+        (G.explosions = G.explosions || []).push(blast);
+        if (global.Wreck) global.Wreck.from(G, sys, spec, blast, t);
       }
       spec.dead = true; spec.killedBy = by || null;
     }

@@ -286,11 +286,66 @@
     return best;
   }
 
+  /* THE BEST GROUND YOU HAVE READ ON A WORLD (2026-12-31), as the drone
+   * reckons it: the grade under the cell times what that ore fetches. For
+   * the crewed pod the ground has to be RICH in it as well, since that is
+   * what the Guild will found on. A cell, or -1. A walk over the whole map,
+   * so for a key press and never for a frame. */
+  function bestCell(G, sys, world, minGrade) {
+    var S = Sv(), Eco = global.Economy, rec = world && G.surveys && G.surveys[keyOf(G, world.id)];
+    var m = rec && S.groundMap && S.groundMap(world, sys), best = -1, bw = 0;
+    if (!m) return -1;
+    S.remaining(G, keyOf(G, world.id), S.deposits(world, sys)).forEach(function (r) {
+      if (r.cid === 'hydrogen' || !(r.tonnes > 0 || !isFinite(r.tonnes)) || !S.readable(rec, r.cid)) return;
+      var a = m.grade[r.cid], base = Eco && Eco.BY_ID[r.cid] ? Eco.BY_ID[r.cid].base : 1;
+      if (!a) return;
+      var cls = S.classOf(r.cid), read = S.cellsOf(rec, cls >= 3 ? 'cells2' : cls === 2 ? 'cellsF' : 'cells');
+      for (var i = 0; i < a.length; i++) if (read[i] && a[i] >= (minGrade || 0) && a[i] * base > bw) { bw = a[i] * base; best = i; }
+    });
+    return best;
+  }
+  /* The world a pod can go down to from here: the one she is inside the
+   * scanner's range of, the nearest if several, and one you hold first. */
+  function podWorld(G, sys, t) {
+    var S = Sv(), V = global.V, Sim = global.Sim, best = null, bd = Infinity;
+    if (!S || !Sim || !V || !G.ship || G.ship.landed || G.ship.docked) return null;
+    (sys.bodies || []).forEach(function (b) {
+      if (b.kind !== 'planet' && b.kind !== 'moon') return;
+      var d = V.dist(Sim.bodyPosition(b, sys, t), G.ship.pos) / b.radius;
+      if (!(d < S.RANGE_R)) return;
+      if (claimFor(G, keyOf(G, b.id), t)) d -= S.RANGE_R;
+      if (d < bd) { bd = d; best = b; }
+    });
+    return best;
+  }
+  /* N AND SHIFT+N FROM ORBIT (2026-12-31). Both pods have gone down from
+   * orbit since the twelfth, and only by way of the survey map: open it, pin
+   * a cell, press D or E, and hold Shift if you meant now. The keys that
+   * plant a drone on the ground said "land on your claim first" to somebody
+   * in orbit over their own claim with one in the racks. So the same keys do
+   * it from up here, on the best ground your survey has read; the map is
+   * still there to choose other ground, or to set a pip. Every refusal is
+   * deployAt's or found's own. */
+  function orbitDrop(G, sys, t, crewed) {
+    var world = podWorld(G, sys, t), Op = global.Outposts, S = Sv();
+    if (!world) return { ok: false, why: 'land on your claim, or orbit it within ' + S.RANGE_R + ' radii' };
+    if (!claimFor(G, keyOf(G, world.id), t)) return { ok: false, why: 'no live claim on ' + world.name + ' - file one at any desk' };
+    if (!crewed && !(G.ship.drones > 0)) return { ok: false, why: 'no drones aboard - the desk sells them' };
+    if (crewed && !(G.ship.crewPods > 0)) return { ok: false, why: 'no crewed pod aboard - the Guild desk sells them' };
+    var cell = bestCell(G, sys, world, crewed && Op ? Op.POD_MIN_GRADE : 0);
+    if (cell < 0) {
+      return { ok: false, why: crewed ? 'no rich ground read on ' + world.name + ' yet - a station wants rich ground, so map more of it'
+                                      : 'nothing your survey has read on ' + world.name + ' that a drone can dig' };
+    }
+    return crewed ? Op.found(G, sys, t, world, cell) : deployAt(G, sys, t, world, cell);
+  }
+
   /* N, on the ground: collect from a drone beside you, else set one down.
+   * In orbit, drop one in a pod (orbitDrop).
    * `at` { lat, lon } is where you are standing, when you are out on foot. */
   function act(G, sys, t, at) {
     var world = landedWorld(G, sys);
-    if (!world) return { ok: false, why: 'land on your claim first' };
+    if (!world) return G.ship.docked ? { ok: false, why: 'undock first, then land on your claim or orbit it' } : orbitDrop(G, sys, t, false);
     if (at && world.rockRef) {
       var mine = atFeet(G, sys, t, world, at);
       return mine ? collect(G, sys, t, mine) : deployRock(G, sys, t, world, at);
@@ -945,7 +1000,7 @@
     claimFor: claimFor, claimable: claimable, fileClaim: fileClaim, resumeAt: resumeAt,
     stripRate: stripRate, lastStripBefore: lastStripBefore, hopper: hopper,
     dronesNear: dronesNear, landedWorld: landedWorld,
-    act: act, deploy: deploy, deployAt: deployAt, POD_FUEL: POD_FUEL, collect: collect, recover: recover, buyDrone: buyDrone, keyOf: keyOf,
+    act: act, deploy: deploy, deployAt: deployAt, orbitDrop: orbitDrop, bestCell: bestCell, podWorld: podWorld, POD_FUEL: POD_FUEL, collect: collect, recover: recover, buyDrone: buyDrone, keyOf: keyOf,
     npcDrones: npcDrones, npcOn: npcOn, npcNear: npcNear, npcHopper: npcHopper, npcLive: npcLive,
     npcLastService: npcLastService, npcNextService: npcNextService, groundPos: groundPos,
     steal: steal, pry: pry, fenceDrone: fenceDrone, tickThefts: tickThefts,

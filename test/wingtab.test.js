@@ -311,6 +311,9 @@ check('the hand at the outpost is still on your books', G.ship.crew.indexOf(asho
  * orbit: the review found you left hanging 1,000 km up at no speed, and
  * falling back onto the world in seven minutes. */
 console.log('\n9. a crash: the ship in orbit takes you off the wreck, into a real orbit');
+/* The camera is still on the last ship's wreck (main.js deathView, 2026-12-31)
+ * and takes no orders while it is; this one is a later flight. */
+G.deathView = null;
 G.fleet = []; G.missions = [];
 var s9 = G.ship, home9 = G.homeStation.id;
 var lark = T.park('talon', 'Lark', undefined, home9);
@@ -440,6 +443,39 @@ var ord0 = ord('send:' + home9);
 var of12 = ord('wing:follow');
 check('Follow me is on her list of orders', !!of12 && of12.ok && of12.label === 'FOLLOW ME', of12 && of12.detail);
 check('and is drawn there', H.texts.indexOf('FOLLOW ME') >= 0 && H.texts.indexOf('ON YOUR WING') >= 0);
+/* HOWEVER MANY PORTS THE SYSTEM HAS (2027-01-01). Two new sea terminals
+ * pushed Follow me off the foot, so the row stands there until the list
+ * has scrolled to it (screens.js drawFleetBody). Held here at every
+ * cursor, in a low window too, with the picked row always drawn: the row
+ * at the foot must not cover the one you are on, nor be there twice. */
+var cv12 = global.document.getElementById('canvas'), dim12 = [cv12.width, cv12.height, global.innerWidth, global.innerHeight];
+function size12(w, h, iw, ih) {
+  cv12.width = w; cv12.height = h; global.innerWidth = iw; global.innerHeight = ih;
+  (H.listeners.resize || []).forEach(function (f) { f({}); });
+}
+function count12(t) { return H.texts.filter(function (x) { return x === t; }).length; }
+[dim12, [1024, 600, 1024, 600]].forEach(function (d) {
+  size12(d[0], d[1], d[2], d[3]);
+  var l = FD.current(G, G.t), at = l.map(function (o) { return o.id; }).indexOf('wing:follow'), gone = [], twice = [], lost = [];
+  G.fleetUI.col = 'orders';
+  for (var k = 0; k < l.length; k++) {
+    G.fleetUI.sel = k; H.frame(16);
+    var n = count12('FOLLOW ME');
+    if (k <= at && n < 1) gone.push(k);
+    if (n > 1 || count12('ON YOUR WING') > 1) twice.push(k);
+    if (!count12(l[k].label)) lost.push(l[k].label);
+  }
+  check('at ' + d[0] + ' by ' + d[1] + ', Follow me is drawn from every order above it', at > 10 && !gone.length, at + ' above; gone at ' + gone.join());
+  check('never twice, and the order you are on is always drawn', !twice.length && !lost.length, 'twice at ' + twice.join() + '; lost ' + lost.join());
+});
+size12(dim12[0], dim12[1], dim12[2], dim12[3]);
+G.fleetUI.col = 'ships'; G.fleetUI.sel = 0; H.frame(16);
+/* The row at the foot is the order itself: the lowest one on the desk, and
+ * a click on it is Follow me. */
+var low12 = (G.hotspots || []).filter(function (h) { return h.hint === 'order'; }).sort(function (a, b) { return b.y - a.y; })[0];
+if (low12) low12.fn();
+check('and a click on it there sends her', !!low12 && !!gull.follow, G.fleetUI.note && G.fleetUI.note.text);
+Wing.hold(G, gull, G.sys, G.t); G.fleetUI.note = null; G.fleetUI.clickLock = 0; G.fleetUI.cache = null; T.forget(); H.frame(16);
 check('the orders that were there first still lead the list', /^send:/.test(FD.orders(G, gull, G.t)[0].id), FD.orders(G, gull, G.t)[0].id);
 check('with a wing to form, the formations are offered', !!ord('form:' + Wing.FORMATIONS[0].id) && !!ord('form:wider') && !!ord('form:closer'));
 var list12 = FD.current(G, G.t), at12 = list12.map(function (o) { return o.id; }).indexOf('wing:follow');

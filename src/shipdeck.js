@@ -5792,7 +5792,7 @@
    * tower bridge should be MFD panels which are configurable, as with the
    * smaller ships." On a tower bridge (plan.tower) each station's two lit
    * blocks are covered by one live screen across the face — the same pages
-   * as the helm's, assigned on F5 → PANELS. Its corners in the cockpit's
+   * as the helm's, assigned on the COCKPIT PANELS page (Options). Its corners in the cockpit's
    * metres, a hair prouder than the blocks, in the order the GPU panel
    * wants them: top-left, top-right, bottom-right, bottom-left as seen by
    * whoever sits at it. Facing a starboard wall, forward is to your left;

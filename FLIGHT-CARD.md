@@ -22,9 +22,9 @@ ends them early, and you still get the picker and the *Patience*. A career
 started with an explicit difficulty and focus (`Game.newGame(seed, {…})`)
 has no lessons: it is taken at its word.
 
-**Press `H` in game for the authoritative control list** — it is generated from the
-real bindings, so it cannot drift from what the code actually does. What follows is
-a suggested route through the features, not a manual.
+**Press `H` in game for the authoritative control list.** On a screen it opens at
+the part about that screen; the wheel, or `PgUp` and `PgDn`, turn its pages. What
+follows is a suggested route through the features, not a manual.
 
 ---
 
@@ -40,7 +40,8 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | `F2` | Orbit map — the boot view: system from outside, orbit lines on. **Manoeuvre nodes are planned here:** `I` place / cycle axis, `−` `=` adjust (Shift fine, Ctrl coarse), `;` `'` snap to peri / apo, `\` fly it (again to stand down), `Shift+I` clear |
 | `F3` | Local navigation — contacts, lock, scope, autopilot |
 | `F4` | Comms |
-| `F5` | Ship status & inventory. `Tab` walks its tabs: status, guns, ordnance, panels, notes, survey, fleet, **decks** |
+| `F5` | Your ship. `Tab` walks its tabs (`Shift`+`Tab` back): **ship & cargo**, weapons, fleet, survey, notes, decks |
+| `B` *docked* | **The yard**, in a window of its own over whatever you were looking at: FITTING, BUY, HULLS, CREW, FLEET, INDUSTRY, and MODULES where crates are sold. The F5 page has a button for it too, named for the port, and the hull and crew counters on a concourse open it on their tab. `↑` `↓` move the cursor down the list, `PgUp` `PgDn` a page, `Home` `End` the ends, the wheel scrolls; `←` `→` or `Tab` / `Shift`+`Tab` change tab; `Enter` does what a click on the row does, on a row you chose: where the window or a changed list left the cursor (it is pale there, gold where you put it) the first `Enter` says which row it is on and the second presses it. What the yard answers is printed in the window, at the foot of the list. The card beside the list (under it in a small window) says the whole of the row the cursor is on, with its picture where it has one. Repairs come first when she is hurt; paying off a bounty and bribing the harbourmaster are the last rows of each tab, under **DOCKSIDE**. `Esc` closes a card first, then the window; `B` closes it too. In flight `B` is still the missile. |
 | F5 → **NOTES** | Your notepad, who owes whom, and the ship's log. `Enter` or a click writes, `Esc` stops. **Copy and paste:** select with `Shift`+arrows (and `Home`, `End`, `PgUp`, `PgDn`), a drag, a `Shift`+click, or `Ctrl`+`A`; then `Ctrl`+`C`, `Ctrl`+`X`, `Ctrl`+`V`, or the **CUT**, **COPY** and **PASTE** buttons over the page. `Ctrl`+`Z` puts back the last selection you took out |
 | *Anywhere you type* | `Ctrl`+`C`, `X` and `V` work on every typed line as well: pilot, ship and save names, a registration, a new career's seed, messages, and calls and letters on the FTL radio, where `Ctrl`+`C` on an open letter copies the letter. One line has one selection, all of it (`Ctrl`+`A`). **It is the game's own clipboard:** text from another program can't be pasted in, and text copied here can't be pasted outside. It lasts until you close the game, and carries over to another career |
 | F5 → **FLEET** | Every ship you own, read-only on a ship with a fleet room (it says where that is), and live from the seat of a small ship, whose fleet console is beside you: the one you are flying (marked), then each other hull's name, where she is (port and star, or under way), hull %, crew, hold and what she is doing (stored, on orders, working). *Berthed here* means she is on a clamp at this port — walk to her hatch and `E` to take command. Selling and taking command stay where she is: at her hatch, or the yard's FLEET tab |
@@ -50,24 +51,28 @@ reading, and the old 178-pixel instrument band was pretending you could do both.
 | *On foot:* `E` at a lift's buttons | Opens the **lift panel**: every deck she stops at, top to bottom, ▲ or ▼ for the way the car goes, your deck marked. `↑` `↓` or `W` `S` choose, `E` or `Enter` go, `1`-`9` pick a row, `Esc` closes. On the Carrier the **hoist** between her two berths has the same panel, with each deck once a berth: the arrow beside it is the gate you step out of, forward onto Berth 1 or aft onto Berth 2 |
 | *On foot, Carrier:* `E` at a berth's console | Sends that berth's elevator down to stowage, or brings it up to the launch deck, with whatever stands on it. The launch deck is through the doorway in the port wall of her middle hangar bay |
 | *On foot, at a station:* `E` at a console behind the shops | Through a door marked **SERVICE**, in the cargo hall by the freight office or in the concourse between the counters. The **reactor control console** reads the reactor's load and how long its fissiles will last; the **station administration console** turns a page each press: traffic, arrivals, market, harbour master, staff. The low hatch in each of those two rooms is the **cable crawl** between them: hold `Ctrl` or `C` to crouch in |
-| `Shift`+`Y` *in the seat* | **Fold her wings, or open them.** Four hulls have the hinges: the Heron Heavy Shuttle, Enforcer and Syndicate Heavy (▲ up) and the Corsair Runner (▶◀ in). Six seconds; press again part-way and they turn round. In flight, docked or landed. It changes her shape and nothing else. Also a button on F5 → STATUS |
-| `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
+| `Shift`+`Y` *in the seat* | **Fold her wings, or open them.** Four hulls have the hinges: the Heron Heavy Shuttle, Enforcer and Syndicate Heavy (▲ up) and the Corsair Runner (▶◀ in). Six seconds; press again part-way and they turn round. In flight, docked or landed. It changes her shape and nothing else. Also a button on F5 → SHIP & CARGO |
+| `F6` | Galaxy map & course plotter. **The chart zooms:** wheel over the plot (anchored on the pointer), `=` / `-` (or `+`, numpad included) or the on-chart `+` `−` buttons, `WHOLE` to come back out; a drag turns it, `Shift`+drag or a right-drag pans; `C` centres on your star, `Shift+C` on the selection. Off the plot, the selection and your own star each get an arrow on the plot's edge pointing at them. Zoom and pan last the session |
 | `F7` | Mission status |
 | `F8` | Jump to hyperspace |
-| `F9` | Keyboard / mouse aim |
-| `F10` | Cargo manifest |
+| `F9` | Mouse aim on / off, wherever you are. On, the mouse points the nose; off, it turns your head. Its sensitivity is in Options |
+| `F10` | `F5` on its first tab: your ship and her cargo |
 | `Shift`+`F2` | Manoeuvre planning |
 | `Shift`+`F3` | Planetary scanner — also F5 → **SURVEY** tab, the same screen |
 | `Shift`+`M` | **Survey instruments on / off** (scanner, gravimeter, magnetometer, sounder — one switch). Off by default: nothing maps and warp is free. On, they spin up for a few seconds (*SURVEY ON* on the HUD), draw reactor power, and hold time warp at **500×** ("warp capped at 500× — survey running"). Also a button on the scanner and the F5 SURVEY tab |
 | `Enter` *on the scanner* | **Field sweep** — the magnetometer pointed out at the system instead of down at a world. The coil charges for about six seconds (longer on a tight reactor), then reports every powered source it can hear; one on no chart joins the nav list as **UNKNOWN SOURCE** until you close enough to fix it. Also the **FIELD SWEEP** button beside the survey switch. Only on the scanner (Shift+F3, or F5 → SURVEY): in the seat `Q` and `E` are roll and nothing else |
-| `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen on F5 → PANELS |
+| `J` *on the scanner* | **STAR — the star's magnetic field.** Every active region on the side facing you, drawn as loops standing on the disc: blue and slack, amber and wound tight, red when it can go at any moment. Inside the dashed ring a region is pointed at you. The list beside it gives each one's strain, and what its storm would do **if it went this minute**; nothing says *when* it will. Needs no instrument and no world locked; a magnetometer adds the figures (class, strain to the percent, odds of an eruption, storm strength and hours to cross). `[` `]` walk the suns of a multiple. Also the **STAR** button on the layer row, and a **STAR** page for any cockpit screen, chosen in Options → Cockpit panels |
+| `Shift`+`Z` | **Military drive armed / shut down**, where one is fitted. A jump takes half the time, burns slugs from its own tank and leaves waste. *TO DRIVE*, on `F5`, fills the tank from the hold |
+| `Shift`+`X` | **Silent running on / off**, with a shroud suite fitted: transponder dark, radiators shut, heat building. Firing, or burning past half throttle, breaks cover |
+| `G` | A tug's **grab arms**: take hold of what is in the jaws, or let it go |
 | `Shift`+`V` | **Magnetic field lines: AUTO, ON, OFF.** AUTO is faint near a strong field and bright in a storm. ON draws the field of the world and the star you are at, in flight and **in 3D on the orbit map** (`F2`: drag to turn it, wheel to zoom), with arrowheads for the way it runs, N and S at the magnetic poles, and the far side dimmer than the near. The map has a **FIELD LINES** button too; click the line under it to frame the field. Every ship can do this: the magnetometer that shapes its shield reads the world and the star you are at. A **fitted magnetometer** reads every field in the system, and adds more lines, the arrowheads, the N and S, a star's wound regions and the figures. Plain `V` is still the trajectory prediction |
 | `Shift`+`U` and `U`, *a ship alongside* | **The boarding tube.** Ask a trader to come aboard on `F4`; she comes alongside and runs a tube out to your hatch. `Shift`+`U` ▶ sends it out, `U` ◀ brings it in, and either one stops it part-way. It seals, then fills with air, and then it is open: `;` to get up, and out through your airlock. Her channel on `F4` has the same controls, and so does your airlock on foot. Bringing it in keeps her alongside; `U` with it in lets her go. **Hold `U`** for two seconds to break away with it still out, which her master will remember. Nothing moves it while you are aboard her or your hatch is open on it **A ship that has surrendered to you** is ordered rather than asked: `F4`, *Order her alongside*. Aboard her by the tube, point at a container and her crew carry it to your hold |
 | `Shift`+`` ` `` | **Filters on the cockpit glass.** Each tap is the next one your ship can show: shortwave infrared, H-alpha, H-gamma, calcium K, ultraviolet, Doppler, X-ray, magnetic field, then plain sight. **Hold it** to go straight back to plain sight. A hull scanner opens infrared, hydrogen and calcium; a combat scanner Doppler; the combat analyser ultraviolet and X-rays; a magnetometer the field. The **hard X-ray/gamma laminate** opens ultraviolet and X-rays by itself. In those two an arrow on the edge of the glass points to the strongest star out of view. The field lines draw over any of them. Change the key in Options, Cockpit filter key |
 | `Shift`+`3`, and your nose | **Brace, and turn into the wind.** A storm now pushes the ship as well as dosing it. Shield power is the brace: at four pips 16% of a storm gets in instead of 20%, and its wind pushes that much less. Nose (or tail) to the star shows it a quarter (a half) of what beam-on does. In a storm the HUD's RAD panel gains a **WIND** line, and an **INTO THE WIND** arrow points where to turn. No wind in cruise, in air, or within 1.8 radii of a station (its lee), so a storm does not spoil a docking; the dose still gets in |
 
-`1`–`0` do the same thing, for browsers with opinions about F1 and F5. `Esc`
-always comes back to the cockpit. **The icon bar along the bottom is clickable,
+`1`–`0` do the same as `F1`–`F10`, for browsers with opinions about F1 and F5. `Esc`
+always comes back to the cockpit. Each screen says its keys once, along the top, the
+ones you need most first; a narrow window shows fewer, and `H` has them all. **The icon bar along the bottom is clickable,
 and so is everything on a screen** — the nav list, the star chart, the eject
 buttons.
 
@@ -125,7 +130,7 @@ exactly as you left it.
 **3. `F9` — try mouse aim.** Two ways to fly, one switch: the mouse turns your
 head, or the mouse points the nose — and with it on, the nose follows the mouse
 with no button held, so mouse 1 and 2 become the two fire groups and the middle
-button launches. `Enter` toggles; the sensitivity is on the same screen.
+button launches. `F9` again turns it off; the sensitivity is in Options.
 
 **4. `F3` — local navigation.** Everything in the system, nearest first, with the
 lock in detail beside it and the scope at full height. `[` and `]` cycle the lock
@@ -415,7 +420,11 @@ once a quarter of it is surveyed. Landed on one of its rocks, `N` sets a drone d
 `Shift+N` picks it up; the HUD marks it within 400 km. It digs at the belt's grade. If the
 rock is cut up or torpedoed, the drone goes with it.
 
-**11f. Drop pips** — on the survey map (`Shift+F3`, or the SURVEY tab of `F5`), click a cell of
+**11f. From orbit, one key** — over a world you hold a claim on (within the scanner's range):
+`N` drops a drone in a pod, `Shift+N` sends the crewed pod to found an outpost. Both go to the
+best ground your survey has read. To choose the ground yourself, use the map:
+
+**Drop pips** — on the survey map (`Shift+F3`, or the SURVEY tab of `F5`), click a cell of
 a world you hold a claim on, then `D`. From orbit that sets a **pip**: the pod goes by itself
 on the pass that carries you over it, at closest approach, if you pass within 15 degrees.
 `D` again clears it. `Shift+D` drops now from where you are. A wide pass says how far and
@@ -451,7 +460,8 @@ the board in the commons brings your people back aboard, or leaves two there.
 **Guns.** `Space` fires down the nose, `B` launches a missile at the locked
 ship. You start with a photon pulse laser; the yard sells nine, an auto-turret
 that fires itself at hostiles, a self-charging shield, and Hawk missiles.
-Everything upgradable is on `F5` while docked, next to hull repairs.
+Everything upgradable is in the yard: `B` while docked, where hull repairs
+are too.
 
 **Fire groups.** A hull with more than one hardpoint has two triggers, because
 a beam strips a shield and a pulse opens a hull, and carrying both is the point.
@@ -487,7 +497,7 @@ dry never moves the others onto new buttons. The WEAPONS panel, the box on the
 glass and `H` all show which button is which. `B` fires the last mount again and
 `Shift`+`B` marks the next one. **A rock torpedo takes two presses:** the first
 lifts the launch guard, the second launches, and the guard falls shut after six
-seconds. Its panel on F5 → ORDNANCE still works.
+seconds. Its panel on F5 → WEAPONS still works.
 
 **Hold right `Alt` to look around** without letting go of the ship — the
 mouse turns your head instead of the nose, and releasing it puts the view
@@ -554,7 +564,9 @@ robbed at all. Wanted means police shoot on sight and that faction's stations
 refuse you dock (surface pads still work — the smuggler's route). Pay the
 bounty off at 160% somewhere that still takes your calls.
 
-**Forcing a ground panel (`F4` → pick a port → `H`).** A surface port's doors
+**Forcing a ground panel (`F4` → pick a port → `H`).** (Beside its cabinet, and
+not cleared there; the page's header says `H force the panel` when it will. Anywhere
+else `H` is help.) A surface port's doors
 are not commanded on the port. They answer to a control cabinet standing out
 on the rock beside the works, and it is exposed — you can set down next to it,
 and so can somebody who was never granted anything. Standing decides whether
@@ -592,7 +604,9 @@ two deliberate steps because it discards one. *New career* asks only the
 seed; the ship is chosen after Halloway's lessons (see the top of this card):
 `▲ ▼` choose, `Enter` takes it, `Esc` or `◂` steps back one question, and out
 of the first one closes it for later. Sound is synthesised live — thrust rumble,
-lasers, the dock clunk — and unmutes on your first keypress.
+lasers, the dock clunk — and unmutes on your first keypress. So is the music: four slow
+tracks with long quiet between them. It fades out in a fight and in a bar. `Esc` → *Options*
+has its level (*Music*, 0% for none) and which track plays (*Music track*).
 
 ---
 
@@ -649,8 +663,9 @@ lasers, the dock clunk — and unmutes on your first keypress.
   gravimeter, magnetometer, weather sounder) to a medium hull or bigger and
   she has a room for it: the last door along the passage, on the main deck.
   **E** at the console opens the planetary scanner in its own window;
-  **Shift+M** switches the survey on, **Enter** runs the field sweep, **Esc**
-  stands you up. On the Capital, and a Meridian with no turret, it is on
+  **Shift+M** switches the survey on, **Shift+B** steps the survey power
+  boost (off, half or all of the reactor's spare power to the instruments,
+  2027-01-01), **Enter** runs the field sweep, **Esc** stands you up. On the Capital, and a Meridian with no turret, it is on
   **Tab** at an engineering station. Least tested: how the new consoles run
   on the Crawler's own graphics card, since their screens are drawn by it.
 - **The FTL radio.** Every ship has a radio room: the last door to starboard

@@ -2333,9 +2333,70 @@
     ship.surveySpin = Math.min(1, (ship.surveySpin || 0) + Math.max(0, dtReal || 0) / SURVEY_SPIN_S);
   }
 
+  /* ---- THE SURVEY POWER BOOST (2027-01-01) --------------------------------
+   * The owner's decision of 2026-12-31 and 2027-01-01: spare reactor power
+   * sent to the survey instruments improves the survey's yield, by a chance
+   * proportional to the extra power. What the yield is and how the chance
+   * is spent belong to survey.js (THE POWER BOOST, above its markAt); this
+   * is the power's side of it.
+   *
+   * The setting is `ship.surveyBoost`: 0 OFF, 1 HALF, 2 ALL of the SPARE
+   * power - what the reactor has left with everything fitted and the survey
+   * switch on. Saved, additive: a missing or odd value is OFF, which is
+   * what an older career and every NPC and fleet ship gets.
+   *
+   * ONLY THE INSTRUMENTS THAT KEEP A MAP take it, and only their draw is
+   * the figure the chance is judged against. A gravimeter keeps no coverage
+   * (gravity.js reads the world directly), so there is nothing of its to
+   * speed up - and counting its 6 MW would make a ship boost worse for
+   * carrying one. */
+  var SURVEY_BOOST = [0, 0.5, 1], BOOST_WORD = ['off', 'HALF', 'ALL'];
+  var MAP_KINDS = { survey: 1, magnet: 1, sounder: 1 };
+  function isMapItem(item) { return !!(item && MAP_KINDS[item.kind]); }
+  function boostLevel(ship) {
+    var l = ship ? ship.surveyBoost : 0;
+    return l === 1 || l === 2 ? l : 0;
+  }
+  /* The figures, and the reasons (doctrine 5):
+   *   spare  MW left with everything on        would  MW the setting asks for
+   *   sent   MW going to the instruments NOW   inst   MW the mapping instruments draw
+   *   block  why NO setting but OFF could be chosen on this ship, or ''
+   *   why    why nothing is being sent although the setting asks for it, or '' */
+  function surveyBoost(ship) {
+    var fs = fitSummary(ship), level = boostLevel(ship);
+    var would = fs.powerMap > 0 ? SURVEY_BOOST[level] * fs.powerSpare : 0;
+    var block = !surveyFitted(ship) ? 'no instrument fitted'
+              : !(fs.powerMap > 0) ? 'a gravimeter keeps no map'
+              : !(fs.powerSpare > 0) ? 'no spare reactor power' : '';
+    var why = !level ? '' : block ? block : !surveyOn(ship) ? 'survey is off, it takes effect when switched on' : '';
+    return { level: level, frac: SURVEY_BOOST[level], spare: fs.powerSpare, would: Math.round(would * 100) / 100,
+             sent: fs.powerBoost, inst: fs.powerMap, block: block, why: why };
+  }
+  /* Choose the setting. Refusals carry their reason (doctrine 5). OFF is
+   * never refused. It may be chosen with the switch off - it is a setting,
+   * like a thermostat - and then it says when it will take effect. */
+  function setSurveyBoost(ship, level) {
+    if (!ship) return { ok: false, why: 'no ship' };
+    if (level !== 0 && level !== 1 && level !== 2) return { ok: false, why: 'the survey boost is OFF, HALF or ALL' };
+    if (level === 0) { ship.surveyBoost = 0; return { ok: true, why: 'Survey boost off' }; }
+    if (!surveyFitted(ship)) return { ok: false, why: 'no survey instrument fitted to boost - a scanner, magnetometer or sounder' };
+    var fs = fitSummary(ship);
+    if (!(fs.powerMap > 0)) return { ok: false, why: 'a gravimeter keeps no map to speed up - the boost needs a scanner, magnetometer or sounder' };
+    if (!(fs.powerSpare > 0)) {
+      return { ok: false, why: 'no spare reactor power to send - the fit takes all ' + fs.powerCap.toFixed(1) + ' MW with the instruments on' };
+    }
+    ship.surveyBoost = level;
+    var mw = (SURVEY_BOOST[level] * fs.powerSpare).toFixed(1);
+    return { ok: true, why: 'Survey boost ' + BOOST_WORD[level] + ' - ' + mw + ' MW ' +
+             (surveyOn(ship) ? 'to the instruments' : 'once the instruments are switched on') };
+  }
+  /* The button: OFF, HALF, ALL and round again. A refusal leaves it where
+   * it was and says why. */
+  function cycleSurveyBoost(ship) { return setSurveyBoost(ship, (boostLevel(ship) + 1) % 3); }
+
   function fitSummary(ship) {
     var h = hullOf(ship), list = fittedList(ship);
-    var power = 0, mass = 0, bonus = 0, surveyP = 0;
+    var power = 0, mass = 0, bonus = 0, surveyP = 0, mapP = 0;
     /* A cool hand at the gunnery console runs the forward guns on less
      * (crew.js gunnery, 2026-10-25) — and Astra chose that it counts here,
      * at the yard, so a good one lets her fit more gun than the reactor
@@ -2348,12 +2409,26 @@
        * switch, above); their draw is kept apart so the yard can still
        * judge a fit as if it were on. */
       if (isSurveyItem(list[i].item)) surveyP += pw; else power += pw;
+      if (isMapItem(list[i].item)) mapP += pw;
       mass += budgetMass(ship, list[i].item);
       bonus += list[i].item.powerBonus || 0;      // reactors
     }
     var on = surveyOn(ship), powerOn = power + surveyP;
     if (on) power = powerOn;
     var cap = ((h && h.powerMW) || 0) + bonus;
+    /* THE SURVEY BOOST (2027-01-01, above): a share of what is SPARE with
+     * everything on, sent to the mapping instruments while the switch is
+     * on. It is drawn NOW, so it goes into `power` and every live reader
+     * sees it - the reactor rows, the field sweep's charge time, and the
+     * gun brown-out in fireGroup. It is deliberately NOT in powerOn: the
+     * yard (canFit) and the switch (setSurvey) judge the FIT, and a ship
+     * left on ALL would otherwise have every purchase refused for want of
+     * 0.0 MW. Being a share of the spare, it takes powerFree to zero at ALL
+     * and never below: an over-budget ship has nothing spare and sends
+     * nothing, so the boost cannot cause or deepen a brown-out. */
+    var spare = Math.max(0, cap - powerOn), lvl = boostLevel(ship);
+    var boostP = on && lvl && mapP > 0 ? SURVEY_BOOST[lvl] * spare : 0;
+    power += boostP;
     return {
       /* What she is drawing NOW: the survey instruments only if on. */
       powerUsed: Math.round(power * 100) / 100,
@@ -2367,6 +2442,13 @@
       surveyOn: on,
       powerUsedOn: Math.round(powerOn * 100) / 100,
       powerFreeOn: Math.round((cap - powerOn) * 100) / 100,
+      /* The boost's figures: what is spare with everything on, how much of
+       * it is going to the instruments now, and what the instruments that
+       * keep a map draw between them (no gravimeter). */
+      powerSpare: Math.round(spare * 100) / 100,
+      powerBoost: Math.round(boostP * 100) / 100,
+      powerMap: Math.round(mapP * 100) / 100,
+      boost: lvl,
       massUsed: Math.round(mass * 100) / 100,
       massCap: (h && h.fitMass) || 0,
       massFree: Math.round(((h && h.fitMass || 0) - mass) * 100) / 100,
@@ -3177,7 +3259,7 @@
      NPC_SHED.pirate) means a pirate firing flat out is nowhere near
      cooking on its own; what tips one over is somebody else's heat on
      top. */
-  var NPC_GUN = { dmg: 5, range: 12, cooldown: 1.1, heat: 5, fx: 'pulse' };
+  var NPC_GUN = { dmg: 5, range: 12, cooldown: 1.1, heat: 5, fx: 'pulse', look: 'photon' };
 
   /* The Syndicate's own enforcement wing — a `police`-kind patrol flying
    * under the outlaw flag, spawned by the same loop as any legitimate
@@ -3192,7 +3274,7 @@
    * A player who sees one of these is not being mugged, they are being
    * policed by an organisation with better hardware than the law usually
    * has. */
-  var SYNDICATE_GUN = { dmg: 11, range: 18, cooldown: 0.85, heat: 9, fx: 'beam' };
+  var SYNDICATE_GUN = { dmg: 11, range: 18, cooldown: 0.85, heat: 9, fx: 'beam', look: 'muon' };
   /* THE MASS DRIVER IN THEIR HANDS (2026-11-02). Astra: "mass drivers are
    * a syndicate/navy only weapon." So the Syndicate's enforcement wing and
    * the navy — hunters included — carry one, and nobody else does. Their
@@ -3220,7 +3302,7 @@
    * is still up. A police missile is slower than a Hawk and burns out
    * sooner, so running early from far out is a real escape and running
    * late from close in is not. */
-  var POLICE_GUN = { dmg: 9, range: 16, cooldown: 0.9, heat: 7, fx: 'intermittent' };
+  var POLICE_GUN = { dmg: 9, range: 16, cooldown: 0.9, heat: 7, fx: 'intermittent', look: 'proton' };
   var POLICE_MISSILE = { dmg: 34, accel: 0.05, life: 40, fuse: 0.09, speed0: 0.12,
                          range: 30, every: 18, rack: 3 };
 
@@ -3240,7 +3322,7 @@
    * A shuttle stays unarmed, and that is a role rather than a weakness —
    * it is the hull nobody scans twice, which is exactly what you want when
    * the cargo is a sabotage device. */
-  var TRADER_GUN = { dmg: 2, range: 8, cooldown: 2.2, heat: 2, fx: 'pulse' };
+  var TRADER_GUN = { dmg: 2, range: 8, cooldown: 2.2, heat: 2, fx: 'pulse', look: 'popgun' };
 
   /* HOW AN NPC'S SHOT LOOKS (2026-11-01). NPC guns had no variety, so every
    * one of them was drawn the same way, and drawn badly: no birth time, a
@@ -3259,6 +3341,16 @@
      * thermal split in damagePlayer (THERMAL_SHARE) and quietly change what
      * a hit does to you. This is a picture, so it gets its own name. */
     return (gun && gun.fx) || 'pulse';
+  }
+  /* AND WHICH GUN IT IS, TO LOOK AT (2026-12-31, shotlook.js). The delivery
+   * above says bolt, burst or beam; this says whose. Each NPC gun row names
+   * its own `look` - a pirate's photon pulse, the law's two-tube proton
+   * burst, the Syndicate's muon beam, a freighter's popgun - and the navy's
+   * beam, hunters included, is the lance, for the reason given above.
+   * `look`, like `fx`, is a name nothing in the damage path reads. */
+  function npcShotLook(sp, gun) {
+    if (sp && (sp.hunter || sp.kind === 'navy')) return 'lance';
+    return global.ShotLook ? global.ShotLook.id(gun) : '';
   }
   /* `opt` (2026-11-02, the take-off streak): { src, t, fromVel }. BOTH ENDS
    * OF AN NPC'S TRACER ARE LIVE, the same correctness condition the
@@ -3280,7 +3372,11 @@
     return { from: from, to: to, target: target || null, color: color, variety: v,
              born: now, until: now + (v === 'beam' ? BEAM_FX_S : SHOT_FX_S), miss: !!miss,
              src: o.src || null, t0: o.t, fromVel: o.fromVel ? V.clone(o.fromVel) : null,
-             toVel: o.toVel ? V.clone(o.toVel) : null };
+             toVel: o.toVel ? V.clone(o.toVel) : null,
+             /* Whose gun it is to look at, and how spent it is on arrival
+              * (shotlook.js, 2026-12-31). Absent, it is drawn as it always
+              * was. */
+             look: o.look || '', falloff: o.falloff || 0, reach: o.reach || 0 };
   }
   /* A rescue tender is unarmed for the same reason an ambulance is: what
    * protects it is that shooting one is unthinkable and expensive, not
@@ -6036,10 +6132,15 @@
     var vel = spec.live ? spec.live.vel : V.zero();
 
     if (at) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(at), at: (typeof performance !== 'undefined' ? performance.now() : 0),
         size: (spec.size || 0.06) * 30, vel: V.clone(vel), t: t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      /* Her own hull, in pieces, and the fire (wreck.js, 2026-12-31). A
+       * picture only: the plates and the salvage are still spawnDebris's,
+       * below. Without the module the blast is the plain one it was. */
+      if (global.Wreck) global.Wreck.from(G, sys, spec, blast, t);
 
       /* The hold spills. Same canisters the airlock makes, so the scoop,
        * the scanner and the expiry clock all already work on them. */
@@ -8963,7 +9064,15 @@
       to: hit ? V.clone(hit.pos) : (rockEnd || beamEnd),
       target: hit || (rockEnd ? { pos: rockEnd, rock: true, vel: V.clone(endVel || s.vel), t0: t } : null), range: gun.range,
       variety: gun.variety || 'pulse', side: mz.r < 0 ? -1 : 1,
-      color: gun.color, born: now, until: now + (gun.variety === 'beam' ? BEAM_FX_S : SHOT_FX_S)
+      color: gun.color, born: now, until: now + (gun.variety === 'beam' ? BEAM_FX_S : SHOT_FX_S),
+      /* WHOSE GUN, TO LOOK AT (shotlook.js, 2026-12-31): the particle's own
+       * shape, and `falloff` over `reach` - how much of this gun's range the
+       * shot covered - so the tracer dims down its run by exactly what
+       * damageAtRange took off the hit. Three more fields the renderer reads
+       * and nothing else does. */
+      look: global.ShotLook ? global.ShotLook.id(gun) : '',
+      falloff: gun.falloff || 0,
+      reach: gun.range > 0 ? Math.min(1, (hitDist < Infinity ? hitDist : gun.range) / gun.range) : 0
     });
 
     /* The hull pays for the shot, and this is the line that finally gives
@@ -9043,7 +9152,7 @@
         G.emptyGroupAt = t;
         hooks.say(fittedList(s).length
           ? 'Fire group ' + String(group).toUpperCase() +
-            ' is empty — assign a gun to it in the yard (F5)'
+            ' is empty — assign a gun to it on F5 (click the gun)'
           : 'No guns fitted', 4);
       }
       return 0;
@@ -9051,6 +9160,8 @@
 
     var cools = G.gunCool = G.gunCool || {};
     var fired = 0, lasers = 0;
+    /* What was heard this volley, one entry per KIND of gun (below). */
+    var heard = [];
     /* OVER BUDGET (2026-10-25). The yard never lets you fit past the
      * reactor, but a cool hand's saving counts there (crew.js gunnery), so
      * paying one off can leave a ship drawing more than she makes. Nothing
@@ -9096,19 +9207,54 @@
           G.misfireAt = t;
           hooks.say(e.item.name.toUpperCase() + ' FAILED TO CYCLE', 2.5);
         }
-        if (hooks && hooks.sound) hooks.sound('warn');
+        if (hooks && hooks.sound) { hooks.sound('warn'); hooks.sound('fizzle'); }
+        /* AND IT IS SEEN NOT TO (2026-12-31): a spray of sparks off the
+         * housing and no bolt. Until now a misfire was a line of text and a
+         * beep, on a gun whose whole character is that it lets you down. */
+        fizzleFx(G, s, e.item, e.key);
         continue;
       }
 
       fireOne(sys, G, t, e.item, e.key, hooks);
       fired++;
-      if (!e.item.kinetic) lasers++;           // a driver makes its own report
+      if (!e.item.kinetic) {                   // a driver makes its own report
+        lasers++;
+        var lk = (global.ShotLook ? global.ShotLook.id(e.item) : '') + '|' + (e.item.variety || 'pulse');
+        if (heard.indexOf(lk) < 0) heard.push(lk);
+      }
       breakCover(G, t);
     }
     /* One report for the volley. Three emitters cycling together should
-     * sound like a ship firing, not like three ships. */
-    if (lasers && hooks && hooks.sound) hooks.sound('laser');
+     * sound like a ship firing, not like three ships.
+     *
+     * ONE PER KIND OF GUN (2026-12-31, shotlook.js). It was one sawtooth for
+     * any laser at all. Now each particle has its own voice and each delivery
+     * its own rhythm, so a mixed group is heard as what it is - the photon's
+     * note over the pion's thump - while three of the SAME gun are still one
+     * report. Capped, because a capital's worth of hardpoints is still one
+     * ship firing. */
+    if (lasers && hooks && hooks.sound) {
+      for (var hi = 0; hi < heard.length && hi < MAX_VOLLEY_VOICES; hi++) {
+        var hp = heard[hi].split('|');
+        hooks.sound('shot', { look: hp[0], variety: hp[1] });
+      }
+    }
     return fired;
+  }
+
+  var MAX_VOLLEY_VOICES = 3;
+  /* A misfire's picture: an fx with no run, which the renderer draws as
+   * sparks at the muzzle (main.js drawCombatFx, `fizzle`). */
+  var FIZZLE_FX_S = 0.4;
+  function fizzleFx(G, s, item, key) {
+    var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    var mz = muzzleOf(s, key);
+    var at = muzzleWorld(s, mz);
+    (G.beams = G.beams || []).push({
+      from: at, muzzle: mz, fromShip: true, to: at, target: null, range: 0,
+      variety: 'fizzle', side: mz.r < 0 ? -1 : 1, color: item.color,
+      born: now, until: now + FIZZLE_FX_S, look: global.ShotLook ? global.ShotLook.id(item) : ''
+    });
   }
 
   /* Everything written before groups existed pulls the primary trigger. */
@@ -9166,7 +9312,7 @@
     });
     if (inc) {
       G.turretCoolUntil = t + tur.cooldown / man.rate;
-      (G.beams = G.beams || []).push(shotFx(V.clone(s.pos), V.clone(inc.pos), inc, tur.color, 'pulse', now, false, { src: s, t: t }));
+      (G.beams = G.beams || []).push(shotFx(V.clone(s.pos), V.clone(inc.pos), inc, tur.color, 'pulse', now, false, { src: s, t: t, look: 'turret' }));
       addHeat(G, (tur.heat || 0) * (tur.cooldown || 0));
       if (hooks && hooks.sound) hooks.sound('turret');
       /* Fire control is a subsystem (systems.js turretAim): up to 28%
@@ -9228,7 +9374,7 @@
     (G.beams = G.beams || []).push({
       from: muzzleWorld(s, turMz), muzzle: turMz, fromShip: true,
       to: V.clone(best.live.pos), target: best.live,
-      color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S
+      color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S, look: 'turret'
     });
     if (hooks && hooks.sound) hooks.sound('turret');
     /* The turret is bolted to the same hull and its waste heat goes the same
@@ -9277,7 +9423,7 @@
     G.lastFiredAt = t;
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     var fx = { from: muzzleWorld(s, h.muz), muzzle: h.muz, fromShip: true, hand: true, aimL: h.aimL, range: tur.range,
-               color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S };
+               color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S, look: 'turret' };
     fx.to = V.addScaled(fx.from, h.dir, tur.range);
     (G.beams = G.beams || []).push(fx);
     if (hooks && hooks.sound) hooks.sound('turret');
@@ -9366,7 +9512,7 @@
      * So the missile key refuses it and says where the switch is. */
     var armedM = MISSILES[s.missileId];
     if (armedM && armedM.torpedo) {
-      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, ORDNANCE tab', 5);
+      if (hooks && hooks.say) hooks.say('Rock torpedoes launch from their own mount key, pressed twice, or the ordnance panel - F5, WEAPONS tab', 5);
       return;
     }
     var target = null;
@@ -10055,7 +10201,8 @@
       var connects = Math.random() < chance;
       (G.beams = G.beams || []).push(shotFx(V.clone(sp.live.pos), V.clone(s.pos), s,
         gun === TRADER_GUN ? '#ffc46b' : elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
-        npcShotVariety(sp, gun), now, !connects, { src: sp.live, t: t }));
+        npcShotVariety(sp, gun), now, !connects,
+        { src: sp.live, t: t, look: npcShotLook(sp, gun), falloff: gun.falloff || 0, reach: d / gun.range }));
       if (connects) {
         damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos), sp);
       }
@@ -10965,6 +11112,9 @@
   function patronFor(G, amount, what) {
     var M = global.Missions;
     if (!M || !M.patronage || !(amount > 0)) return;
+    /* A purchase being tried on a copy of the ship (fitPreview, below) is
+     * no custom brought to anybody (2027-01-01). */
+    if (DRY_RUN) return;
     M.patronage(G, dockedPort(G), amount, what);
   }
 
@@ -11240,6 +11390,16 @@
 
     for (var id in EQUIPMENT) {
       var it = EQUIPMENT[id];
+      /* ONE THING, ONE ENTRY (2027-01-01). The table keeps every id the
+       * game has shipped as a second name for the same object (LEGACY_GUN:
+       * pulse and c1pulse are phpulse), so an old save still means
+       * something, and this loop walks the table's NAMES: a port listed
+       * the photon pulse laser three times, the pion intermittent three
+       * times, nine guns twenty times between them. They were never three
+       * in stock (a port's stock has no count) nor three offers (one
+       * object, one price): the same line read out under each of its
+       * names. A thing is stocked under its own id. */
+      if (it.id !== id) continue;
       /* Some things are not for sale anywhere at any price — see the
        * forged transponder. A shelf that listed it with a reason would be
        * advertising the Syndicate's chain to somebody who has not run it. */
@@ -11459,6 +11619,151 @@
     var rf = Slip && Slip.rangeFactor ? Slip.rangeFactor : function () { return 1; };
     return { ok: true, key: 'core0', replaces: old || null, tradeIn: tradeIn,
              net: item.price - tradeIn, reachNow: rf(s), reachAfter: rf(probe), core: true };
+  }
+
+  /* ---- WHAT A PURCHASE WOULD CHANGE (2027-01-01) ---------------------------
+   * The owner's decision of 2026-12-31: the yard's card says what fitting,
+   * selling or trading in for the thing under the cursor would change on
+   * the ship, each as a signed number, green for a gain and red for a loss.
+   *
+   * WORKED OUT BY MAKING THE PURCHASE, ON A COPY. drivePreview and
+   * corePreview, above, each rebuild one consequence of one kind of
+   * purchase by hand (a probe ship, the new drive put in its slot), and
+   * that is the shape that drifts: a third kind of item, or a rule added
+   * to fitItem, and the card says one thing while the till does another.
+   * So nothing is modelled here. `act(g)` is the same call the yard's
+   * button makes (buyEquipment, sellFitted, buyHull), handed a game whose
+   * ship is a copy of the real one; the figures are read off the copy
+   * before and after by the one function, shipFigures. A test holds every
+   * row of every shelf in a system to the real purchase
+   * (test/yardshelf.test.js).
+   *
+   * The copy is given a purse that cannot run short: what a thing would do
+   * to her does not depend on whether it can be afforded today, and the
+   * row already says how short the purse is. Every other refusal stands,
+   * in its own words (doctrine 5), and a refused purchase has no figures.
+   *
+   * Nothing of the real game is touched: `g` inherits from G, so a field
+   * the purchase WRITES lands on g; the one thing it reaches through to
+   * (patronage, on the faction's books) is stood down by DRY_RUN. Trading
+   * a hull in with `keep` would park the old one in G.fleet, so a hull is
+   * previewed as the trade-in, which parks nothing. */
+  var DRY_RUN = 0;
+  /* The figures a pilot weighs a ship by. `better` is the direction that
+   * is good for her: every one of these is better for being bigger. */
+  var FIGURES = [
+    { id: 'hull',   label: 'Hull',          unit: '',     dp: 0, better: 1 },
+    { id: 'shield', label: 'Shield',        unit: '',     dp: 0, better: 1 },
+    { id: 'reach',  label: 'Jump reach',    unit: ' ly',  dp: 1, better: 1, note: 'fuel aboard' },
+    { id: 'reachFull', label: 'Jump reach', unit: ' ly',  dp: 1, better: 1, note: 'tank full', twin: 'reach' },
+    { id: 'cruise', label: 'Top speed',     unit: 'c',    dp: 1, better: 1, note: 'cruise' },
+    { id: 'power',  label: 'Free power',    unit: ' MW',  dp: 1, better: 1 },
+    { id: 'mass',   label: 'Free fit mass', unit: ' t',   dp: 1, better: 1 },
+    { id: 'accel',  label: 'Acceleration',  unit: ' m/s²', dp: 1, better: 1, note: 'as she is loaded' },
+    { id: 'hold',   label: 'Hold',          unit: ' t',   dp: 0, better: 1 }
+  ];
+  function shipFigures(ship) {
+    var sum = fitSummary(ship), Gx = global.Galaxy;
+    /* Reach on a FULL tank: the tank's level today is not a property of
+     * the ship, and two hulls are not compared by which was fuelled last. */
+    /* TWO REACHES, NOT ONE (2027-01-01, the second review). The full tank
+     * was the only reach given, under the bare words "Jump reach", and the
+     * card was wrong about the purchase itself: a hull trade carries the
+     * fuel aboard across into a bigger, heavier ship, so a full Talon
+     * (37 t) traded for a Longhaul (37 t in a tank of 100) was told
+     * "+7.4 ly" in green while the range she left the yard with fell from
+     * 24.3 ly to 15.6. Both are true and the pilot needs both: what the
+     * purchase does to the range on the chart today (`reach`, the fuel
+     * aboard, which is Galaxy.maxRange of the ship as she is), and what
+     * she will reach once the tank is filled (`reachFull`). figureDeltas
+     * prints one line where the two agree and names each where they do
+     * not. */
+    var full = {};
+    for (var k in ship) full[k] = ship[k];
+    full.fuel = ship.fuelCap || 0;
+    return {
+      hull: ship.hullMax || 0,
+      shield: ship.shield ? MODULES.shield.cap : 0,
+      reach: Gx && Gx.maxRange ? Gx.maxRange(ship) : 0,
+      reachFull: Gx && Gx.maxRange ? Gx.maxRange(full) : 0,
+      cruise: cruiseTopC(ship),
+      /* With the survey switch on, as the yard's budget bar judges it. */
+      power: sum.powerFreeOn !== undefined ? sum.powerFreeOn : sum.powerFree,
+      mass: sum.massFree,
+      accel: (ship.maxAccel || 0) * 1000,       // km/s² to m/s²
+      hold: ship.cargoCap || 0
+    };
+  }
+  /* A copy deep enough that nothing the purchase writes reaches the ship:
+   * plain data only, which is all a ship is made of. A field whose name
+   * starts with an underscore is a cache (the cockpit's mesh) and is not
+   * carried. */
+  function copyShip(v, depth) {
+    if (!v || typeof v !== 'object') return v;
+    if ((depth || 0) > 12) return null;
+    if (Array.isArray(v)) return v.map(function (x) { return copyShip(x, (depth || 0) + 1); });
+    var o = {};
+    for (var k in v) {
+      if (!Object.prototype.hasOwnProperty.call(v, k) || k.charAt(0) === '_' || typeof v[k] === 'function') continue;
+      o[k] = copyShip(v[k], (depth || 0) + 1);
+    }
+    return o;
+  }
+  function signed(by, f) {
+    var n = Math.abs(by).toFixed(f.dp);
+    return (by > 0 ? '+' : '\u2212') + n + f.unit;
+  }
+  function figureDeltas(before, after) {
+    var out = [];
+    FIGURES.forEach(function (f) {
+      var by = after[f.id] - before[f.id];
+      /* A change too small to print is no change: "+0.0" is not a figure. */
+      if (!(Math.abs(by) >= 0.5 * Math.pow(10, -f.dp))) return;
+      out.push({ id: f.id, label: f.label, unit: f.unit, dp: f.dp, note: f.note || null,
+                 before: before[f.id], after: after[f.id], by: by,
+                 good: by * f.better > 0, text: signed(by, f) });
+    });
+    /* A figure with a twin (jump reach: the fuel aboard, and the tank
+     * full) is one line when both change by the same printed amount, and
+     * the plain label is then true either way. Where they differ, or only
+     * one of them moves, each line says which it is, so a green and a red
+     * "Jump reach" are never left to explain themselves (2027-01-01). */
+    FIGURES.forEach(function (f) {
+      if (!f.twin) return;
+      var mine = null, hers = null;
+      out.forEach(function (d) { if (d.id === f.id) mine = d; if (d.id === f.twin) hers = d; });
+      if (mine && hers && mine.text === hers.text) { out.splice(out.indexOf(mine), 1); return; }
+      [mine, hers].forEach(function (d) { if (d && d.note) d.label = d.label + ', ' + d.note; });
+    });
+    return out;
+  }
+  function fitPreview(G, act) {
+    var before = shipFigures(G.ship);
+    var g = Object.create(G), r = null;
+    g.ship = copyShip(G.ship);
+    g.ship.credits = 1e12;
+    DRY_RUN++;
+    try { r = act(g); }
+    catch (err) { r = { ok: false, why: 'the yard cannot work that out (' + (err && err.message) + ')' }; }
+    finally { DRY_RUN--; }
+    /* The three shapes the yard's calls answer in: { ok, why }, a sum paid
+     * (0 or less is a refusal), or nothing. */
+    var ok = !!r && r !== 0 && r.ok !== false && !(typeof r === 'number' && r <= 0);
+    if (!ok) return { ok: false, why: (r && r.why) || null, before: before, after: before, deltas: [], result: r };
+    var after = shipFigures(g.ship);
+    return { ok: true, why: null, before: before, after: after, deltas: figureDeltas(before, after), result: r };
+  }
+  /* A hull that cannot be traded for today (built to order, or refused):
+   * nothing can be run, so only what is written on her papers and copied
+   * to the ship unchanged by buyHull is set against yours - her hull
+   * points and her bare hold. */
+  function hullPapers(G, hullId) {
+    var to = HULLS[hullId], s = G.ship;
+    if (!to || !s) return [];
+    var now = { hull: s.hullMax || 0, hold: s.cargoCap || 0 }, b = {}, a = {};
+    FIGURES.forEach(function (f) { b[f.id] = a[f.id] = 0; });
+    b.hull = now.hull; b.hold = now.hold; a.hull = to.hullMax || 0; a.hold = to.cargoCap || 0;
+    return figureDeltas(b, a);
   }
 
   /* The original signature, preserved. Positive = bought at that price,
@@ -12199,7 +12504,7 @@
     EQUIPMENT: EQUIPMENT, LEGACY_GUN: LEGACY_GUN,
     SLOT_ORDER: SLOT_ORDER, SLOT_LABEL: SLOT_LABEL, RESALE: RESALE,
     LASER_DELIVERY: LASER_DELIVERY, PARTICLE: PARTICLE,
-    shotFx: shotFx, npcShotVariety: npcShotVariety, SHOT_FX_S: SHOT_FX_S, BEAM_FX_S: BEAM_FX_S,
+    shotFx: shotFx, npcShotVariety: npcShotVariety, npcShotLook: npcShotLook, SHOT_FX_S: SHOT_FX_S, BEAM_FX_S: BEAM_FX_S,
     damageAtRange: damageAtRange,
     slotKeys: slotKeys, slotType: slotType, firstFreeSlot: firstFreeSlot,
     /* HOLD INTO A HARDPOINT (2026-11-20). */
@@ -12214,6 +12519,7 @@
     fitItem: fitItem, unfitItem: unfitItem, sellFitted: sellFitted,
     syncLegacy: syncLegacy, migrateFit: migrateFit, replanFit: replanFit,
     buyEquipment: buyEquipment, stockAt: stockAt,
+    fitPreview: fitPreview, shipFigures: shipFigures, hullPapers: hullPapers, FIGURES: FIGURES,
     CRUISE_DRIVES: CRUISE_DRIVES, CRUISE_BASE_C: CRUISE_BASE_C, CRUISE_REF_MASS: CRUISE_REF_MASS,
     cruiseDrives: cruiseDrives, cruiseMultiplier: cruiseMultiplier, cruiseTopC: cruiseTopC,
     cruiseOnMilfuel: cruiseOnMilfuel, drivePreview: drivePreview, driveSlotCount: driveSlotCount,
@@ -12255,6 +12561,8 @@
     DISTRESS_DELAY_CIVIL: DISTRESS_DELAY_CIVIL,
     surveyQuiet: surveyQuiet, gravLevel: gravLevel,
     isSurveyItem: isSurveyItem, surveyFitted: surveyFitted, surveyOn: surveyOn, surveyRunning: surveyRunning,
+    SURVEY_BOOST: SURVEY_BOOST, isMapItem: isMapItem, boostLevel: boostLevel, surveyBoost: surveyBoost,
+    setSurveyBoost: setSurveyBoost, cycleSurveyBoost: cycleSurveyBoost,
     surveyState: surveyState, setSurvey: setSurvey, toggleSurvey: toggleSurvey, spinSurvey: spinSurvey,
     SURVEY_SPIN_S: SURVEY_SPIN_S, SURVEY_WARP: SURVEY_WARP,
     isArmedNpc: isArmedNpc, distressDelayFor: distressDelayFor,

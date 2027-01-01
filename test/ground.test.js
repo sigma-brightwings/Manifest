@@ -42,7 +42,13 @@ function check(n, c, d) {
 var gal = Galaxy.build('kawartha');
 var systems = [];
 for (var s = 0; s < gal.stars.length && systems.length < 50; s++) {
-  var sy = Gen.generateSystem(gal.stars[s].seed, Galaxy.systemOpts(gal, gal.stars[s]));
+  /* Without the sea terminals (2026-12-29). This file is about where the
+   * ROLLED pads stand: on rich ground, inland, and on the sea only where a
+   * world gave them nothing dry. A terminal is a platform built on purpose
+   * off a city's coast, on a world that has dry ground by definition, and
+   * the inland sweep below compares against a build that has none
+   * (noInland). seaterminal.test.js holds them. */
+  var sy = Gen.generateSystem(gal.stars[s].seed, Object.assign({}, Galaxy.systemOpts(gal, gal.stars[s]), { noSeaTerminals: true }));
   sy._star = gal.stars[s];
   systems.push(sy);
 }
@@ -433,7 +439,7 @@ console.log('--- inland ---');
   var key = function (sy) { return JSON.stringify(sy.ports.filter(function (p) { return p.surface; }).map(function (p) { return [p.id, p.lat, p.lon, !!(p.coastal || p.seaPlatform)]; })); };
   var allSame = true;
   sample.forEach(function (sy) {
-    var again = Gen.generateSystem(sy._star.seed, Galaxy.systemOpts(gal, sy._star));
+    var again = Gen.generateSystem(sy._star.seed, Object.assign({}, Galaxy.systemOpts(gal, sy._star), { noSeaTerminals: true }));   // as `systems` was built
     if (key(again) !== key(sy)) allSame = false;
   });
   check('same seed, same inland placement', key(r1) === key(r2) && allSame);

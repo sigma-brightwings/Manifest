@@ -92,6 +92,8 @@
     title: null,
     soundVolume: 0.5,     // matches sound.js's own default, so boot is silent about it
     soundMuted: false,
+    musicVolume: 0.5,     // the score, under the volume above (music.js)
+    musicTrack: 'shuffle',
     trajectory: null,
     trajectoryStale: 0,
     /* The prediction in progress, if any — see advancePrediction. Runtime
@@ -416,6 +418,8 @@
     G.campaigns = {};
     G.beams = [];
     G.explosions = [];
+    G.wrecks = [];
+    G.deathView = null;
     /* EVERYTHING ELSE A CAREER CARRIES (2026-12-12 clock hunt): the fields
      * only a load used to set (save.js blank), and the state that lives on
      * a clock or in a place. A new career or an earlier save puts G.t
@@ -492,7 +496,7 @@
       G.startedDocked = null;
     } else if (G.startedDocked) {
       say('Docked at ' + G.startedDocked.name +
-          '  —  F4 to trade or ask to launch, F5 for the yard, then U', 12);
+          '  —  F4 to trade or ask to launch, B for the yard, then U', 12);
       G.startedDocked = null;
     }
     if (G.dockedLine) G.dockedLine.text = G.message;
@@ -742,7 +746,7 @@
     var here = at && global.Start.isMiningHead(at);
     var head = here ? at : (G.sys.ports || []).filter(function (p) { return global.Start.isMiningHead(p); })[0];
     say(left.map(function (p) { return p.name; }).join(' and ') + (left.length > 1 ? ' take their kit and go' : ' takes their kit and goes') +
-        '.  ' + (here ? 'There are others in the crew hall here: F5, CREW'
+        '.  ' + (here ? 'There are others in the crew hall here: B for the yard, then CREW'
                       : head ? head.name + ' is a mining head, with people looking for work in its crew hall' : 'Any port has a crew hall') + '.', 10);
   }
 
@@ -1122,7 +1126,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = host;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     /* A lock on something in the system you just left is not a lock, it is
      * a stale id that happens to match a different body. Release it —
@@ -1270,7 +1274,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = sun;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     G.navTarget = npc ? { kind: 'ship', id: spec.id } : null;
     G.dockTarget = null;
@@ -1528,7 +1532,7 @@
     }
     Sim.refreshShip(G.ship);
     G.starMap = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.paused = false;
     G.keys = {};
     G.ship.thrust = V.zero();
@@ -1971,7 +1975,7 @@
     Sim.refreshShip(G.ship);
     G.reported = false;
     G.dockTarget = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.viewMode = 'orbit';
   }
 
@@ -2042,16 +2046,77 @@
     return ', hard: ' + fmtSpeed(h.speed) + ', ' + Math.round(h.dmg) + ' hull';
   }
 
+  /* YOU SEE HER GO (2026-12-31). The respawn is immediate and stays so: the
+   * new ship, the money and the wing are all settled in the same frame they
+   * always were, and nothing about the rules waits for a picture. Only the
+   * camera is late. It stays with the wreck for a few seconds, backing off
+   * as the pieces spread, before it goes to the ship you now have. Until
+   * this, the blast was drawn half a system away from anyone looking.
+   *
+   * Warp goes back to 1x: at a hundred times, the whole of it is one frame. */
+  var DEATH_VIEW_S = 6;            // real seconds
+  function startDeathView(wreck) {
+    if (!wreck || G.walk || G.eva || G.watch) return;
+    G.deathView = { wreck: wreck, from: nowSeconds(), until: nowSeconds() + DEATH_VIEW_S };
+    G.warpIndex = 0;
+    G.keys = {};                   // whatever you were holding was hers
+  }
+  function endDeathView() {
+    if (!G.deathView) return;
+    G.deathView = null;
+    G.cam.dist = chaseDist();
+  }
+  /* Called where the camera is given its subject. True while it has one. */
+  function deathCamera() {
+    var D = G.deathView;
+    if (!D) return false;
+    var now = nowSeconds();
+    if (now >= D.until || now < D.from || (G.wrecks || []).indexOf(D.wreck) < 0) { endDeathView(); return false; }
+    G.cam.target = V.clone(D.wreck.pos);
+    G.cam.dist = D.wreck.len * (4 + 6 * (1 - Math.exp(-(now - D.from) * 0.45)));
+    return true;
+  }
+
+  /* A SHIP THAT HITS THE GROUND TOO HARD BLOWS UP ON IT (2026-12-31). She
+   * used to sit there whole, tinted red. The rules are as they were - she is
+   * landed and crashed, and B gets you another - but what lies there is what
+   * is left of her, and if you were in the seat you are put outside it, since
+   * the seat is one of the pieces. */
+  function crashedToPieces() {
+    var body = G.ship.landedOn;
+    if (!global.Wreck || !body || !(body.radius > 0)) return;
+    var up = V.norm(V.sub(G.ship.pos, Sim.bodyPosition(body, G.sys, G.t)));
+    var blast = { pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5, vel: V.clone(G.ship.vel), t: G.t };
+    var wreck = global.Wreck.from(G, G.sys, G.ship, blast, G.t, { own: true, ground: {
+      ship: G.ship, up: up, h: 0, g: Math.max(1e-5, (body.mu || 0) / (body.radius * body.radius)),
+      of: function (t) { return Sim.bodyPosition(body, G.sys, t); } } });
+    if (!wreck) return;
+    (G.explosions = G.explosions || []).push(blast);
+    HOOKS.sound('explosion');
+    if (!G.walk && G.viewMode === 'cockpit') G.viewMode = 'orbit';
+    if (G.viewMode === 'orbit') G.cam.dist = Math.max(G.cam.dist < 1 ? G.cam.dist : 0, wreck.len * 7);
+  }
+
   function playerDestroyed(cause) {
     /* A lethal dose (stellar.js) ends a career run the same way a lost hull
      * does - the ship goes to whoever towed it in, credits and reputation
      * stay - but nothing blew up, so nothing is drawn exploding. */
     var rad = cause === 'radiation';
     if (!rad) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5,
         vel: V.clone(G.ship.vel), t: G.t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      /* She comes apart as anybody's ship does (2026-12-31): her own hull in
+       * pieces, and the plates that go with it. Scrap only - what was in
+       * the hold is lost, as the line below says, and a salvageable hold
+       * a respawn away would have made dying a way to move cargo. */
+      if (global.Wreck) {
+        var wreck = global.Wreck.from(G, G.sys, G.ship, blast, G.t, { own: true });
+        Sim.spawnDebris(G.sys, wreck ? wreck.id : 'wreck', G.ship.pos, G.ship.vel, wreck ? wreck.len : 0.025, G.t, []);
+        startDeathView(wreck);
+      }
       HOOKS.sound('explosion');
     }
     /* A ship on your wing holds where you were lost (wing.js onLost),
@@ -2090,7 +2155,7 @@
     say: say,
     /* A line that is money as well as news — the tender's call-out fee. */
     ledger: function (text, kind) { logTrade(text, kind); },
-    sound: function (n) { if (global.Sound) global.Sound.fx(n); },
+    sound: function (n, a) { if (global.Sound) global.Sound.fx(n, a); },
     destroyed: playerDestroyed,
     hullHit: hullHit,
     /* A system knocked down in a fight (combat.js damagePlayer): a hit
@@ -2240,6 +2305,8 @@
     var why = F.mendRefusal(G.ship, f.id);
     if (why) return name + ' fault  —  ' + why;
     var left = Math.max(1, Math.round((f.loss - F.REMAIN * f.loss0) * 100));
+    var by = F.mender(G.ship, f.id), who = by && (G.ship.crew || []).filter(function (c) { return String(c.id || c.name) === by; })[0];
+    if (who && !mending) return who.name + ' is mending the ' + name.toLowerCase() + ' fault  ·  ' + left + '% to go';
     return (mending ? 'Mending ' + name.toLowerCase() + '  ·  ' + left + '% to go'
                     : 'Mend ' + name.toLowerCase() + ' fault  ·  ' + left + '% to put back') +
            '  ·  ' + mendClock(F.mendEta(G.ship, f.id));
@@ -2330,6 +2397,41 @@
         }
       }
     }
+    engineersMend(dt);
+  }
+  /* THE ENGINEERS GO AND SEE TO IT (faults.js crewWork, 2026-12-31), and say
+   * so: once when they get to it, once when it is done. If you are on that
+   * deck you see them walk to it and stand at it. */
+  function engineersMend(dt) {
+    var F = global.Faults, SS = global.ShipSystems, s = G.ship, w = G.walk;
+    if (!F.crewWork || !(s.faults && s.faults.length) || !(s.crew && s.crew.length)) { if (s) s.crewJobs = null; return; }
+    var here = global.Crew && global.Crew.present ? global.Crew.present(s) : s.crew;
+    var did = F.crewWork(s, here, dt, w && w.mend);
+    var plan = did.started.length || did.done.length ? ownPlan() : null, finished = {};
+    did.done.forEach(function (d) { finished[d.fault] = true; });
+    did.started.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (f && !finished[d.fault]) say(d.crew.name + ' has found the ' + SS.BY_ID[f.sys].name.toLowerCase() + ' fault in ' + F.where(f, plan) + ' and is on it', 5);
+    });
+    did.done.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (!f) return;
+      var name = SS.BY_ID[f.sys].name, pct = Math.round(SS.health(s, f.sys) * 100);
+      say(d.crew.name + ' has patched the ' + name.toLowerCase() + ' fault in ' + F.where(f, plan) + '  \u2014  ' + name.toLowerCase() + ' at ' + pct + '%', 6);
+      if (global.Journal) global.Journal.add(G, 'travel', d.crew.name + ' patched a ' + name.toLowerCase() + ' fault: ' + name.toLowerCase() + ' back to ' + pct + '%');
+    });
+    if (did.done.length) systemsChanged(null);
+    if (!s.crewJobs || !onOwnDeck(w) || !npcScene || npcScene.kind !== 'ship' || !global.Npc.approach) return;
+    npcScene.people.forEach(function (p) {
+      var c = p.crew, j = c && s.crewJobs[String(c.id || c.name)], f = j && F.byId(s, j.fault);
+      if (!f || (npcScene.deck && String(npcScene.deck) !== String(f.deck))) return;
+      /* Asked again a little before the last asking runs out, so they stay at
+       * it as long as the work does and go back to their post after. */
+      if (p._mendAt === f.id && npcClock < p._mendTill) return;
+      var into = { x0: [-1, 0], x1: [1, 0], z0: [0, -1], z1: [0, 1] }[f.wall] || [0, 1];
+      global.Npc.approach(npcScene, p, { x: f.x, z: f.z }, npcClock, 14, { x: f.x + into[0], z: f.z + into[1] });
+      p._mendAt = f.id; p._mendTill = npcClock + 12;
+    });
   }
 
   /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------
@@ -2841,9 +2943,41 @@
   }
   /* A console that opens one of your F5 SHIP tabs. */
   function openShipTab(tab) {
-    G.shipTab = tab;
+    /* (2027-01-01, fewer screens: 'panels' was a tab here and is a page of
+     * its own now; 'guns' and 'ordnance' are both WEAPONS. What still asks
+     * for the old names gets the new places.) */
+    if (tab === 'panels') { openPanelsPage(); return; }
+    G.shipTab = global.Screens.shipTabId(tab);
+    dropPanelGuard();
     var i = modeIndex('ship');
     if (i >= 0) selectPanel(i);
+  }
+  /* THE COCKPIT PANELS PAGE (2027-01-01), which was F5's PANELS tab. It is
+   * set once and seldom again, so it is off the bar and opened from
+   * Options; `from` is where Esc goes back to (modeKey). */
+  function openPanelsPage(from) {
+    selectPanel(modeIndex('panels'));
+    G.panelsFrom = from || null;
+  }
+  /* THE GUARD LIFTED ON THE WEAPONS TAB FALLS SHUT WHEN YOU LEAVE IT
+   * (2027-01-01). It was dropped only by drawing another F5 tab, so Esc to
+   * the cockpit left the cover up and the next visit one press from a
+   * launch. A guard a mount key lifted has torpGuard and its own clock
+   * (combat.js stepTorpGuard), and is left to it. Asked on every way out
+   * and once a frame, because G.panel is also set by hand in places. */
+  function dropPanelGuard() {
+    if (!G.torpCover || G.torpGuard) return;
+    if (modeId() === 'ship' && global.Screens.shipTabId(G.shipTab) === 'weapons') return;
+    G.torpCover = false;
+  }
+  /* F9 AND 9 (2027-01-01): mouse aim on or off where you are. They opened a
+   * page whose two controls were already in Options. Not in a crew
+   * station's seat, at a console or on your feet, where the mouse is not
+   * the stick and the line saying so would be untrue. A held key is one press:
+   * repeating, it would leave the switch wherever the finger came up. */
+  function mouseAimKey(e) {
+    if (e.repeat || G.walk || G.eva || (G.station && flying()) || G.lsConsole || rockPanelOp()) return;
+    setMouseAim(!G.mouseAim);
   }
   function liftRows(ship, here) {
     var SD = global.ShipDeck;
@@ -3773,7 +3907,7 @@
    * is the turret's or the console's. One answer for the keys and the
    * buttons, or a side button launches from a console the keys refuse at. */
   function mountsLive() {
-    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.walk && !G.eva &&
+    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.yard && !G.walk && !G.eva &&
            !G.station && !G.lsConsole && !G.showCatalogue;
   }
 
@@ -3796,6 +3930,12 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The Esc that closed the yard's window, or went back to Options from
+       * the panels page, still held (2027-01-01, see handleYardKey). */
+      if (escHeld) {
+        if (e.key === 'Escape' && e.repeat) { e.preventDefault(); return; }
+        escHeld = false;
+      }
       /* The star view's keys while it has the screen (2026-12-24): all
        * of them, since the game is paused behind it. */
       if (global.StarViewer && global.StarViewer.isOpen()) {
@@ -3805,6 +3945,10 @@
       }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
+        /* A yard window left set behind the board is put away before the
+         * board's key is read (the review, 2026-12-31): 'Walk it' is one
+         * of those keys, and the walk view would draw the window. */
+        if (G.yard && !yardMayStay()) closeYard();
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
         global.Designer.key(G, e.key, e);
         return;
@@ -3818,6 +3962,13 @@
        * gunfight that jiggles. */
       if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0) e.preventDefault();
       if (global.Sound) global.Sound.poke();
+      /* The camera is on the ship you lost, and the keys would be flying the
+       * one you cannot see: they wait, except the ones that end it. Not in
+       * the first second, when they are still the keys of the fight. */
+      if (G.deathView && !G.menu) {
+        if (!e.repeat && nowSeconds() - G.deathView.from > 1 && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) endDeathView();
+        return;
+      }
 
       /* The instrument bar. Function keys first, digits as the fallback,
        * because a browser that insists F1 means "help" should cost the
@@ -3877,6 +4028,9 @@
        * one - and then it is the game's key, not a hidden window's. */
       if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+      /* The yard's window the same (2026-12-31): undocked, it is gone
+       * before this key is read. */
+      if (G.yard && !yardMayStay()) closeYard();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -3915,6 +4069,22 @@
         return;
       }
 
+      /* THE YARD'S WINDOW TAKES THE WHOLE KEYBOARD TOO (2026-12-31), and it
+       * is asked HERE, far above the market's branch, because of what lies
+       * between: Tab and the WEAPONS tab's keys on the F5 page (Enter
+       * launches a torpedo there), the FLEET tab's arrows, the missile
+       * mounts (PageUp, PageDown, End, Delete and Insert by default, so
+       * paging the list would have fired one), the F-keys and the number
+       * row. Each of those tests !G.market on its own line; one branch
+       * above them all cannot miss one. Under the text field, so the order
+       * sheet's NAME can be typed. Ctrl and Cmd chords are left to the
+       * browser. */
+      if (G.yard) {
+        if (!e.ctrlKey && !e.metaKey) e.preventDefault();
+        handleYardKey(e);
+        return;
+      }
+
       /* IN CONVERSATION (dialogue.js): the number keys are your replies,
        * not the instrument pages, and Esc ends it rather than opening the
        * menu. Everything else — walking off included — works as usual. */
@@ -3923,17 +4093,14 @@
         if (e.key === 'Escape') { e.preventDefault(); closeTalk(); return; }
       }
 
-      /* Tab, on the F5 SHIP screen, flips between the STATUS & INVENTORY
-       * layout and the GUNS board — the guns page's only home now that it
-       * has left the deck MFD cycle. Handled here, above the mode dispatch,
-       * so it beats Tab's other meanings; everywhere else Tab falls through
-       * to them unchanged. */
+      /* Tab, on the F5 SHIP screen, steps along its tabs, and Shift+Tab
+       * back (2027-01-01). Handled here, above the mode dispatch, so it
+       * beats Tab's other meanings; everywhere else Tab falls through to
+       * them unchanged. The order is Screens.SHIP_TABS and nowhere else. */
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
-        /* FLEET last (2026-12-12): every ship you own, read-only. */
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
-        var si = st.indexOf(G.shipTab);
-        G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
+        G.shipTab = global.Screens.nextShipTab(G.shipTab, e.shiftKey ? -1 : 1).id;
+        dropPanelGuard();
         return;
       }
 
@@ -3951,24 +4118,32 @@
 
       /* THE ORDNANCE PANEL'S KEYS (rock torpedoes): C lifts or drops the
        * launch guard, Enter launches with it up, up/down picks the charge.
-       * Only on that tab - nowhere else does C or Enter touch a torpedo. */
-      if (modeId() === 'ship' && G.shipTab === 'ordnance' && !G.hyper && !G.market) {
+       * Only on that tab - nowhere else does C or Enter touch a torpedo.
+       * (2027-01-01: the tab is WEAPONS, with the guns board beside it.
+       * And not under the trade analyser, which covers it: an X meant for
+       * nothing there detonated the newest torpedo unseen.) */
+      if (modeId() === 'ship' && global.Screens.shipTabId(G.shipTab) === 'weapons' && !G.hyper && !G.market && !G.analyser) {
         var kl = e.key.toLowerCase();
-        if (kl === 'c') {
+        /* Nor under help or the catalogue (2027-01-01). H here is pressed to
+         * read about these very keys, and trying one fired it. They are
+         * kept from the ship underneath as well. */
+        if (G.showHelp || G.showCatalogue) {
+          if ((/^[cdx]$/.test(kl) && !e.shiftKey) || e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); return; }
+        } else if (kl === 'c') {
           e.preventDefault();
           if (G.ship.docked || G.ship.landed) { say('Not from a berth or the ground', 3); return; }
           G.torpCover = !G.torpCover; G.torpGuard = null;
           say(G.torpCover ? 'Launch guard up' : 'Launch guard down', 2);
           return;
         }
-        if (e.key === 'Enter') {
+        else if (e.key === 'Enter') {
           e.preventDefault();
           Combat.launchTorpedo(G.sys, G, G.t, G.torpPick, HOOKS);
           return;
         }
         /* The command link: D disarms, X detonates, the newest torpedo
          * still out there. */
-        if ((kl === 'd' || kl === 'x') && global.Mining) {
+        else if ((kl === 'd' || kl === 'x') && global.Mining) {
           e.preventDefault();
           var fl = global.Mining.torpedoesInFlight(G.sys);
           if (!fl.length) { say('No torpedo in flight', 2); return; }
@@ -3977,7 +4152,7 @@
           else global.Mining.detonateTorpedo(G.sys, G, G.t, newest.id, HOOKS);
           return;
         }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           var tk = ['rocktorp', 'syndtorp'].filter(function (k) {
             return G.ship.racks && G.ship.racks[k] && G.ship.racks[k].n > 0;
@@ -4033,14 +4208,17 @@
         if (!G.hyper && !G.market && !G.analyser) {
           var fkIdx = parseInt(fk[1], 10) - 1;
           /* Shift+F2 is the manoeuvre planner, parked beside the orbit map
-           * it belongs with after F10 went to the manifest. Same shift-splits-
-           * a-key idea as G, T and / elsewhere in this file. */
+           * it belongs with. Same shift-splits-a-key idea as G, T and /
+           * elsewhere in this file. */
           if (fkIdx === 1 && e.shiftKey) selectPanel(modeIndex('node'));
           else if (fkIdx === 2 && e.shiftKey) selectPanel(modeIndex('scanner'));
           /* F1 twice: already flying, so the second press flips between the
            * cockpit and the exterior chase camera. One key, both ways of
            * looking at your own ship. */
           else if (fkIdx === 0 && flying()) { if (!G.station) toggleView(); }     // in a station's seat the view is the console's
+          /* The two keys that lost their screens (2027-01-01). */
+          else if (fkIdx === 8) mouseAimKey(e);
+          else if (fkIdx === 9) openShipTab('status');
           else selectPanel(fkIdx);
         }
         return;
@@ -4062,11 +4240,13 @@
       /* So does a crew station, while you are in its seat (2026-12-24). */
       if (G.station && !G.hyper && flying()) { handleStationKey(e); return; }
       if (rockPanelOp()) { rockPanelKey(e); return; }
-      /* The number row mirrors the function keys. 0 is the tenth mode
-       * because it sits where a 10 key would if keyboards had one. */
+      /* The number row mirrors the function keys. 0 is F10 because it sits
+       * where a 10 key would if keyboards had one. */
       if (!G.hyper && !G.market && !G.analyser && /^[0-9]$/.test(e.key)) {
         var numIdx = e.key === '0' ? 9 : parseInt(e.key, 10) - 1;
         if (numIdx === 0 && flying()) toggleView();
+        else if (numIdx === 8) mouseAimKey(e);
+        else if (numIdx === 9) openShipTab('status');
         else selectPanel(numIdx);
         return;
       }
@@ -4310,7 +4490,7 @@
         case 'h':
           if (e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); break; }
           G.showHelp = !G.showHelp;
-          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; }
+          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; G.helpAt = helpFor(); }
           break;
         /* Escape means "out of this" everywhere, and it already meant it on
          * every mode screen (modeKey sends you back to flight). In flight
@@ -4379,6 +4559,15 @@
            * can lift off from (Sim.liftOff), and B must not throw it away. */
           if (G.ship.landed && G.ship.crashed) respawnShip();
           else if (G.ship.landed) say('On the ground — R to lift off', 3);
+          /* AND ON THE CLAMPS IT IS THE YARD (2026-12-31). No letter is
+           * unbound in the cockpit (mounts.js TAKEN lists all twenty-six),
+           * so the yard's key had to be one whose docked meaning was
+           * nothing: B's only answer in a berth was fireMissile's refusal,
+           * "Not now". It is this file's context-split key already, a
+           * docked press can never be a slip in a fight, and Shift+B still
+           * cycles the rack below. After the two landed branches, which
+           * keep their words. */
+          else if (G.ship.docked && !e.shiftKey) { if (!e.repeat) openYard(); }
           /* SHIFT CYCLES THE RACK, because a ship can carry two kinds of
            * seeker now and the choice between a certified round and a cheap
            * one belongs at the trigger rather than at the till. Same key as
@@ -4526,13 +4715,18 @@
            * J has meant "down the list" and "the star map". */
           if (flying() && !e.repeat) Combat.armSink(G, G.t, HOOKS);
           break;
-        /* N is the mining drone (rung 2), on the ground only: beside one of
-         * yours it empties the hopper into the hold, otherwise it sets one
-         * down on your claim. SHIFT+N picks a drone back up. */
+        /* N is the mining drone (rung 2). On the ground: beside one of yours
+         * it empties the hopper into the hold, otherwise it sets one down on
+         * your claim, and SHIFT+N picks a drone back up. In orbit over the
+         * claim (2026-12-31): N drops one in a pod, SHIFT+N sends the crewed
+         * pod to found an outpost (claims.js orbitDrop). */
         case 'n':
           if (!global.Claims) break;
-          var dr = e.shiftKey ? global.Claims.recover(G, G.sys, G.t) : global.Claims.act(G, G.sys, G.t);
-          say(dr.ok ? dr.text : 'Drone: ' + (dr.why || dr.text || 'nothing to do'), 5);
+          if (e.repeat) break;                    // held is one press: a drone a frame is the whole rack
+          var podKey = e.shiftKey && !G.ship.landed && !G.ship.docked;
+          var dr = podKey ? global.Claims.orbitDrop(G, G.sys, G.t, true)
+                 : e.shiftKey ? global.Claims.recover(G, G.sys, G.t) : global.Claims.act(G, G.sys, G.t);
+          say(dr.ok ? dr.text : (podKey ? 'Crewed pod: ' : 'Drone: ') + (dr.why || dr.text || 'nothing to do'), 5);
           if (dr.ok && global.Save) global.Save.store(G);
           break;
         /* O fires a decoy aft; SHIFT+O switches the ECM jammer. The
@@ -4588,7 +4782,7 @@
          * flight keyboard as \\ alone and found clumsy in play (Astra,
          * 2026-09-18): the burn is planned against the orbit, so the keys
          * belong on the screen that draws the orbit. See modeKey('system'). */
-        /* Backspace no longer throws waste out: F5 and F10 both carry EJECT
+        /* Backspace no longer throws waste out: F5 carries EJECT
          * buttons on every cargo line, and waste is the one thing you
          * jettison deliberately rather than in a hurry. (It drops a hung
          * rack, above.) */
@@ -4683,6 +4877,7 @@
        * the keydown did — and a free-look that latches on because the
        * release came back as the wrong Alt is a ship that has stopped
        * answering the mouse for no visible reason. */
+      if (e.key === 'Escape') escHeld = false;
       if (e.key === 'Alt') { setCursorMode(false); setFreeLook(false); return; }
       if (e.code === 'ControlLeft') G.keys.crouchCtrl = false;
       if (e.key.toLowerCase() === 'c') G.keys.crouchC = false;
@@ -4868,6 +5063,21 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      /* The yard's window (2026-12-31): the pointer puts the list's cursor
+       * on the row it is over, when it moves and not while it rests, and
+       * while the window is up a move is nothing else's - not a camera
+       * drag, not the stick. G.cursor would not do: it follows the mouse
+       * only while left Alt is held. */
+      /* Not when it may not stay (the review, 2026-12-31): a window left
+       * set behind the ship designer took every pointer move here, and
+       * the designer, asked two lines below, never heard one. */
+      if (G.yard && !yardMayStay()) closeYard();
+      if (G.yard) {
+        var yr = canvas.getBoundingClientRect();
+        G.yard.px = e.clientX - yr.left; G.yard.py = e.clientY - yr.top; G.yard.moved = true;
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag in the notepad selects, and nothing else. A move with no
@@ -4975,6 +5185,13 @@
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
+      /* The yard's window (2026-12-31): the wheel is its list's or its
+       * card's, and anywhere else it is nobody's - not the camera's, which
+       * would zoom the view behind a window that has the screen. */
+      if (G.yard) {
+        if (global.Screens) global.Screens.wheelAt(e.clientX, e.clientY, e.deltaY);
+        return;
+      }
       /* The controls page turns under the wheel, a page to a notch; a
        * trackpad's many small ones are added up first. */
       if (G.showHelp) {
@@ -5270,8 +5487,9 @@
     { key: 'F6',  label: 'GALAXY',   id: 'galaxy',     icon: 'galaxy' },
     { key: 'F7',  label: 'MISSIONS', id: 'missions',   icon: 'missions' },
     { key: 'F8',  label: 'JUMP',     id: 'jump',       icon: 'jump' },
-    { key: 'F9',  label: 'AIM',      id: 'aim',        icon: 'aim' },
-    { key: 'F10', label: 'MANIFEST', id: 'manifest',   icon: 'manifest' },
+    /* (F9 was AIM and F10 MANIFEST until 2027-01-01. The keys keep their
+     * use and have no page: see mouseAimKey and openShipTab. Everything
+     * after this line moved up by two, so ask modeIndex, not a number.) */
     /* Off the bar and off the function keys, and it lost that slot on its
      * merits: the burn controls — I to place, ± to adjust, \ to execute —
      * were global keys that worked from the cockpit, so this screen was only
@@ -5288,11 +5506,13 @@
     /* The planetary scanner (2026-11-10): the survey and the magnetometer
      * as a flattened map of the world, full screen. Hidden like the node
      * planner; the SURVEY page says where to find it. */
-    { key: 'Shift+F3', label: 'SCANNER', id: 'scanner', icon: 'star', hidden: true }
+    { key: 'Shift+F3', label: 'SCANNER', id: 'scanner', icon: 'star', hidden: true },
+    /* Which page each cockpit screen shows (2027-01-01), from Options. */
+    { key: 'Options', label: 'PANELS', id: 'panels', hidden: true }
   ];
-  /* The ten that get a slot on the bar and a function key. Anything past
+  /* The eight that get a slot on the bar and a function key. Anything past
    * them is reachable, but by its own binding. */
-  var BAR_MODES = 10;
+  var BAR_MODES = 8;
 
   function modeIndex(id) {
     for (var mi = 0; mi < MODES.length; mi++) if (MODES[mi].id === id) return mi;
@@ -5465,6 +5685,8 @@
      * is how you get a ship that has stopped answering its controls. */
     if (global.Screens && global.Screens.editing()) global.Screens.cancelEdit();
     G.panel = i;
+    if (MODES[i].id !== 'panels') G.panelsFrom = null;
+    dropPanelGuard();
     /* Two modes are really the same screen the rest of the game already
      * had, so entering them opens it rather than drawing a second copy. */
     if (MODES[i].id === 'galaxy' && !G.starMap) {
@@ -5553,9 +5775,24 @@
     /* The yard's item card (2026-11-09) is a window inside a screen, like
      * the trade board: Escape closes the card first and leaves you on the
      * shelf you were reading. */
-    if (key === 'escape' && G.yardItem) { G.yardItem = null; return true; }
-    if (key === 'escape' && G.yardModule) { G.yardModule = null; return true; }
-    if (key === 'escape') { selectPanel(0); return true; }
+    /* (2026-12-31: the yard is a window of its own now, with its own keys.
+     * The two lines that were here, Escape for G.yardItem and then for
+     * G.yardModule, live in Screens.yardKey, in the same order, and the
+     * window closes on the press after.) */
+    if (key === 'escape') {
+      /* Help or the catalogue over the page is the nearer thing to leave
+       * (2027-01-01): it used to stay up over whatever came next. */
+      if (G.showCatalogue) { G.showCatalogue = false; return true; }
+      if (G.showHelp) { G.showHelp = false; return true; }
+      /* The panels page goes back to the Options row that opened it
+       * (2027-01-01). Held, the key's repeats would go on to close the
+       * menu it has just come back to, so they are swallowed the way the
+       * yard window's are. */
+      var toOptions = modeId() === 'panels' && G.panelsFrom === 'options';
+      selectPanel(0);
+      if (toOptions) { G.menu = { page: 'options', sel: optionIndex('Cockpit panels'), edit: null, note: null }; escHeld = true; }
+      return true;
+    }
 
     switch (modeId()) {
       case 'galaxy':
@@ -5588,6 +5825,11 @@
           if (key === 'backspace' || key === 'delete') return true;
           return false;
         }
+        /* THE WEAPONS TAB (2027-01-01). Its own keys are read above, with
+         * the torpedo panel's. Delete and Backspace reached the hold from
+         * here on both of the tabs it replaces, and threw out a tonne of
+         * cargo that was not on the screen; here they do nothing. */
+        if (global.Screens.shipTabId(G.shipTab) === 'weapons') return key === 'backspace' || key === 'delete';
         var held = heldCargo();
         if (key === 'arrowdown') { G.invSel = Math.min(held.length - 1, G.invSel + 1); return true; }
         if (key === 'arrowup') { G.invSel = Math.max(0, G.invSel - 1); return true; }
@@ -5595,7 +5837,12 @@
          * else in the interface and this is the one control that throws
          * away something you paid for. */
         if (key === 'backspace' || key === 'delete') {
-          if (held[G.invSel]) jettison(held[G.invSel].cid, e.shiftKey ? Infinity : 1);
+          if (G.showHelp || G.showCatalogue) return true;      // the card is over the hold
+          /* Nor does it throw out what the page is not showing (2027-01-01,
+           * Screens.holdRowReady): that press brings the row back. */
+          var pick = held[G.invSel];
+          if (pick && global.Screens.holdRowReady(pick.cid, e.repeat)) jettison(pick.cid, e.shiftKey ? Infinity : 1);
+          else if (pick && !e.repeat) say(pick.name + ' was off the page. Press again to eject it', 4);
           return true;
         }
         /* ENTER on the hydrogen row: the hold's hydrogen into the jump tank
@@ -5646,8 +5893,18 @@
          * comms list because the cabinet answers on the comms channel and
          * is addressed to whoever is adjacent to it — the model's own
          * `channel: 'comms', addressedTo: 'adjacent'`. It shadows nothing:
-         * the list is driven by the arrows and Enter. */
-        if (key === 'h') { forceSelectedPanel(contacts[G.commsSel]); return true; }
+         * the list is driven by the arrows and Enter.
+         *
+         * It did shadow something: H is help, and the line under this page's
+         * title has always said so. So it forces only where forcing makes
+         * sense, beside the cabinet of a port that has not cleared you,
+         * where the header says it does; anywhere else it is help, which
+         * has the rule in its COMMS part (2027-01-01). Shift+H, silencing a
+         * witness, is no longer taken here either. */
+        if (key === 'h' && !e.shiftKey && !G.showHelp) {
+          var cab = contacts[G.commsSel];
+          if (cab && cab.kind === 'station' && canForcePanel(cab.obj)) { forceSelectedPanel(cab); return true; }
+        }
         /* The log scrolls on its own keys — the arrows already belong to the
            channel list, and stealing them would make the two panes fight. */
         if (key === '[') {
@@ -5675,11 +5932,10 @@
         }
         return false;
 
-      case 'aim':
-        if (key === 'enter') { setMouseAim(!G.mouseAim); return true; }
-        if (key === '-' || key === '_') { G.aimSens = Math.max(0.25, G.aimSens - 0.25); return true; }
-        if (key === '=' || key === '+') { G.aimSens = Math.min(3, G.aimSens + 0.25); return true; }
-        return false;
+      /* The page is worked with the mouse. Enter is the key that opened it
+       * from Options, and let through it flips the view behind. */
+      case 'panels':
+        return key === 'enter';
 
       /* The manoeuvre planner's own keyboard, which used to be six bindings
        * on the flight controls. Same keys, same meanings, same cluster on
@@ -5747,7 +6003,9 @@
     /* Dropping out of it must let go of the triggers, or the guns keep
      * firing on a button the mode no longer reads. */
     if (!G.mouseAim) releaseTriggers();
-    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick, 1 and 2 are the fire groups, 3, 4 and 5 the missile mounts'
+    /* (Shorter since 2027-01-01: the old line was wider than a 900 px
+     * window, and it is now all the answer F9 gives.) */
+    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick. Buttons 1 and 2 fire the guns, 3 to 5 the missiles'
                    : 'Mouse aim off — drag turns your head, Space and B shoot', 4);
   }
 
@@ -8380,8 +8638,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -8840,12 +9098,98 @@
     if (!port.market) { say('No registered market at ' + port.name, 3); return; }
     /* A station of yours gone dark (stations.js): her reactor is out of
      * fuel, so is her market. Fuel her from INDUSTRY at the yard desk. */
-    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (INDUSTRY tab) or pay her account up.', 6); return; }
+    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (B for the yard, INDUSTRY) or pay her account up.', 6); return; }
     /* Drop any keys the player was holding when they opened the console, or
      * a thruster stays lit behind a menu that has stopped listening to it. */
     G.keys = {};
     G.ship.thrust = V.zero();
+    closeYard();                    // one desk at a time (2026-12-31)
     G.market = { port: port, sel: 0 };
+  }
+
+  /* ---- THE YARD'S WINDOW (2026-12-31) -------------------------------------
+   * The outfitter was the lower right of the F5 SHIP page. It is an overlay
+   * now, like the market: G.yard = { port, sel, ... }, a screen and not
+   * world state, so it is not saved, it is cleared on every line that
+   * clears G.market, and it is closed the moment the ship is not docked at
+   * that port (yardMayStay, asked every frame and before every key, the
+   * radio's pattern: the market has no such guard and relies on swallowing
+   * U). screens.js draws it and answers its keys; the tab is still
+   * G.yardTab.
+   *
+   * The ways in: B from the docked cockpit (case 'b'), the button on the
+   * F5 page where the panel was, and the yard and crew counters on a
+   * concourse (walkUse). Each comes through here, so each gets the same
+   * refusals, in words.
+   *
+   * A DARK PORT OPENS, ON INDUSTRY ONLY. openMarket refuses a dark station
+   * and tells the player to fuel her from INDUSTRY: refusing the window
+   * too would shut the one desk that relights her. So it opens there and
+   * says why the rest is shut (Screens.yardTabRefusal).
+   *
+   * Returns { ok, why } for the callers and the tests; the player is told
+   * by say(). */
+  var YARD_TABS = { fit: 1, buy: 1, hull: 1, crew: 1, fleet: 1, works: 1, modules: 1 };
+  function openYard(tab) {
+    function no(why, secs) { say(why, secs || 4); return { ok: false, why: why }; }
+    if (!G.ship || !G.ship.docked) return no('The yard is a port\'s — dock first, then B opens it');
+    var port = G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
+    if (!port) return no('No port on the other end of this clamp');
+    if (G.hyper) return no('Not in slipspace');
+    if (G.market) return no('The trade console is open — Esc closes it, then B for the yard');
+    if (G.analyser) return no('The trade analyser is open — Esc closes it, then B for the yard');
+    /* 'hulls' was what the concourse counter set for years; the tab's id is
+     * 'hull', and it only ever worked because the old dispatch fell through
+     * to hulls for anything it did not know (and then lit no tab). */
+    if (tab === 'hulls') tab = 'hull';
+    if (!tab || !YARD_TABS[tab]) tab = 'fit';
+    var dark = global.Screens && global.Screens.yardTabRefusal ? global.Screens.yardTabRefusal(port, tab) : null;
+    if (port.dark) {
+      tab = 'works';
+      say(dark || (port.name + ' is DARK - only her books are open, on INDUSTRY: fuel her reactor or pay her account up.'), 6);
+    }
+    /* Drop any keys the player was holding, as the market does, or a
+     * thruster stays lit behind a window that has stopped listening. */
+    G.keys = {};
+    G.ship.thrust = V.zero();
+    /* The help and the catalogue take keys before any window does. */
+    G.showHelp = false; G.showCatalogue = false;
+    /* A field left open on the page behind would keep the keyboard. */
+    if (global.Screens && global.Screens.cancelEdit) global.Screens.cancelEdit();
+    G.yardTab = tab; G.yardScroll = 0; G.yardItem = null; G.yardModule = null;
+    G.yard = { port: port, sel: 0, tab: tab };
+    return { ok: true };
+  }
+
+  function closeYard() {
+    var was = !!G.yard;
+    G.yard = null;
+    if (was && global.Screens && global.Screens.yardClosed) global.Screens.yardClosed();
+  }
+
+  function yardMayStay() {
+    /* Nor behind the ship designer (the review, 2026-12-31): the board has
+     * the whole screen and its own keys. The HULLS row that opens it puts
+     * the window away itself; this is for any other road to the board. */
+    return !!(G.yard && G.yard.port && G.ship && G.ship.docked === G.yard.port.id && !G.hyper && !G.market && !G.analyser && !G.designer);
+  }
+
+  /* Escape with no card open, and B again, close it; everything else is
+   * the window's (Screens.yardKey). */
+  /* ESC HELD DOWN CLOSES ONE THING (2027-01-01). A held key repeats. The
+   * window ignores a repeated Esc (Screens.yardKey), but the press that
+   * closes the window leaves nothing to ignore the repeats that follow,
+   * and the next one was the cockpit's: the pause menu, up behind a window
+   * the player had only meant to leave. So the press that closed the
+   * window is remembered until the key comes up, and its repeats are
+   * dropped at the head of the key handler. A fresh press (not a repeat)
+   * clears it too, in case the keyup was never heard. */
+  var escHeld = false;
+  function handleYardKey(e) {
+    var key = String(e.key || '').toLowerCase();
+    var took = global.Screens && global.Screens.yardKey ? global.Screens.yardKey(e) : false;
+    if (!took && key === 'escape') { closeYard(); escHeld = true; return; }
+    if (key === 'b' && !e.shiftKey && !e.repeat && !G.yardItem && !G.yardModule) closeYard();
   }
 
   function marketRows() {
@@ -8889,7 +9233,7 @@
      * So M stays as a way OUT. It is not a half-binding, it is a courtesy
      * to the hand — and the one-way version is honest about which direction
      * the design moved. */
-    if (key === 'escape' || key === 'm') { G.market = null; return; }
+    if (key === 'escape' || key === 'm') { G.market = null; closeYard(); return; }
     if (key === 'arrowdown') { m.sel = Math.min(rows.length - 1, m.sel + 1); return; }
     if (key === 'arrowup') { m.sel = Math.max(0, m.sel - 1); return; }
     if (key === 'f') { refuelFull(); return; }
@@ -8904,14 +9248,14 @@
        * 2026-12-16 takeoff work, rebuilt here. */
       var here = G.sys.byId[G.ship.docked];
       if (here && here.surface) {
-        G.market = null;
+        G.market = null; closeYard();
         /* Asking for the car asks for launch too (2026-12-20); see the
          * cockpit's U. */
         exitTransfer(here);
         return;
       }
       var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
-      G.dockTarget = null; G.dockStatus = null; G.market = null;
+      G.dockTarget = null; G.dockStatus = null; G.market = null; closeYard();
       say('Undocked from ' + left.name, 4);
       return;
     }
@@ -8958,6 +9302,7 @@
     if (!r.ok) { say(r.why, 6); return; }
     G.keys = {};
     G.ship.thrust = V.zero();
+    closeYard();                    // one desk at a time (2026-12-31)
     G.analyser = { via: r.via, portId: r.port.id, sel: 0, view: 'graph', sysSel: 0,
                    ctx: r, data: null, key: null, det: null, detKey: null,
                    cands: null, reports: {} };
@@ -10850,6 +11195,10 @@
      * ship's own "up", verified against the attitude ladder in testing. */
     /* Not on the ground either: she stands on her gear there, and the
      * arrows would spin her on it. */
+    /* What she was asked to turn by this frame, for the jets that turn her
+     * (drawn in the frame, Render.drawManeuverJets): nothing unless the
+     * block below turns her. */
+    G.rcsRot = null;
     if (!G.ship.docked && !(G.ship.landed && !G.ship.crashed)) {
       // Verified empirically (test/physics.test.js, "attitude control sign
       // conventions"): with this mapping, ArrowUp pitches the nose toward
@@ -10857,7 +11206,7 @@
       // and E rolls the top of the ship toward the right (rolls right).
       var rot = attitudeCommand();
       /* The ship does not turn in a stopped world either (2026-12-12). */
-      if (!G.paused) Sim.integrateAttitude(G.ship, dtReal, rot);
+      if (!G.paused) { Sim.integrateAttitude(G.ship, dtReal, rot); G.rcsRot = rot; }
     }
   }
 
@@ -10889,7 +11238,31 @@
    * jump silently carried a decaying orbit straight into the star. */
   var IMPACT_REACTION_SECONDS = 2.5;
 
+  /* THE SCORE STANDS ASIDE for two things: a fight, and a bar, which has a
+   * band of its own (sound.js ambience). A fight is somebody with guns who
+   * means you and is near enough to use them; twenty seconds after the last
+   * of that it comes back, so a lull between passes is not scored. Asked
+   * twice a second, not sixty: it walks the patrols. */
+  var HUSH_RANGE = 200, HUSH_MS = 20000;       // km, and real ms
+  var hushAsk = -1e9, hushUntil = -1e9;
+  function tickMusic() {
+    if (!global.Music) return;
+    var now = performance.now();
+    if (G.title) hushUntil = -1e9;
+    else if (now - hushAsk > 500) {
+      hushAsk = now;
+      var s = G.ship, near = !!(s && G.sys && !s.docked && !s.landed) && (G.sys.patrols || []).some(function (sp) {
+        return sp.live && !sp.dead && !sp.surrendered && Combat.shootsAtYou(sp) && V.dist(sp.live.pos, s.pos) < HUSH_RANGE;
+      });
+      if (near) hushUntil = now + HUSH_MS;
+    }
+    var room = G.walk && !G.walk.ship && !G.walk.outside && G.walk.plan && global.Walk && !G.title ? global.Walk.roomOf(G.walk) : null;
+    global.Music.tick({ title: !!G.title, hush: now < hushUntil || !!(room && global.Sound.AMB[room.kind] && global.Sound.AMB[room.kind].music) });
+  }
+
   function update(dtReal) {
+    /* Above the menu's return: it plays on under Esc and on the title. */
+    tickMusic();
     /* The menu stops the world. Not G.paused — that is the player's own
      * pause and has to still be however they left it when the menu closes —
      * but a genuine early return, so nothing ages, no fuel burns and nobody
@@ -10897,8 +11270,9 @@
      * tracks the ship so the view behind the overlay is not left pointing
      * at where the ship used to be. */
     tickArrivalWatch();
+    dropPanelGuard();
     if (G.menu || G.title) {
-      if (G.followShip && G.ship) G.cam.target = V.clone(G.ship.pos);
+      if (G.followShip && G.ship && !G.deathView) G.cam.target = V.clone(G.ship.pos);
       /* And the drive is not heard through the menu (2026-12-12 clock
        * hunt): the rumble's only caller is at the end of updateWorld, which
        * this return skips, so a burn at full throttle went on rumbling at
@@ -11003,6 +11377,7 @@
               else if (G.walk.plan.float) global.FabFloor.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
               else if (!G.walk.ship && G.walk.plan.bays) {
                 global.Walk.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+                walkIntoLift();
                 syncBerths(G.walk.plan);
               }
             }
@@ -11034,6 +11409,9 @@
      * you boarded her, or the jump began (radioMayStay). */
     if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+    /* And the yard's window, the moment she is off that berth by any road:
+     * her own U, a car to the pad, a jump, a load (2026-12-31). */
+    if (G.yard && !yardMayStay()) closeYard();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -11699,6 +12077,7 @@
       if (G.ship.landed && !G.reported) {
         G.reported = true;
         if (!G.ship.crashed) { settleLanded(); G.ship.drive = 'cold'; G.ship.spool = 0; }
+        else crashedToPieces();
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
           : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. ; stands you up, U lifts her off'
@@ -11977,7 +12356,10 @@
      * the moment you need your own reaction time back. */
     /* Anything anyone has thrown out of an airlock falls on the same physics
      * as the ship that threw it, while it is close enough to matter. */
-    Sim.updateCanisters(G.sys, G.ship.pos, G.t, G.lastDtSim || 0);
+    /* While you are watching your last ship burn, near is near HER: the
+     * wreckage would otherwise be culled as half a system from the new one. */
+    Sim.updateCanisters(G.sys, G.deathView ? G.deathView.wreck.pos : G.ship.pos, G.t, G.lastDtSim || 0);
+    if (global.Wreck) global.Wreck.step(G, G.sys, G.t, G.lastDtSim || 0);
 
     /* Resolve the lock once a frame, here rather than as a side effect of
      * drawing the target page. A lock on a freighter that has since docked
@@ -12306,7 +12688,9 @@
      * the cockpit clears the focus body, so toggling tracking off after
      * that used to leave the camera chasing null — a crash that only
      * showed up once something actually pressed every key in order. */
-    if (G.followShip || !G.focus) {
+    if (deathCamera()) {
+      /* it has a subject: the ship you have just lost */
+    } else if (G.followShip || !G.focus) {
       G.cam.target = V.clone(G.ship.pos);
     } else {
       var want = Sim.bodyPosition(G.focus, G.sys, G.t);
@@ -12431,6 +12815,13 @@
     var gb = Sim.groundBasis ? Sim.groundBasis(port, G.sys, G.t) : null;
     var eye = cam && cam.eye ? cam.eye : Render.camEye(G.cam);
     return !!gb && V.dot(V.sub(eye, gb.entrance.pos), gb.up) < 0;
+  }
+  /* How high that same street stands in the frame a ground port's model is
+   * drawn on, km, for the shader: the model hangs from the frame and not
+   * from the port's own middle (stationFrame). */
+  function streetKm(port, frame) {
+    var gb = Sim.groundBasis ? Sim.groundBasis(port, G.sys, G.t) : null;
+    return gb ? V.dot(V.sub(gb.entrance.pos, frame.pos), gb.up) : null;
   }
   /* Where the eye would be, outside the port it is docked at? In orbit, off
    * the station's hull (Sim.insideStation, as cutawayFor asks); on the
@@ -14667,6 +15058,7 @@
      * toggle: Y hides the timetable, and what is left of a ship you shot is
      * not the timetable. */
     drawDebris(ctx, cam);
+    drawWrecks(ctx, cam);
     /* The relays round this system's worlds, and your com-sats. */
     if (!inside) drawRelays(ctx, cam);
     if (!inside) drawPlatforms(ctx, cam);
@@ -17899,6 +18291,20 @@
     }
   }
 
+  /* SHIPS COMING APART (wreck.js, 2026-12-31): their hulls in pieces and the
+   * fire. The pieces go in with the other meshes; the fire is a pass of its
+   * own after them, so a hull stands in front of it and a world hides it.
+   *
+   * MEASURED (node, a 25 m trader's 13 pieces and one fire at its busiest):
+   * see test/wreck.test.js, which holds the per-frame cost under a budget. */
+  function drawWrecks(ctx, cam) {
+    var Wk = global.Wreck;
+    if (!Wk) return;
+    (G.wrecks || []).forEach(function (w) {
+      if (w.sys === G.sys) Render.drawWreck(ctx, cam, w, Wk.timeOf(w, G.t, performance.now()), sunDirAt(w.pos));
+    });
+    if (!(glLive() && Wk.queue(G, cam, G.t, performance.now()))) Wk.paint2D(ctx, G, cam, G.t, performance.now());
+  }
   function drawDebris(ctx, cam) {
     var list = G.sys.canisters;
     if (!list || !list.length) return;
@@ -18155,7 +18561,7 @@
    * line: under 'lighter' the white adds onto the colour and the centre
    * burns out, the way an overexposed laser does on film. */
   function worldTracer(ctx, cam, origin, seg, f0, f1, col, a0, a1, wScale, opt) {
-    var rib = Render.boltRibbon(cam, origin, seg, f0, f1, wScale, opt && opt.maxW);
+    var rib = Render.boltRibbon(cam, origin, seg, f0, f1, wScale, opt && opt.maxW, opt && opt.spread);
     if (!rib) return false;
     var hw = (opt && opt.halo) || TRACER_HALO_W;
     worldTracerPass(ctx, cam, rib, col, a0, a1, hw, TRACER_HALO_A);
@@ -18185,7 +18591,7 @@
   var IMPACT_KM = 0.016;
   var SPARK_S = 0.36;             // how long a spray lasts
   var SPARK_KM = 0.030;           // how far the sparks fly
-  var SPARK_N = 7;                // sparks per strike
+  var SPARK_N_DEFAULT = 7;        // sparks per strike, unless the gun's look says
   var FX_MIN_PX = 4, FX_MAX_PX = 30;
   var BEAM_MAX_W = 6.5;           // px — a beam's body may grow to this
   var BEAM_HALO = 2.6;            // a beam's halo, as a multiple of the body
@@ -18220,8 +18626,9 @@
   /* A spray: short streaks thrown out from the strike, fastest first and
    * slowing, cooling from white to the colour as they go. `seed` fixes the
    * directions for this strike. */
-  function fxSparks(ctx, cam, p, col, seed, age, a) {
+  function fxSparks(ctx, cam, p, col, seed, age, a, count) {
     if (!(age >= 0) || age > SPARK_S || !(a > 0.004)) return;
+    var SPARK_N = count > 0 ? count : SPARK_N_DEFAULT;      // a look's own (shotlook.js)
     var u = age / SPARK_S, R = fxRadius(cam, p, SPARK_KM, SPARK_MIN_PX) * 1.6;
     var reach = Math.pow(u, 0.5), cool = 1 - u;
     ctx.lineCap = 'round';
@@ -18237,6 +18644,147 @@
       ctx.lineTo(p.x + cx * d1, p.y + cy * d1);
       ctx.stroke();
     }
+  }
+
+  /* ---- each gun's own flash, ring and shed (2026-12-31, shotlook.js) -------
+   * Astra: "make individual weapons fire unique to each type of weapon."
+   * The table of what each gun looks like is ShotLook; these are the few
+   * shapes it asks for that a plain glow is not. All screen-space, all sized
+   * off a radius the caller already clamped, all cosmetic.
+   *
+   * `u` is 0..1 through the flash's life.
+   *   glow   the 2026-11-01 flash, and what anything unnamed gets
+   *   star   a photon's: a hard cross of lens spikes - light off an optic
+   *   ring   a proton's: a ring opening off the last drift tube
+   *   burst  a pion's (and any bootleg's): sparks thrown off the housing
+   *   halo   a muon's: wide and soft, the air of the thing more than a flash */
+  function fxRing(ctx, x, y, r, col, a, w) {
+    if (!(r > 0.5) || !(a > 0.004)) return;
+    ctx.strokeStyle = hexToRgba(col, Math.min(1, a));
+    ctx.lineWidth = w || 1.4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, K.TAU); ctx.stroke();
+  }
+  function fxMuzzle(ctx, x, y, r, col, a, shape, u, seed) {
+    if (!(a > 0.004)) return;
+    if (shape === 'halo') { fxGlow(ctx, x, y, r * 1.9, col, a * 0.7); fxGlow(ctx, x, y, r * 0.7, col, a); return; }
+    fxGlow(ctx, x, y, r, col, a);
+    if (shape === 'star') {
+      ctx.strokeStyle = hexToRgba('#ffffff', Math.min(1, a * 0.85));
+      ctx.lineWidth = 1;
+      var L = r * 2.1;
+      ctx.beginPath();
+      ctx.moveTo(x - L, y); ctx.lineTo(x + L, y);
+      ctx.moveTo(x, y - L * 0.7); ctx.lineTo(x, y + L * 0.7);
+      ctx.stroke();
+    } else if (shape === 'ring') {
+      fxRing(ctx, x, y, r * (0.5 + 1.3 * u), col, a * 0.9, 1.6);
+    } else if (shape === 'burst') {
+      ctx.lineCap = 'round';
+      for (var k = 0; k < 6; k++) {
+        var ang = hashUnit(seed + k * 5.9) * K.TAU, sp = 0.6 + 0.8 * hashUnit(seed + k * 2.3 + 0.4);
+        var d1 = r * (0.4 + 1.9 * Math.sqrt(u)) * sp, d0 = d1 * 0.62;
+        ctx.strokeStyle = k % 2 ? hexToRgba('#ffffff', Math.min(1, a)) : hexToRgba(col, Math.min(1, a));
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(ang) * d0, y + Math.sin(ang) * d0);
+        ctx.lineTo(x + Math.cos(ang) * d1, y + Math.sin(ang) * d1);
+        ctx.stroke();
+      }
+    }
+  }
+  /* A spark thrown SIDEWAYS off a shot at world point `at`, `u` of the way
+   * through its short life: what a beam that is falling apart in flight
+   * leaves behind it (a pion's, combat.js PARTICLE). */
+  var SHED_S = 0.30;
+  function fxShed(ctx, cam, at, col, seed, u, a) {
+    if (!(u >= 0) || u > 1 || !(a > 0.004)) return;
+    var p = cam.project(at);
+    if (!p) return;
+    var R = fxRadius(cam, p, 0.022, 5);
+    var ang = hashUnit(seed) * K.TAU, d1 = R * Math.sqrt(u), d0 = d1 * 0.55;
+    ctx.strokeStyle = hexToRgba(col, Math.min(1, a * (1 - u)));
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x + Math.cos(ang) * d0, p.y + Math.sin(ang) * d0);
+    ctx.lineTo(p.x + Math.cos(ang) * d1, p.y + Math.sin(ang) * d1);
+    ctx.stroke();
+  }
+  /* A BOLT OF ELECTRICITY between two screen points (2026-12-31, Astra:
+   * "arcing bolts of electricity along the length of the blast and which
+   * erupt from the surface so struck"). A jagged line: each joint is thrown
+   * sideways by a hashed amount, least at the ends so it leaves and lands
+   * where it was told to, with one short fork off a joint. Drawn twice, a
+   * wide dim pass in the gun's colour and a hairline of white on top, which
+   * is what makes it read as a discharge and not as a crack in the glass.
+   * `seed` fixes its shape; the caller changes the seed a dozen times a
+   * second, and that re-striking is the whole of the animation. */
+  var ARC_HZ = 14;                // how often an arc re-strikes
+  var ARC_JOINTS = 7;
+  var ARC_LINGER_S = 0.34;        // how long a bolt's strike goes on arcing
+  function fxArc(ctx, x0, y0, x1, y1, amp, col, seed, a) {
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+    if (!(L > 3) || !(a > 0.004)) return;
+    var nx = -dy / L, ny = dx / L, pts = [], i;
+    for (i = 0; i <= ARC_JOINTS; i++) {
+      var f = i / ARC_JOINTS, env = Math.sin(Math.PI * f);
+      var off = (hashUnit(seed + i * 3.71) - 0.5) * 2 * amp * env;
+      var along = i && i < ARC_JOINTS ? (hashUnit(seed + i * 1.93 + 0.3) - 0.5) * 0.5 / ARC_JOINTS : 0;
+      pts.push({ x: x0 + dx * (f + along) + nx * off, y: y0 + dy * (f + along) + ny * off });
+    }
+    var fk = 1 + Math.floor(hashUnit(seed + 9.9) * (ARC_JOINTS - 2));
+    var fa = hashUnit(seed + 4.4) * K.TAU, fl = amp * (0.6 + 0.8 * hashUnit(seed + 6.6));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? hexToRgba('#ffffff', Math.min(1, a)) : hexToRgba(col, Math.min(1, a * 0.55));
+      ctx.lineWidth = pass ? 1 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.moveTo(pts[fk].x, pts[fk].y);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl * 0.5 + nx * fl * 0.3, pts[fk].y + Math.sin(fa) * fl * 0.5 + ny * fl * 0.3);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl, pts[fk].y + Math.sin(fa) * fl);
+      ctx.stroke();
+    }
+  }
+  /* Arcs crawling ALONG a shot, between fractions f0 and f1 of its world
+   * run: `n` of them, each over its own short stretch, hopping to a new
+   * stretch every re-strike. */
+  function fxArcsAlong(ctx, cam, origin, seg, f0, f1, n, col, seed, nowS, a) {
+    if (!(f1 - f0 > 1e-4)) return;
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 1.77 + j * 11.3;
+      var c = f0 + (f1 - f0) * hashUnit(sd), half = (0.05 + 0.09 * hashUnit(sd + 2.2));
+      var g0 = Math.max(f0, c - half), g1 = Math.min(f1, c + half);
+      var p0 = cam.project(V.addScaled(origin, seg, g0)), p1 = cam.project(V.addScaled(origin, seg, g1));
+      if (!p0 || !p1) continue;
+      var amp = fxRadius(cam, p0, 0.028, 5);
+      fxArc(ctx, p0.x, p0.y, p1.x, p1.y, Math.min(amp, 22), col, sd, a);
+    }
+  }
+  /* And arcs ERUPTING from the face that was struck: out from the strike
+   * in every direction, the charge finding its way across the plating. */
+  function fxArcsFrom(ctx, x, y, R, n, col, seed, nowS, a) {
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 2.31 + j * 7.9;
+      var ang = hashUnit(sd) * K.TAU, len = R * (0.9 + 1.5 * hashUnit(sd + 1.1));
+      fxArc(ctx, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len, len * 0.22, col, sd, a);
+    }
+  }
+
+  /* The look a shot is drawn with. ShotLook is loaded before this file; the
+   * guard is for a page that leaves it out, which then draws every gun as
+   * the 2026-11-01 pass did. */
+  var NO_LOOK_BOLT = { w: 1.1, cross: 1, core: 0.4, coreA: 0.9, burst: 3, gap: 0.055,
+                       muzzle: { k: 1, shape: 'glow' }, impact: { k: 1, sparks: 7 } };
+  var NO_LOOK_BEAM = { w: 2.2, maxW: 6.5, halo: 2.6, core: 0.34, coreA: 0.9, flick: 0.14, hz: 83,
+                       muzzle: { k: 1.2, shape: 'glow' }, impact: { k: 1, sparks: 7 } };
+  function lookPart(beam) {
+    var SL = global.ShotLook;
+    if (SL) return SL.part(beam.look, beam.variety);
+    return beam.variety === 'beam' ? NO_LOOK_BEAM : NO_LOOK_BOLT;
   }
 
   /* The beam colours in the catalogue are '#rrggbb'; a gradient needs an
@@ -18396,6 +18944,18 @@
          * the target if there still is one, otherwise run out along the
          * CURRENT nose; fall back to the frozen point for anything that
          * never had either, which is every NPC's fire. */
+        /* A MISFIRE (combat.js fizzleFx, 2026-12-31): no run at all, only
+         * the housing throwing sparks where the bolt should have left. */
+        if (beam.variety === 'fizzle') {
+          var fa = cam.project(origin);
+          if (fa) {
+            var fu = Math.min(1, (nowS - (beam.born || nowS)) / Math.max(0.05, (beam.until - beam.born) || 0.4));
+            var fr = Math.max(fxRadius(cam, fa, MUZZLE_KM), fromSeat ? SEAT_FLASH_PX * 0.7 : 0);
+            fxMuzzle(ctx, fa.x, fa.y, fr, beam.color || '#d08a5c', (1 - fu) * 0.9, 'burst', fu,
+                     ((beam.born || 0) * 977.13) % 1000);
+          }
+          continue;
+        }
         var far = beam.to;
         if (beam.target && beam.target.pos) far = beam.target.pos;
         /* A point on a rock or a station goes where the rock goes
@@ -18469,8 +19029,14 @@
         /* How far the tracer has got. Purely cosmetic — see TRACER_CROSS.
          * A beam is drawn full length from the first frame because that is
          * what "continuous" means; the other two travel. */
+        /* WHOSE GUN IT IS (2026-12-31, shotlook.js): the particle's own
+         * packet, width, flash and strike. `LP` is the bolt or the beam half
+         * of the gun's look; everything it changes is below this line and
+         * none of it is read by anything but the canvas. */
+        var LP = lookPart(beam);
+        var cross = TRACER_CROSS * (LP.cross || 1);
         var age = nowS - (beam.born || nowS);
-        var span = Render.boltSpan(age, TRACER_CROSS);
+        var span = Render.boltSpan(age, cross, LP);
         var head = beam.variety === 'beam' ? 1 : Math.max(0.06, span.head);
         /* And it fades out over the last third of its life rather than
          * vanishing, so a burst trails off instead of blinking. */
@@ -18510,6 +19076,18 @@
          * under your feet looks like from inside. */
         var seatFlash = (beam.fromShip && fromSeat) ? SEAT_FLASH_PX : 0;
         var hitP = { x: ex, y: ey, scale: b.scale, depth: b.depth };
+        var mzK = (LP.muzzle && LP.muzzle.k) || 1, mzShape = (LP.muzzle && LP.muzzle.shape) || 'glow';
+        var imK = (LP.impact && LP.impact.k) || 1, imN = (LP.impact && LP.impact.sparks) || 0;
+        var imRing = !!(LP.impact && LP.impact.ring);
+        /* HOW SPENT IT IS, down its run: the gun's own falloff over the share
+         * of its reach this shot covered - the curve the damage used
+         * (ShotLook.dimAt). A photon arrives as bright as it left. */
+        var SLk = global.ShotLook, bFall = beam.falloff || 0, bReach = beam.reach || 0;
+        var dimEnd = SLk ? SLk.dimAt(bFall, bReach, 1) : 1;
+        /* A bootleg emitter does not give the same shot twice. */
+        var sput = LP.sputter ? 1 - LP.sputter * hashUnit(seed * 3.3 + 1.7) : 1;
+        var shedN = LP.shed || 0, sj;
+        var arcN = LP.arc || 0, imArcs = (LP.impact && LP.impact.arcs) || 0;
 
         if (beam.variety === 'beam') {
           /* A BEAM: continuous, the full length from the first frame, and
@@ -18518,23 +19096,53 @@
            * beam held on a target is a load being delivered, not a lamp. The
            * flicker is on the wall clock and hashed per shot so two beams
            * side by side do not pulse in step. */
-          var fl = 0.86 + 0.14 * Math.sin(nowS * 83 + seed * 6.1);
+          var fk = LP.flick || 0;
+          var fl = 1 - fk + fk * (0.5 + 0.5 * Math.sin(nowS * (LP.hz || 83) + seed * 6.1));
+          /* A heat lamp shimmers as well as flickers (the mining laser). */
+          if (LP.waver) fl *= 1 - LP.waver * (0.5 + 0.5 * Math.sin(nowS * 5.3 + seed));
+          fl *= sput;
           if (tiny || !worldTracer(ctx, cam, origin, seg, 0, 1, col,
-                                   fade * 0.95 * fl, fade * 0.35 * fl, dim * 2.2,
-                                   { maxW: BEAM_MAX_W, halo: BEAM_HALO, core: 0.34, coreA: 0.9 })) {
+                                   fade * 0.95 * fl, fade * 0.35 * fl * dimEnd, dim * LP.w,
+                                   { maxW: LP.maxW, halo: LP.halo, core: LP.core, coreA: LP.coreA,
+                                     spread: LP.spread })) {
             glowTracer(ctx, a.x, a.y, ex, ey, w0 * 2.0, w1 * 1.4, col,
                        fade * 0.95 * fl, fade * 0.3 * fl);
           }
+          /* A MUON BEAM carries bright knots down its length - the bunches,
+           * arriving whole. */
+          if (LP.beads && !tiny) {
+            for (sj = 0; sj < LP.beads; sj++) {
+              var bf = (nowS * 1.7 + sj / LP.beads + seed * 0.37) % 1;
+              var bp = cam.project(V.addScaled(origin, seg, bf));
+              if (bp) fxGlow(ctx, bp.x, bp.y, fxRadius(cam, bp, BOLT_HEAD_KM), col, fade * 0.8);
+            }
+          }
+          /* A PION BEAM sheds along its whole length, a fresh set of sparks
+           * eight times a second, fewer and dimmer toward the far end. */
+          if (shedN && !tiny) {
+            var sgen = Math.floor(nowS * 8), su = nowS * 8 - sgen;
+            for (sj = 0; sj < shedN; sj++) {
+              var sf = hashUnit(seed + sgen * 1.31 + sj * 5.17);
+              fxShed(ctx, cam, V.addScaled(origin, seg, sf), col, seed + sgen * 2.9 + sj * 7.7, su,
+                     fade * (SLk ? SLk.dimAt(bFall, bReach, sf) : 1));
+            }
+          }
+          /* ARCS, all the way down it, for as long as it is held. */
+          if (arcN && !tiny) fxArcsAlong(ctx, cam, origin, seg, 0.02, 1, arcN, col, seed, nowS, fade * fl);
           /* And it glows at both ends for as long as it is on: the emitter,
            * and the face it is burning. Sparks keep coming, a fresh spray
            * every SPARK_S/2, so a beam held on a rock or a hull sprays all
            * the time it is held. */
-          fxGlow(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM) * 1.2, seatFlash), col, fade * 0.75 * fl);
+          fxMuzzle(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM) * 1.2, seatFlash) * mzK, col,
+                   fade * 0.75 * fl, mzShape, (age * 5) % 1, seed + Math.floor(age * 5) * 3.1);
           if (strikes) {
-            fxGlow(ctx, ex, ey, fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX), sparkCol, fade * 0.9 * fl);
+            var imR = fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX) * imK * (0.6 + 0.4 * dimEnd);
+            fxGlow(ctx, ex, ey, imR, sparkCol, fade * 0.9 * fl);
+            if (imRing) fxRing(ctx, ex, ey, imR * (0.4 + 1.2 * ((age * 3) % 1)), sparkCol, fade * 0.6 * (1 - (age * 3) % 1));
+            if (imArcs) fxArcsFrom(ctx, ex, ey, imR, imArcs, col, seed + 41.7, nowS, fade * fl);
             var half = SPARK_S / 2, ph = age / half, gen = Math.floor(ph);
             for (var sg = gen; sg >= gen - 1 && sg >= 0; sg--) {
-              fxSparks(ctx, cam, hitP, sparkCol, seed + sg * 13.7, age - sg * half, fade);
+              fxSparks(ctx, cam, hitP, sparkCol, seed + sg * 13.7, age - sg * half, fade, imN);
             }
           }
         } else {
@@ -18548,19 +19156,50 @@
            * (Render.boltSpan), bright at the head and falling away down the
            * tail, now with a white core so it reads hot, a flash at the
            * emitter as it leaves, and a flash and a spray where it lands. */
-          var nb = beam.variety === 'intermittent' ? BURST_N : 1;
+          /* HOW MANY, AND HOW FAR APART, IS THE GUN'S (shotlook.js): a
+           * proton linac's burst is its two tubes, a photon's three quick
+           * ones. sound.js reads the same two numbers. */
+          var bu = SLk ? SLk.burst(beam.look, beam.variety)
+                       : { n: beam.variety === 'intermittent' ? BURST_N : 1, gap: BURST_GAP_S };
+          var nb = bu.n, gapS = bu.gap || BURST_GAP_S;
+          var wOpt = { core: LP.core, coreA: LP.coreA, maxW: LP.maxW, spread: LP.spread, halo: LP.halo };
           for (var k = 0; k < nb; k++) {
-            var ak = age - k * BURST_GAP_S;
+            var ak = age - k * gapS;
             if (ak < 0) continue;
-            var sk = k ? Render.boltSpan(ak, TRACER_CROSS) : span;
+            var sk = k ? Render.boltSpan(ak, cross, LP) : span;
             var hk = k ? Math.max(0.06, sk.head) : head;
+            var dTail = SLk ? SLk.dimAt(bFall, bReach, sk.tail) : 1;
+            var dHead = SLk ? SLk.dimAt(bFall, bReach, hk) : 1;
+            /* A MUON's path glows behind it for a moment: the afterglow from
+             * the muzzle to wherever the head has got to, gone in under half
+             * a second. */
+            if (LP.wake && !tiny) {
+              var wk = LP.wake * Math.max(0, 1 - ak / 0.45) * fade * sput;
+              if (wk > 0.004) worldTracer(ctx, cam, origin, seg, 0, hk, col, wk * 0.5, wk, dim * LP.w * 0.6, null);
+            }
             if (hk - sk.tail > 1e-4) {
               if (tiny || !worldTracer(ctx, cam, origin, seg, sk.tail, hk,
-                                       col, fade * 0.05, fade * 1.0, dim * 1.1,
-                                       { core: 0.4, coreA: 0.9 })) {
+                                       col, fade * 0.05 * dTail * sput, fade * 1.0 * dHead * sput, dim * LP.w,
+                                       wOpt)) {
                 glowTracer(ctx, a.x + dx * sk.tail, a.y + dy * sk.tail,
                            a.x + dx * hk, a.y + dy * hk, w0 * 0.6, w0 * 1.0, col,
                            fade * 0.05, fade * 1.0);
+              }
+            }
+            /* And ARCS ride it: on the streak itself and a little way back
+             * down the path it has just charged. */
+            if (arcN && !tiny && hk < 1) {
+              fxArcsAlong(ctx, cam, origin, seg, Math.max(0, sk.tail - 0.12), hk, arcN, col,
+                          seed + k * 23.9, nowS, fade * dHead * sput);
+            }
+            /* A PION bolt sheds on the way: each spark leaves the path where
+             * the head passed it and flies off sideways. */
+            if (shedN && !tiny) {
+              for (sj = 0; sj < shedN; sj++) {
+                var pf = 0.08 + 0.9 * hashUnit(seed + k * 9.1 + sj * 4.7);
+                if (pf > hk) continue;
+                fxShed(ctx, cam, V.addScaled(origin, seg, pf), col, seed + k * 3.3 + sj * 6.1,
+                       (ak - pf * cross) / SHED_S, fade * (SLk ? SLk.dimAt(bFall, bReach, pf) : 1));
               }
             }
             /* THE HEAD, as a ball of light. Measured from the seat: the gun
@@ -18572,19 +19211,34 @@
              * that: a glow at the head sized off its own depth. */
             if (hk < 1) {
               var hp = cam.project(V.addScaled(origin, seg, hk));
-              if (hp) fxGlow(ctx, hp.x, hp.y, fxRadius(cam, hp, BOLT_HEAD_KM), col, fade * dim * 0.9);
+              if (hp) fxGlow(ctx, hp.x, hp.y, fxRadius(cam, hp, BOLT_HEAD_KM) * Math.max(0.7, Math.min(1.8, LP.w)),
+                             col, fade * dim * 0.9 * dHead * sput);
             }
-            if (ak < MUZZLE_FLASH_S) {
-              fxGlow(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM), seatFlash),
-                     col, (1 - ak / MUZZLE_FLASH_S) * dim);
+            /* The flash at the emitter, in the gun's own shape. A ring or a
+             * spray needs a moment longer than a glow to be seen opening. */
+            var mzS = mzShape === 'glow' ? MUZZLE_FLASH_S : MUZZLE_FLASH_S * 1.9;
+            if (ak < mzS) {
+              fxMuzzle(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM), seatFlash) * mzK,
+                       col, (1 - ak / mzS) * dim * sput, mzShape, ak / mzS, seed + k * 17.3);
             }
-            var since = ak - TRACER_CROSS;          // since this bolt arrived
+            var since = ak - cross;                 // since this bolt arrived
             if (strikes && since >= 0) {
+              /* What lands is what is left of it: a spent pion's strike is
+               * smaller than one that arrived whole. */
+              var bR = fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX) * imK * (0.6 + 0.4 * dimEnd);
               if (since < IMPACT_FLASH_S) {
-                fxGlow(ctx, ex, ey, fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX), sparkCol,
-                       1 - since / IMPACT_FLASH_S);
+                fxGlow(ctx, ex, ey, bR, sparkCol, 1 - since / IMPACT_FLASH_S);
               }
-              fxSparks(ctx, cam, hitP, sparkCol, seed + k * 31.3, since, 1);
+              if (imRing && since < IMPACT_FLASH_S * 2) {
+                var ru = since / (IMPACT_FLASH_S * 2);
+                fxRing(ctx, ex, ey, bR * (0.5 + 1.6 * ru), sparkCol, (1 - ru) * 0.8);
+              }
+              fxSparks(ctx, cam, hitP, sparkCol, seed + k * 31.3, since, 1, imN);
+              /* The charge that was left, crawling out across what it hit
+               * for a third of a second after the bolt has gone. */
+              if (imArcs && since < ARC_LINGER_S) {
+                fxArcsFrom(ctx, ex, ey, bR, imArcs, col, seed + k * 19.1, nowS, 1 - since / ARC_LINGER_S);
+              }
             }
           }
         }
@@ -18632,6 +19286,7 @@
       ctx.globalCompositeOperation = 'lighter';
       for (i = 0; i < G.explosions.length; i++) {
         var ex = G.explosions[i];
+        if (ex.wreck) continue;                  // a ship's: wreck.js draws it (drawWrecks)
         /* A blast drifts with what blew up (2026-11-01). Left where it went
          * off in absolute space, a torpedo's fireball in a belt slid off the
          * screen at 13 km/s inside two frames — doctrine 3, the same fix the
@@ -18853,6 +19508,7 @@
    * hence bayFloorOk: on foot you stand on the gangway or on plating the
    * model really has, and nowhere else. */
   var GATE_GAP_M = 3;          // m of gangway between the stand's edge and the lock's door
+  var WAY_PORCH_HALF_M = 3.7, WAY_PORCH_LEN_M = 4.2;   // m: a covered walkway's end at the lock, wide enough for the door and the lift's panel
   var BAY_WALK_M = 15;         // m past the stand a bay's floor box runs on a side with no wall near
   var GANG_HALF_M = 3;         // m: half a gangway's width
   var GATE_CAST_M = 400;       // m: how far a side is looked along for a wall
@@ -18887,7 +19543,14 @@
       plate = { x: (d2(rt, st.f) * st.a + d2(rt, st.r) * st.b) * km - kb, z: (d2(f, st.f) * st.a + d2(f, st.r) * st.b) * km - kb };
       if (!(plate.x > 6 && plate.z > 6)) plate = null;
     }
-    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate,
+    /* The walkway off it, in the park frame's own metres (standFit). Only on
+     * a stand that lies the way she does. */
+    var sw = plate && st.way, way = null;
+    if (sw && Math.abs(st.f[0] * f[0] + st.f[1] * f[1]) > 0.999 && !(Sim.airlessBerth && Sim.airlessBerth(port, i))) {
+      way = { sx: sw.side * (st.r[0] * rt[0] + st.r[1] * rt[1] > 0 ? 1 : -1), z: sw.at * (st.f[0] * f[0] + st.f[1] * f[1] > 0 ? 1 : -1),
+              x: sw.wall, deep: sw.deep, half: Render.WAY_HALF_M };
+    }
+    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate, way: way,
              at: function (x, y, z) { return [(off.x || 0) + (rt[0] * x + f[0] * z) / km, (off.y || 0) + (rt[1] * x + f[1] * z) / km, dk + y / km]; } };
   }
   /* How far from a to b (park frame, metres) before the model is hit. */
@@ -18980,7 +19643,7 @@
     if (!arm) arm = { dir: [gd[0], 0, gd[1]], len: ARM_STUB_M, stub: true };
     else arm.len += GD / 2 + 1.5;
     return { stand: { box: b, h: stand.h }, floor: floor, turn: gate.turn, gate: G0, gateDir: gd, cut: !!gate.cut,
-             gangway: gang, arm: arm, solid: ax.solid };
+             gangway: gang, arm: arm, solid: ax.solid, link: ax.solid ? 'lift' : null };
   }
   /* ON THE STATION'S OWN STAND (an orbital berth: Render.berthDressing's
    * plate, 110 m by 70 m at most, inside a kerb two and a half metres
@@ -18992,6 +19655,18 @@
    * goes down into the stand it is standing on. */
   function standFit(ax, stand) {
     var b = stand.box.slice(), P = ax.plate, GD = (global.Walk.GATE_D || 4.3) + 0.15;
+    /* A COVERED WALKWAY TO THE STATION'S WALL (2026-12-31), where the stand
+     * was measured to have one in reach (Render.berthDressing's stand.way):
+     * the lock stands against that wall, and the bay's floor is the plate
+     * and the walkway. The stand's axes are the berth's own; `sx` and `sz`
+     * only say which way round. */
+    if (ax.way) {
+      var W = ax.way, G1 = W.x - GD, sg = W.sx, tb = [-P.x, -P.z, P.x, P.z];
+      tb[sg > 0 ? 2 : 0] = sg * G1;
+      return { stand: { box: b, h: stand.h }, floor: { box: tb, h: stand.h + BAY_HEAD_M }, turn: sg * Math.PI / 2, gate: G1, gateDir: [sg, 0], gateAt: W.z,
+               cut: false, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'walkway',
+               way: { x: P.x, z: W.z, half: W.half, porch: WAY_PORCH_HALF_M, porchLen: WAY_PORCH_LEN_M, deep: W.deep } };
+    }
     var sides = [{ d: [0, -1], turn: 0, k: 1, sg: -1, half: P.z }, { d: [-1, 0], turn: -Math.PI / 2, k: 0, sg: -1, half: P.x },
                  { d: [1, 0], turn: Math.PI / 2, k: 2, sg: 1, half: P.x }, { d: [0, 1], turn: Math.PI, k: 3, sg: 1, half: P.z }];
     sides.forEach(function (sd) { sd.edge = sd.sg * b[sd.k]; sd.room = sd.half - GD; });
@@ -19000,7 +19675,7 @@
     var fl = [-P.x, -P.z, P.x, P.z];
     fl[gate.k] = gate.sg * gate.room;
     return { stand: { box: b, h: stand.h }, floor: { box: fl, h: stand.h + BAY_HEAD_M }, turn: gate.turn, gate: gate.room, gateDir: gate.d,
-             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z } };
+             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'lift' };
   }
   /* MAY A BODY STAND HERE, in bay `k` of a deck plan? On a gangway; on
    * plating the model has within a step of the pad's level; within a pace
@@ -19011,7 +19686,14 @@
   var BAY_STEP_M = 0.45;
   function bayFloorOk(plan, k, X, Z) {
     var br = plan.bays[k], bay = br && br.bay;
-    if (!bay || !bay.solid || bay.plate) return true;      // a stand's plate is the bay's whole box
+    if (!bay || !bay.solid) return true;
+    if (bay.way) {
+      /* The plate, the walkway off it, and its wider end at the lock. */
+      var wq = global.Walk.hangarToShip(br.park, X, Z), wy = bay.way, sx = bay.gateDir[0], u = wq.x * sx, v = Math.abs(wq.z - wy.z), body = 0.3;
+      if (u <= wy.x - body) return true;
+      return v <= (u > bay.gate - wy.porchLen + body ? wy.porch : wy.half) - body;
+    }
+    if (bay.plate) return true;                            // a stand's plate is the bay's whole box
     var g = br.gangway || [];
     for (var i = 0; i < g.length; i++) if (X >= g[i][0] && X <= g[i][2] && Z >= g[i][1] && Z <= g[i][3]) return true;
     var H = plan.hangar;
@@ -19085,6 +19767,8 @@
     if (here) {
       for (var i = 0; i < plan.bays.length; i++) {
         var d = plan.bays[i].door;
+        /* Behind a lift's doors is its car (walk.js carQuads), not the bay. */
+        if (plan.bays[i].bay.link === 'lift') continue;
         if (d && d.open > 0.02) { plan._viewK = i; return { k: i, inBay: false, world: true }; }
       }
     }
@@ -19242,6 +19926,36 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* A SEA PLATFORM'S PAD SHUTTLE (walk.js seaLayout, 2026-12-29): the stop
+   * in the hub rides you to your ramp, the one in your dome to the hub.
+   * The berth lift's ride exactly - dark as the doors shut, out at the
+   * other end - and a little longer the further out your pad is, so the
+   * large pads feel further than the close ones without anybody waiting
+   * on a black screen: 2.4 s plus a second for every 80 m of tube. */
+  function startPadShuttle(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
+               said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
+    w.near = null;
+  }
+
+  /* WALKED INTO (2026-12-31): a berth with no walkway has a lift where its
+   * door is (walk.js carQuads), and stepping into the car is the asking. In
+   * from the berth it goes to the lobby; in from the spine, to the berth.
+   * Only where the car is drawn: the 2D painter still opens on the bay. */
+  function walkIntoLift() {
+    var w = G.walk, p = w && w.plan;
+    if (!p || !p.bays || w.ride || !stationWalkGpu()) return false;
+    for (var i = 0; i < p.bays.length; i++) {
+      var br = p.bays[i], d = br.door;
+      if (!d || d.shut || br.bay.link !== 'lift' || Math.abs(w.x - d.at) > 0.55 || w.z < d.z0 || w.z > d.z1) continue;
+      var into = br.side < 0 ? -1 : 1, fromBay = (w.x - d.at) * into > 0;
+      startBerthLift(fromBay ? br.liftItem : br.callItem);
+      return true;
+    }
+    return false;
+  }
   /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
    * Astra asked for the inside of the fab and picked floating in it. It is a
    * second deck of the same station, up in the hub where there is no weight,
@@ -19348,7 +20062,8 @@
   function seaWalkSpec(port) {
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
-    return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+    /* The tube is YOUR pad's: they are three lengths (Gen.SEA_TUBE_KM). */
+    return { tube: Gen.seaPad(mine).tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
              open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }
@@ -22084,7 +22799,7 @@
     G.menu = { page: 'detain', sel: G.ship.credits >= cost ? 0 : 1, edit: null, note: null,
                detain: { fac: fac, name: facN, cost: cost, owed: C.bountyHere(G, port),
                          who: (officer && officer.name) || 'An officer', port: port.name } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('detain');
   }
   function detainItems() {
@@ -22116,7 +22831,7 @@
     G.menu = { page: 'crewoffer', sel: 0, edit: null, note: null };
   }
   function crewOfferCheck() {
-    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
+    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.yard || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
     crewOfferOpen();
   }
   function crewOfferItems() {
@@ -22205,7 +22920,7 @@
       } catch (e) { conc.appr = null; }
     }
     conc.seen = now;
-    if (G.talk || G.menu || G.market) return;
+    if (G.talk || G.menu || G.market || G.yard) return;
     var busy = G.message && G.messageUntil > now;
     /* DETAINED (2026-11-19). Astra: "security should detain you when
      * you're wanted, but if you don't have enough money to pay your fine
@@ -23088,6 +23803,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A sea platform's pad shuttle: to your ship, or back to the hub. */
+    if (it.kind === 'padshuttle') { startPadShuttle(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
     if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
@@ -23146,8 +23863,12 @@
       say(pgs[w.adminPage].title + ':  ' + pgs[w.adminPage].text + '     (E  -  next page, ' + (w.adminPage + 1) + ' of ' + pgs.length + ')', 11);
       return;
     }
-    if (it.kind === 'yard') { G.yardTab = 'hulls'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
-    if (it.kind === 'crew') { G.yardTab = 'crew'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
+    /* The yard's counter and the crew hall's open the yard's window on
+     * their tab (2026-12-31). They used to set G.yardTab ('hulls', which
+     * was never a tab's id) and turn to the F5 SHIP page, where the yard
+     * then was. */
+    if (it.kind === 'yard') { openYard('hull'); return; }
+    if (it.kind === 'crew') { openYard('crew'); return; }
     if (it.kind === 'bar') { say('The bar is quiet — the people who drink here come next', 5); return; }
   }
 
@@ -23465,7 +24186,10 @@
     if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
                                  : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
                                  : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
-    if (G.message && performance.now() < G.messageUntil) {
+    /* Not under the yard's window (2026-12-31, the review): the window is
+     * opaque and stands on this line's place, so it says the line itself
+     * (Screens.drawYardWindow, WHAT THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
       ctx.fillStyle = 'rgba(6,16,22,0.85)';
@@ -23487,6 +24211,9 @@
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* And the yard's window, opened from the yard's counter or the crew
+     * hall's on a concourse (2026-12-31). */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* And the FTL radio's (2026-12-21). */
@@ -24182,6 +24909,9 @@
 
     // Soft-key strip: what the keys do RIGHT NOW, which is the part of a
     // Frontier cockpit that made it usable without a manual.
+    // null (2027-01-01): a page on a full screen whose header has said
+    // them, so there is no strip and not an empty one.
+    if (softkeys === null) return;
     ctx.fillStyle = '#08161d';
     ctx.fillRect(4, MFD_H - 24, MFD_W - 8, 20);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
@@ -24352,9 +25082,14 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
-    ctx.fillText(clipText(
-      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
-      Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
+    /* Most needed first and whole, as every header's are (2027-01-01,
+     * Screens.fitHints). Esc and H stand early: this page has no second
+     * line to say them on. */
+    ctx.fillText(global.Screens.fitHints(ctx, [
+      ['drag', 'turns'], ['wheel', 'zooms'], ['Esc', 'cockpit'], ['H', 'help'], ['I', 'node'], ['\\', 'fly it'], ['− =', 'adjust'],
+      ['Tab', 'next body'], ['C', 'back to the ship'], ['Y', 'polar orbit'], ['⇧Y', 're-entry'], ['⇧V', 'field lines'],
+      ["; '", 'snap'], ['⇧I', 'clear']
+    ], hintRoom, ' · '), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
 
@@ -24377,18 +25112,22 @@
     drawFieldSwitch(ctx, 10 + infoW + 8, w - listW - 18, 34);
     var lx = w - listW - 10, ly = 34;
     var list = G.sys.bodies;
-    var maxRows = Math.floor((bottom - ly - 30) / 15);
+    /* The heading is two lines (2027-01-01): on one, what a click does ran
+     * out of the box and under the edge of the window. */
+    var headH = 43;
+    var maxRows = Math.floor((bottom - ly - headH) / 15);
     ctx.save();
     ctx.fillStyle = 'rgba(4,10,14,0.82)';
-    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + 30);
+    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + headH);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
-    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + 29);
+    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + headH - 1);
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
-    ctx.fillText('BODIES  ·  click to view, again to lock', lx + 8, ly + 15);
+    ctx.fillText('BODIES', lx + 8, ly + 15);
+    ctx.fillText(global.Screens.fitText(ctx, 'click views · again locks', listW - 16), lx + 8, ly + 28);
     ctx.font = 'bold 12px ui-monospace, monospace';
     for (var i = 0; i < Math.min(list.length, maxRows); i++) {
-      var b = list[i], yy = ly + 30 + i * 15;
+      var b = list[i], yy = ly + headH + i * 15;
       var focused = G.focus === b;
       var locked = G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id;
       ctx.fillStyle = bodyDotColor(b.kind);
@@ -24429,7 +25168,7 @@
     ctx.fillStyle = 'rgba(125,255,207,0.55)';
     var text = G.cockpitChrome === 2
       ? 'canopy only  ·  K for the instrument band'
-      : 'instruments on the console  ·  K for the band  ·  F5 → PANELS to reassign';
+      : 'instruments on the console  ·  K for the band  ·  Options → Cockpit panels to reassign';
     if (consoleScreensShown()) {
       /* Not across the screens: see consoleScreensShown. */
       ctx.textAlign = 'left';
@@ -24781,7 +25520,7 @@
     { id: 'survey',  title: 'SURVEY',  draw: function (ctx) { drawSurveyPage(ctx); } },
     { id: 'relay',   title: 'RELAY',   draw: function (ctx) { drawRelayPage(ctx); } },
     /* The star's field (fieldview.js, 2026-12-21): the scanner's STAR
-     * layer, small enough to fly beside. Assigned on F5 PANELS like any
+     * layer, small enough to fly beside. Assigned on the COCKPIT PANELS page like any
      * other; added after the rest so no panel anyone has set moves. */
     { id: 'star',    title: 'STAR',    draw: function (ctx) { drawStarPage(ctx); } },
     { id: 'blank',   title: 'OFF',     draw: null }
@@ -24816,8 +25555,9 @@
    * you fly by should not be one stray click from becoming a different
    * screen.
    *
-   * So the assignment lives on the PANELS tab of F5, laid out in the shape
-   * the console actually has, and the cockpit itself is read-only. */
+   * So the assignment lives on a page of its own, laid out in the shape the
+   * console actually has, and the cockpit itself is read-only. (A tab of F5
+   * until 2027-01-01; now COCKPIT PANELS, from Options.) */
   function setDashPage(id, pageId) {
     dashPageFor(id);                       // ensures G.dashPages exists
     if (!DASH_PAGE_BY_ID[pageId]) return false;
@@ -24952,7 +25692,7 @@
       var page = dashPageFor(p.id, p.role);
 
       /* NO CLICK TARGET. The panels are read-only in the cockpit now —
-       * see setDashPage for why, and F5 → PANELS for where it moved to.
+       * see setDashPage for why, and the COCKPIT PANELS page for where it moved to.
        * `panelHots` stays as the list drawConsole replays, because the
        * console still has to clear it; it is simply always empty. */
 
@@ -25022,14 +25762,13 @@
   }
 
   /* ---- the icon bar -----------------------------------------------------
-   * Ten slots, drawn rather than written: an icon says which screen at a
+   * A slot for each screen on the bar, drawn rather than written: an icon says which screen at a
    * glance, the key and the word underneath say which key gets you there.
    * Every slot is clickable, because a bar of labelled buttons that you can
    * only reach from the keyboard is a keyboard shortcut wearing a costume. */
   function drawIconBar(ctx, w, y) {
-    /* Ten slots, not MODES.length: the manoeuvre planner lives past the end
-     * of the bar on its own binding, and an eleventh button would squeeze
-     * the other ten to say so. */
+    /* BAR_MODES, not MODES.length: the manoeuvre planner and the other
+     * hidden pages live past the end of the bar on their own bindings. */
     var n = BAR_MODES;
     var slotW = Math.min(132, (w - 12) / n);
     var x0 = (w - slotW * n) / 2;
@@ -25126,19 +25865,6 @@
         ctx.moveTo(cx - r * 0.85, cy); ctx.lineTo(cx + r * 0.85, cy);
         ctx.stroke();
         break;
-      case 'manifest':                      // a clipboard with ruled lines
-        ctx.rect(cx - r * 0.7, cy - r * 0.9, r * 1.4, r * 1.8);
-        ctx.stroke();
-        ctx.beginPath();                    // the clip at the top
-        ctx.rect(cx - r * 0.26, cy - r * 1.06, r * 0.52, r * 0.28);
-        ctx.stroke();
-        for (var ml = 0; ml < 3; ml++) {
-          var my = cy - r * 0.3 + ml * r * 0.45;
-          ctx.beginPath();
-          ctx.moveTo(cx - r * 0.42, my); ctx.lineTo(cx + r * 0.42, my);
-          ctx.stroke();
-        }
-        break;
       case 'galaxy':                        // scattered stars
         ctx.arc(cx, cy, r * 0.95, 0, K.TAU);
         ctx.stroke();
@@ -25167,16 +25893,6 @@
         ctx.lineTo(cx + r * 0.5, cy - r * 0.15);
         ctx.lineTo(cx, cy - r * 0.15);
         ctx.closePath();
-        ctx.stroke();
-        break;
-      case 'aim':                           // a reticle
-        ctx.arc(cx, cy, r * 0.6, 0, K.TAU);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - r, cy); ctx.lineTo(cx - r * 0.3, cy);
-        ctx.moveTo(cx + r * 0.3, cy); ctx.lineTo(cx + r, cy);
-        ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy - r * 0.3);
-        ctx.moveTo(cx, cy + r * 0.3); ctx.lineTo(cx, cy + r);
         ctx.stroke();
         break;
       case 'node':                          // an orbit with a burn mark
@@ -25463,8 +26179,12 @@
   }
 
   /* --- AUTO: cruise and auto-dock ---------------------------------------- */
-  function drawAutoPage(ctx) {
-    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T then T again: dock or orbit    any burn cancels');
+  function drawAutoPage(ctx, xf) {
+    /* On F3 the header has Z and T T (2027-01-01); the strip keeps the one
+     * thing it does not say. */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'AUTOPILOT', onScreen ? 'any burn cancels'
+                                        : 'Z cruise    T then T again: dock or orbit    any burn cancels');
     var y = MFD_BODY_TOP + 16;
     var nav = navTargetState();
 
@@ -25478,7 +26198,7 @@
       if (nav) mfdRow(ctx, y + 96, 'range', fmtDist(nav.range));
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
-      ctx.fillText(', and . set speed   ·   Z disengages', 10, MFD_BODY_BOTTOM - 2);
+      ctx.fillText(', and . set speed' + (onScreen ? '' : '   ·   Z disengages'), 10, MFD_BODY_BOTTOM - 2);
       return;
     }
 
@@ -25526,16 +26246,16 @@
     /* Packed to end at y + 110 = 150, inside MFD_BODY_BOTTOM. At the old
      * spacing the last line sat at 159, through the soft-key strip
      * (2026-10-19, found under "panels overlap"). */
-    ctx.fillText('Z    engage cruise drive — crosses a', 10, y + 20);
-    ctx.fillText('     whole system in minutes', 10, y + 33);
+    ctx.fillText(onScreen ? 'The cruise drive crosses a whole system' : 'Z    engage cruise drive — crosses a', 10, y + 20);
+    ctx.fillText(onScreen ? 'in minutes.' : '     whole system in minutes', 10, y + 33);
     /* T is the one autopilot key: a station on the lock is a dock, a
      * planet or moon is an orbit (orbitKey). Both cruise the long leg. */
-    ctx.fillText('T T  dock with a station, or orbit a', 10, y + 50);
-    ctx.fillText('     planet or moon (cruises the leg)', 10, y + 63);
+    ctx.fillText(onScreen ? 'Docking with a station, or orbiting a' : 'T T  dock with a station, or orbit a', 10, y + 50);
+    ctx.fillText(onScreen ? 'planet or moon, cruises the long leg.' : '     planet or moon (cruises the leg)', 10, y + 63);
     ctx.fillText('Shift+T  match orbit    Shift+L  follow', 10, y + 79);
     ctx.fillStyle = nav ? MFD_INK : '#ff8a76';
     ctx.fillText(nav ? ('locked: ' + clipText(nav.name, 26))
-                     : 'no lock — [ ] to pick a destination', 10, y + 95);
+                     : onScreen ? 'no lock' : 'no lock — [ ] to pick a destination', 10, y + 95);
 
     var lock = cruiseLock();
     ctx.fillStyle = lock.can ? '#7dffb0' : '#ffb86b';
@@ -25548,21 +26268,32 @@
    * the cost. The last of those is the point: a plan that reads 4.2 km/s is
    * not obviously impossible, but one that reads "11.4 t of 12 t" is, and
    * the ship carries only so much reaction mass. */
-  function drawNodePage(ctx) {
+  function drawNodePage(ctx, xf) {
     /* The hint names the SCREEN, not the keys, because this page can also be
      * pinned to a console panel in the cockpit — and the node keys only
      * answer on the planner now. A readout on the dashboard telling you to
      * press I, while I does nothing where you are sitting, is the greyed-out
      * button problem with the label still lit. */
-    mfdShell(ctx, 'MANOEUVRE', (modeId() === 'system' || modeId() === 'node')
-      ? 'I place/axis  − = adjust  ; \' snap  \\ fly  Y polar  ⇧I clear'
-      : 'F2 orbit map to plan');
+    /* (2027-01-01: and on the planner, or the orbit map, the header over it
+     * says them, so there the page has no strip and, with no node up, only
+     * what the header has no room for.) */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'MANOEUVRE', onScreen ? null : 'F2 orbit map to plan');
     var y = MFD_BODY_TOP + 14;
 
     if (!G.node) {
       mfdRow(ctx, y, 'plan', 'NONE', MFD_DIM);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
+      if (onScreen) {
+        ctx.fillText('A node goes at the next apoapsis. Placing again', 10, y + 26);
+        ctx.fillText('steps the axis: pro / nor / rad / time.', 10, y + 40);
+        ctx.fillText('Adjusting: shift fine, ctrl coarse.', 10, y + 58);
+        ctx.fillText('Snapping goes to periapsis or apoapsis.', 10, y + 76);
+        ctx.fillStyle = MFD_HOT;
+        ctx.fillText('On the orbit map LEFT ALT drags the handles.', 10, y + 98);
+        return;
+      }
       ctx.fillText('I    place a node at the next apoapsis', 10, y + 26);
       ctx.fillText('I    again cycles pro / nor / rad / time', 10, y + 40);
       ctx.fillText('− =  adjust  (shift fine, ctrl coarse)', 10, y + 54);
@@ -26099,7 +26830,12 @@
         if (here2.length < 2 && G.ship.drones > 0) {
           cy += 12;
           ctx.fillStyle = MFD_DIM;
-          ctx.fillText(G.ship.drones + ' aboard - land, N', 318, cy);
+          ctx.fillText(G.ship.drones + ' aboard - N ' + (G.ship.landed ? 'plants' : 'drops') + ' one', 318, cy);
+        }
+        if (here2.length < 1 && G.ship.crewPods > 0 && !G.ship.landed) {
+          cy += 12;
+          ctx.fillStyle = MFD_DIM;
+          ctx.fillText('Shift+N crewed pod', 318, cy);
         }
         /* Other prospectors on the Guild's register for this world. */
         var theirs = Cl.npcOn ? Cl.npcOn(G, G.sys, key, G.t) : [];
@@ -26111,15 +26847,16 @@
         }
       }
     }
-    /* What the Guild would pay for this system's mapping, at any desk. */
-    var sale = Sv.saleable(G, G.sys, G.t), tot = 0;
+    /* What both offices would pay for everything on file, at any desk: the
+     * reason to be out here, so it is on the instrument that earns it. */
+    var sale = Sv.saleable(G, G.sys, G.t), tot = 0, sheets = 0;
     sale.forEach(function (s) { tot += s.price; });
+    if (global.Charts) global.Charts.offers(G, G.sys, G.galaxy).forEach(function (o) { sheets += o.price; });
     ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.fillStyle = tot > 0 ? '#7dffb0' : MFD_DIM;
+    ctx.fillStyle = tot + sheets > 0 ? '#7dffb0' : MFD_DIM;
     /* Short enough to end left of the claim column above it. */
-    ctx.fillText(tot > 0 ? 'Guild pays ' + tot + ' cr, ' + sale.length + ' unsold survey' +
-                           (sale.length === 1 ? '' : 's') + ', any desk'
-                         : 'nothing unsold in this system', 12, MFD_BODY_BOTTOM - 4);
+    ctx.fillText(tot + sheets > 0 ? 'ON FILE  Guild ' + tot + '  charts ' + sheets + ' cr, any desk'
+                                  : 'nothing unsold on file', 12, MFD_BODY_BOTTOM - 4);
   }
 
   /* --- TRADE: what this system is short of, and what it has too much of --
@@ -26324,7 +27061,9 @@
   function drawWorldCard(ctx, nav, xf) {
     var body = nav.obj;
     var tab = G.lockTab === 'system' ? 'system' : 'world';
-    mfdShell(ctx, 'NAV', 'M world / system    [ ] cycle    L release');
+    /* The 3D view's card passes an xf too, and keeps its keys: only a tile
+     * on a full screen is under a header that has them (2027-01-01). */
+    mfdShell(ctx, 'NAV', xf && xf.screen ? null : 'M world / system    [ ] cycle    L release');
 
     /* The tabs, in the title bar's right end. */
     var tabs = [['world', 'WORLD', 300], ['system', 'SYSTEM', 378]];
@@ -26534,15 +27273,16 @@
       drawWorldCard(ctx, nav, xf);
       return;
     }
+    var onScreen = !!(xf && xf.screen);          // F3's header has them (2027-01-01)
     mfdShell(ctx, isShip ? 'TARGET' : 'NAV',
-             nav ? '[ ] cycle    L release    T clamp / auto-dock'
+             onScreen ? null : nav ? '[ ] cycle    L release    T clamp / auto-dock'
                  : '[ ] to lock something');
     if (!nav) {
       ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
       ctx.fillText('NO LOCK', 10, MFD_BODY_TOP + 24);
       ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillText('[ and ] step through everything', 10, MFD_BODY_TOP + 44);
+      ctx.fillText(onScreen ? 'Cycling steps through everything' : '[ and ] step through everything', 10, MFD_BODY_TOP + 44);
       ctx.fillText('in the system, nearest first.', 10, MFD_BODY_TOP + 58);
       return;
     }
@@ -26652,12 +27392,17 @@
   }
 
   /* --- SHIP: the two tanks, the hold, and the money ---------------------- */
-  function drawShipPage(ctx) {
+  function drawShipPage(ctx, xf) {
     var s = G.ship;
     /* Her own screen (panelShipFor): her name where your money would be,
      * and no keys, because none of them are yours to press here. */
     if (s.visitorPanel) mfdShell(ctx, 'SHIP', 'her master has the helm');
-    else mfdShell(ctx, 'SHIP', G.ship.docked ? 'F4 trade    F refuel    U undock'
+    /* Docked, the middle key was "F refuel" until 2026-12-31. F refuels
+     * only inside the trade console (handleMarketKey); in the seat it is
+     * thrust. The yard's key is one the seat does answer. */
+    /* Docked on F5 the three are in the header (2027-01-01). In flight
+     * they are not, so the strip stays. */
+    else mfdShell(ctx, 'SHIP', G.ship.docked && xf && xf.screen ? null : G.ship.docked ? 'F4 trade    B yard    U undock'
                                              : 'T dock    F6 chart    Z cruise');
     var cargo = Sim.cargoMass(s);
     var y = MFD_BODY_TOP + 14;
@@ -26765,6 +27510,13 @@
       if (t < (cools[guns[i].key] || 0)) busy++;
     }
     return { n: guns.length, busy: busy };
+  }
+
+  /* The sink in a few words: this page and F5's WEAPONS tab both say it. */
+  function sinkText(t) {
+    if (G.sink && G.sink.live) return 'SINK LIVE  ' + Math.round(G.sink.held) + '/' + Combat.SINK.capacity;
+    if (t < (G.sinkCoolUntil || 0)) return 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
+    return Combat.sinkRackSize(G.ship) ? (G.ship.sinks || 0) + ' sinks [J]' : 'no sink rack';
   }
 
   function drawGunsPage(ctx) {
@@ -26897,12 +27649,7 @@
      * the same line rather than a page away. */
     var heat = s.heat || 0, lim = Sim.HEAT_LIMIT;
     var hf = heat / lim;
-    var sink = G.sink && G.sink.live ? G.sink : null;
-    var sinkTxt;
-    if (sink) sinkTxt = 'SINK LIVE  ' + Math.round(sink.held) + '/' + Combat.SINK.capacity;
-    else if (t < (G.sinkCoolUntil || 0)) sinkTxt = 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
-    else if (Combat.sinkRackSize(s)) sinkTxt = (s.sinks || 0) + ' sinks [J]';
-    else sinkTxt = 'no sink rack';
+    var sink = G.sink && G.sink.live ? G.sink : null, sinkTxt = sinkText(t);
 
     mfdLabelled(ctx, MFD_BODY_BOTTOM - 11, 'hull heat  ' + Math.round(heat) + ' / ' + lim,
                 sinkTxt, sink ? MFD_HOT : MFD_DIM);
@@ -28163,8 +28910,15 @@
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
           if (Render.standsOf) Render.standsOf(b);
+          /* Looked down into from above the street, a ground port's bays
+           * are still underground, and lit by their own lamps (2027-01-01,
+           * gl.js setBayLit). With the eye under the street as well they
+           * are lit as a room already. A sea platform has no street. */
+          var street = gcut && !roomLit && !b.seaPlatform && Render.setBayLit ? streetKm(b, frame) : null;
+          if (street !== null) Render.setBayLit(street);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          if (street !== null) Render.setBayLit(null);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -28173,7 +28927,20 @@
           if (b.seaPlatform && Render.drawSeaDomes) {
             Render.drawSeaDomes(ctx, cam, frame, sun, b.color, seaDomes(b));
           }
+          /* And the town it stands off, four kilometres over the water
+           * (Sim.seaCityBasis, 2026-12-29). With the rig, so it is in view
+           * whenever the rig is and from as far; not from inside a dome's
+           * cut or the tube's, which are sections of the rig alone. */
+          if (b.seaPlatform && b.seaCity && !indoors && Render.drawSeaCity && Sim.seaCityBasis) {
+            if (seaCut) Render.setCutaway(null);
+            Render.drawSeaCity(ctx, cam, Sim.seaCityBasis(b, G.sys, G.t), b.seaCity.seed, sun, b.color);
+          }
           if (seaCut) Render.setCutaway(null);
+          /* And the boats and aircraft that work round it (seatraffic.js,
+           * 2026-12-29). After the cut is cleared: they are out on the
+           * water, not part of the rig a tube's keyhole is cut through.
+           * Sim time, as the tenders are - on rails through the world. */
+          if (b.seaPlatform && Render.drawSeaTraffic) Render.drawSeaTraffic(ctx, cam, b, G.sys, sun, G.t);
           if (b.surface && !b.seaPlatform && !indoors && Render.drawPortCity) {
             Render.drawPortCity(ctx, cam, frame, b, b.radius, sun, model, b.color);
           }
@@ -28856,6 +29623,16 @@
                              Math.min(1, V.len(G.ship.thrust) / Math.max(G.ship.maxAccel, 1e-12)),
                              'courier', G.ship.thrust, performance.now() / 1000, playerPlumeMesh(G.ship));
     }
+    /* TURNED BY HAND, HER THRUSTERS FIRE (2026-12-31). They fired for a
+     * push and for the autopilot's turns in a station, and for nothing the
+     * arrows, Q and E or the mouse did: she swung her nose round with every
+     * jet cold. The command is the one that turned her this frame
+     * (G.rcsRot, set beside Sim.integrateAttitude), so there is nothing
+     * here while paused, docked or standing on her gear. Not on a
+     * station's rail or its autopilot either: the jets below are those. */
+    if (G.rcsRot && !(G.arrivalPose && G.ship.arrival) && Render.drawManeuverJets) {
+      Render.drawManeuverJets(ctx, cam, G.ship, shipLen(), playerPlumeMesh(G.ship), G.rcsRot, performance.now() / 1000);
+    }
     /* Through a station her thrusters fly her (Sim.arrivalPose `turning` and
      * `push`): what turns her, what gathers way on her and what takes it off,
      * and nothing while she coasts or stands on a lift. */
@@ -28869,7 +29646,9 @@
     // below that reads better than a blob of sub-pixel triangles — the same
     // scale rule every other body in this system follows.
     var lenPx = Render.shipScreenLength(cam, G.ship);
-    if (lenPx > 4) {
+    if (global.Wreck && global.Wreck.ofCrash(G, G.ship)) {
+      /* She is in pieces (drawWrecks); there is no ship to draw over them. */
+    } else if (lenPx > 4) {
       var sunDir = sunDirAt(G.ship.pos);
       /* Her airlock state exists from the first frame, not from the first
        * time you work it: the ramp's bay and its shut doors are drawn off
@@ -29335,6 +30114,16 @@
      * the screen with the ship behind them (headless Pixel 7, 2026-12-17).
      * Nobody is flying, so nothing in them is for anyone: messages only. */
     if (G.watch) { drawOverlays(ctx, w, h); return; }
+    /* Nor while you watch your ship go: the console would be the new one's. */
+    if (G.deathView) {
+      drawOverlays(ctx, w, h);
+      ctx.save();
+      ctx.font = '12px ui-monospace, monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(190,215,240,0.75)';
+      ctx.fillText('SPACE  go on', w / 2, h - 28);
+      ctx.restore();
+      return;
+    }
     if (G.hyper) {
       if (G.viewMode !== 'cockpit') drawTransitPanel(ctx, w, h);
       drawOverlays(ctx, w, h);
@@ -29930,8 +30719,14 @@
       ctx.restore();
     }
 
-    /* --- transient message, sat just above the deck --- */
-    if (G.message && performance.now() < G.messageUntil) {
+    /* --- transient message, sat just above the deck ---
+     * Not under the yard's window (2026-12-31, the review). It was printed
+     * here and the window, drawn after and opaque, painted over it at
+     * every size measured: every refusal and reply the yard gave went
+     * unseen (the market is short enough to leave the line showing). The
+     * window draws it now, inside itself (Screens.drawYardWindow, WHAT
+     * THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.save();
       ctx.font = 'bold 14px ui-monospace, monospace';
       var tw = ctx.measureText(G.message).width;
@@ -29968,7 +30763,7 @@
        * than none: it teaches the wrong gesture and then the player blames
        * the ship. */
       var hint = G.viewMode === 'cockpit'
-        ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
+        ? 'H help   ·   ' + (G.ship && G.ship.docked ? 'B yard   ·   ' : '') + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
                              : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
           '   ·   wheel / = - zoom   ·   Esc menu   ·   Enter exterior   ·   '
@@ -29982,10 +30777,14 @@
 
     if (G.showCatalogue && global.Screens && global.Screens.drawCatalogue) global.Screens.drawCatalogue(ctx, w, h);
     /* The pip board and what is hurt (systems.js), under every modal. */
-    if (flying() && !G.hyper && !G.market && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
+    if (flying() && !G.hyper && !G.market && !G.yard && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
     if (G.showHelp) drawHelp(ctx, w, h);
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* The yard's window (2026-12-31). Called through global.Screens at the
+     * call, not a captured name, so textoverlap.test.js can stand round it
+     * as it stands round Screens.draw. */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h);
@@ -30025,6 +30824,19 @@
    * middle from the top. The corner is the one place a card can stay for
    * the whole of a lesson without sitting on what the lesson is about —
    * and HIDE folds it to one line when it is in the way anyway. */
+  /* WHERE THE YARD'S WINDOW MAY START (2026-12-31). With the window up the
+   * instructor's card folds to its strip across the top, as it does over
+   * the market, and in a 760 x 640 window the yard's title and purse were
+   * drawn under it: found by drawing the two together and asking the
+   * boxes. The window starts below the strip when there is one. Asked of
+   * the tutorial itself and not remembered from the last frame, so the
+   * first frame is right too; nothing is asked when no lessons are on. */
+  function yardTop() {
+    var T = global.Tutorial;
+    if (!T || !G.tutorial || G.tutMore) return 0;
+    return T.card(G, tutorialEnv()) ? 48 : 0;
+  }
+
   function drawTutorialCard(ctx, w, h) {
     var T = global.Tutorial;
     var c = T && T.card(G, tutorialEnv());
@@ -30049,7 +30861,7 @@
      * page that does not draw a title bar never inherits the last one's. */
     var titleR = G.modeTitleRight || 0;
     G.modeTitleRight = 0;
-    if ((!flying() || G.market) && !G.tutMore) {
+    if ((!flying() || G.market || G.yard) && !G.tutMore) {
       var sx = Math.min(170, Math.round(w * 0.2)), sy = 3, sh = 42;
       if (!flying() && titleR) sx = Math.max(sx, Math.min(Math.round(titleR + 14), w - 300));
       var sw = w - sx - 8;
@@ -30088,7 +30900,7 @@
       return;
     }
     /* Back in the cockpit the card is the card again. */
-    if (flying() && !G.market) G.tutMore = false;
+    if (flying() && !G.market && !G.yard) G.tutMore = false;
 
     /* A WARNING OUTRANKS A LESSON. The collision, chase and node banners
      * hang centred from y 64; the full card reaches well below that, and
@@ -30168,7 +30980,7 @@
       ctx.fillStyle = primary ? '#ffd36b' : b.warn ? '#ff8a76' : '#9fb4d0';
       ctx.fillText(b.label, bx + 9, by + 14);
       /* HIDE on a screen goes back to the strip, not to a folded card. */
-      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market)
+      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market || G.yard)
         ? function () { G.tutMore = false; } : tap(b.id), b.label.toLowerCase());
       bx -= 8;
     }
@@ -31700,7 +32512,7 @@
   function openMenu() {
     if (G.hyper) { say('Not mid-jump', 2); return; }
     G.menu = { page: 'main', sel: 0, edit: null, note: null };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('click');
   }
 
@@ -31714,7 +32526,7 @@
   function quitToTitle() {
     if (global.Save && G.ship && !G.ship.crashed) global.Save.store(G);
     G.menu = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.title = { sel: 0, edit: null, note: 'Career committed to the autosave.' };
   }
 
@@ -31927,7 +32739,7 @@
       G.menu = null;
       G.title = null;
       G.panel = 0;
-      G.market = null;
+      G.market = null; closeYard();
       say('Loaded "' + rec.label + '" — ' + fmtCredits(G.ship.credits) + ', ' +
           fmtEpoch(G.t), 6);
       G.recapShown = true;
@@ -31954,7 +32766,7 @@
     try { r = global.Recap.build(G); } catch (e) { console.error('recap failed', e); r = null; }
     if (!r || r.empty) return;
     G.menu = { page: 'recap', sel: 0, edit: null, note: null, recap: r };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
   }
 
   function drawRecapPage(ctx, w, h) {
@@ -32036,7 +32848,7 @@
   function startPickOpen() {
     G.menu = { page: 'startpick', sel: 1, edit: null, note: null,
                pick: { stage: 'difficulty', difficulty: null } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.startPickAsked = G.ship ? G.ship.docked : null;
     HOOKS.sound('click');
   }
@@ -32172,6 +32984,22 @@
       { kind: 'toggle', label: 'Mute', key: '',
         get: function () { return !!G.soundMuted; },
         set: function (v) { G.soundMuted = !!v; applyAudioPrefs(); } },
+      /* The score (music.js, 2027-01-01). Under Volume, not beside it: at 0%
+       * the game is as it was before it had one. Choosing a track plays it
+       * there and then, so the row is also how you hear them. */
+      { kind: 'range', label: 'Music', key: '',
+        get: function () { return G.musicVolume; },
+        set: function (v) { G.musicVolume = clamp01(v); applyAudioPrefs(); },
+        step: 0.1,
+        show: function () { return Math.round(G.musicVolume * 100) + '%'; } },
+      !global.Music ? null :
+      { kind: 'choice', label: 'Music track', key: '',
+        options: ['All of them, with quiet between'].concat(global.Music.TRACKS.map(function (t) { return t.name; })),
+        get: function () { return 1 + global.Music.TRACKS.findIndex(function (t) { return t.id === G.musicTrack; }); },
+        set: function (i) {
+          G.musicTrack = i > 0 && global.Music.TRACKS[i - 1] ? global.Music.TRACKS[i - 1].id : 'shuffle';
+          applyAudioPrefs();
+        } },
 
       /* The key hints are gone from four of these because the keys are gone.
        * A hint naming a binding that no longer exists is worse than no hint:
@@ -32232,6 +33060,12 @@
           G.cockpitChrome = i;
           G.showCockpitFrame = G.cockpitChrome !== 2;
         } },
+      /* Which page each cockpit screen shows (2027-01-01): F5's PANELS tab
+       * until then. Not from the title card, where there is no cockpit to
+       * set yet and the page would open behind the card. */
+      (G.menu && G.menu.fromTitle) ? null :
+      { kind: 'action', label: 'Cockpit panels', key: '',
+        run: function () { G.menu = null; openPanelsPage('options'); } },
       { kind: 'choice', label: 'Glass glow', key: '',
         options: ['Auto — ' + (integratedGpu() ? 'off on this chip' : 'on'), 'On', 'Off — faster'],
         get: function () { return G.glassGlow || 0; },
@@ -32249,7 +33083,7 @@
       { kind: 'toggle', label: 'Flight assist', key: 'Shift+/',
         get: function () { return G.assist; },
         set: function (v) { G.assist = v; } },
-      { kind: 'toggle', label: 'Vector assist (momentum follows the nose)',
+      { kind: 'toggle', label: 'Vector assist (momentum on the nose)',
         key: 'Shift+]',
         get: function () { return G.vector; },
         set: function (v) { G.vector = v; G.hoverAlt = null; } },
@@ -32257,9 +33091,12 @@
         options: ['Ship — nose and strafe', 'Orbital — prograde and radial'],
         get: function () { return G.flightMode === 'orbital' ? 1 : 0; },
         set: function (i) { G.flightMode = i ? 'orbital' : 'ship'; } },
-      { kind: 'toggle', label: 'Mouse aim', key: 'F9',
-        get: function () { return G.mouseAim; },
-        set: function (v) { G.mouseAim = !!v; } },
+      /* A choice and not a toggle (2027-01-01), so that the row can say what
+       * each way does: the page that used to say it is gone. */
+      { kind: 'choice', label: 'Mouse aim', key: 'F9',
+        options: ['Off — the mouse turns your head', 'On — the mouse points the nose'],
+        get: function () { return G.mouseAim ? 1 : 0; },
+        set: function (i) { G.mouseAim = !!i; if (!G.mouseAim) releaseTriggers(); } },
       { kind: 'range', label: 'Aim sensitivity', key: '',
         get: function () { return G.aimSens; },
         set: function (v) { G.aimSens = Math.max(0.25, Math.min(3, v)); },
@@ -32274,10 +33111,16 @@
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
-        run: function () { G.showHelp = true; G.helpPage = 0; G.showCatalogue = false; G.menu = null; } },
+        run: function () { G.showHelp = true; G.helpPage = 0; G.helpAt = null; G.showCatalogue = false; G.menu = null; } },
       { kind: 'action', label: 'Catalogue', key: 'Shift+C',
         run: function () { G.showCatalogue = true; G.showHelp = false; G.menu = null; } }
-    ];
+    ].filter(Boolean);
+  }
+  /* A row by its name, for the pages that come back to it. */
+  function optionIndex(label) {
+    var rows = optionRows();
+    for (var i = 0; i < rows.length; i++) if (rows[i].label === label) return i;
+    return firstOption();
   }
 
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -32352,12 +33195,14 @@
     if (!global.Sound) return;
     global.Sound.setVolume(G.soundMuted ? 0 : G.soundVolume);
     global.Sound.mute(!!G.soundMuted);
+    if (global.Music) { global.Music.setLevel(G.musicVolume); global.Music.choose(G.musicTrack); }
   }
 
   function storePrefs() {
     if (!global.Save || !global.Save.savePrefs) return;
     global.Save.savePrefs({
       soundVolume: G.soundVolume, soundMuted: !!G.soundMuted,
+      musicVolume: G.musicVolume, musicTrack: G.musicTrack,
       showOrbits: !!G.showOrbits, showPrediction: !!G.showPrediction,
       showGrid: !!G.showGrid, showTraffic: !!G.showTraffic,
       fieldLines: G.fieldLines,
@@ -32377,6 +33222,8 @@
     if (p) {
       if (typeof p.soundVolume === 'number') G.soundVolume = clamp01(p.soundVolume);
       if (typeof p.soundMuted === 'boolean') G.soundMuted = p.soundMuted;
+      if (typeof p.musicVolume === 'number' && isFinite(p.musicVolume)) G.musicVolume = clamp01(p.musicVolume);
+      if (global.Music && global.Music.TRACKS.some(function (t) { return t.id === p.musicTrack; })) G.musicTrack = p.musicTrack;
       if (typeof p.showOrbits === 'boolean') G.showOrbits = p.showOrbits;
       if (typeof p.showPrediction === 'boolean') G.showPrediction = p.showPrediction;
       if (typeof p.showGrid === 'boolean') G.showGrid = p.showGrid;
@@ -32589,13 +33436,16 @@
    * that carries a second line under it (the start rows). */
   function menuRow(ctx, box, i, y, label, value, selected, onPick, dim, tall) {
     var x = box.x + 18, rw = box.w - 36, rh = 24 + (tall || 0);
+    /* Round the words, whatever its height: measured down from a fixed 15
+     * above them, a closed-up row's box cut their feet off (2027-01-01). */
+    var top = Math.round(y - 3 - rh / 2);
     if (selected) {
       ctx.save();
       ctx.fillStyle = 'rgba(120,190,235,0.16)';
-      ctx.fillRect(x, y - 15, rw, rh);
+      ctx.fillRect(x, top, rw, rh);
       ctx.strokeStyle = 'rgba(140,210,245,0.5)';
       ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y - 14.5, rw - 1, rh - 1);
+      ctx.strokeRect(x + 0.5, top + 0.5, rw - 1, rh - 1);
       ctx.restore();
     }
     ctx.save();
@@ -32618,7 +33468,7 @@
       ctx.textAlign = 'left';
     }
     ctx.restore();
-    if (onPick) hot(x, y - 15, rw, rh, onPick);
+    if (onPick) hot(x, top, rw, rh, onPick);
   }
 
   function drawEditField(ctx, box, edit) {
@@ -32784,8 +33634,7 @@
   }
   function backToOptions(m) {
     m.page = 'options'; m.capture = 0; m.note = null;
-    var rows = optionRows();
-    for (var i = 0; i < rows.length; i++) if (rows[i].label === 'Missile mount keys') m.sel = i;
+    m.sel = optionIndex('Missile mount keys');
   }
   function pickMountRow(m, i) {
     m.sel = i;
@@ -32845,8 +33694,12 @@
     var box = menuShell(ctx, w, h, 'OPTIONS',
                         'settings follow you, not the career — they are not in the save',
                         rows.length + 1);
+    /* The rows close up where the window is short (2027-01-01): at a fixed
+     * 26 px the last of them ran over the key line and out of the box at
+     * 720 lines, and there is one more now. */
+    var pitch = Math.min(26, (box.h - 76 - 44) / rows.length);
     for (var i = 0; i < rows.length; i++) {
-      var y = box.top + i * 26;
+      var y = box.top + i * pitch;
       var r = rows[i];
       if (r.kind === 'head') {
         ctx.save();
@@ -32863,7 +33716,7 @@
                 : '›';
         var label = r.label + (r.key ? '   [' + r.key + ']' : '');
         menuRow(ctx, box, i, y, label, val, i === m.sel,
-                function () { m.sel = i; nudgeOption(r, 0); });
+                function () { m.sel = i; nudgeOption(r, 0); }, false, Math.min(0, pitch - 26));
       })(i, r, y);
     }
     ctx.save();
@@ -33086,8 +33939,23 @@
     return out;
   }
 
-  function drawHelp(ctx, w, h) {
-    var lines = [
+  /* The part of help that is about the screen you are on (2027-01-01), by
+   * its heading up to the first double space, or null for the first page.
+   * H sets G.helpAt to it and the next draw turns to its page. */
+  function helpFor() {
+    var id = modeId();
+    if (id === 'ship') {
+      return { status: 'THE HOLD', weapons: 'WEAPONS', fleet: 'FLEET', survey: 'THE SCANNER',
+               notes: 'NOTES', decks: 'DECKS' }[global.Screens.shipTabId(G.shipTab)] || 'THE HOLD';
+    }
+    if (id === 'node' && G.reentryUI.open) return 'RE-ENTRY TARGETING';
+    return { system: 'THE ORBIT MAP', navigation: 'NAVIGATION', comms: 'COMMS', galaxy: 'THE GALAXY MAP',
+             missions: 'MISSIONS', jump: 'SLIPSPACE', scanner: 'THE SCANNER', node: 'MANOEUVRE NODES',
+             panels: 'COCKPIT PANELS' }[id] || null;
+  }
+
+  function helpLines() {
+    return [
       ['GAME', ''],
       ['Esc', 'pause menu — save, load, options, quit to the main menu'],
       ['', 'and the main menu has Quit, which closes the window'],
@@ -33113,22 +33981,28 @@
       ['F2', 'Orbit map — the system from outside, orbit lines on, like at boot'],
       ['F3', 'Local navigation — contacts, the lock, the scope, the autopilot'],
       ['F4', 'Comms — everyone in range you could talk to'],
-      ['F5', 'Ship status and inventory — with a jettison control per cargo'],
+      ['F5', 'Your ship: her cargo, weapons, fleet, survey, notes and decks'],
+      ['', 'Tab steps along its tabs, Shift+Tab back'],
       ['F6', 'Galaxy map and course plotter'],
-      ['', 'on it: wheel or + / - zoom, drag pans, C centres on you,'],
-      ['', 'Shift+C on the selection; an edge arrow points to it off-chart'],
       ['F7', 'Mission status'],
       ['F8', 'Jump to hyperspace — engages the course F6 laid in'],
-      ['F9', 'Keyboard / mouse aim'],
-      ['F10', 'Manoeuvre planning'],
-      ['1…0', 'the same ten screens, for keyboards that argue about F-keys'],
+      ['F9', 'mouse aim on / off, where you are: on, the mouse points the nose;'],
+      ['', 'off, it turns your head. Its sensitivity is in Options'],
+      ['F10', 'F5 on its first tab: your ship and her cargo'],
+      ['Shift+F2 / Shift+F3', 'Manoeuvre planning  /  the planetary scanner'],
+      ['1…0', 'the same as F1 to F10, for keyboards that argue about F-keys'],
       ['Esc', 'back to the cockpit from any screen'],
+      ['H', 'this, open at the part about the screen you are on'],
       ['click', 'the icon bar and everything on a screen is clickable'],
       ['', ''],
-      ['NAVIGATION', ''],
+      ['NAVIGATION  (F3, and in the cockpit)', ''],
       ['[ and ]', 'step the lock through everything in the system'],
       ['L', 'release the lock'],
+      ['M', 'the locked world\'s card: WORLD, or the SYSTEM it is in'],
       ['T', 'assign the docking clamp to a locked station'],
+      ['T T', 'again: fly there and dock, or orbit a locked planet or moon'],
+      ['Z', 'cruise drive on / off  ·  , and . set its speed while it is on'],
+      ['', 'any burn of your own takes the ship back from the autopilot'],
       ['I', 'intercept assist on the lock: it flies to the pip and matches'],
       ['', 'speed; any stick input takes over (YOU), I again hands back (AUTO)'],
       ['Shift+I', 'stand the intercept assist down'],
@@ -33136,6 +34010,24 @@
       ['F6', 'slipspace chart'],
       ['Y', 'trade analyser (fitted): this port\'s month, or the locked port\'s'],
       ['', 'no fitting? the concourse has a public terminal — E at it'],
+      ['', ''],
+      ['THE ORBIT MAP  (F2)', ''],
+      ['drag  /  wheel', 'turn the view  /  zoom'],
+      ['Tab / Shift+Tab', 'the next body, or the one before  ·  C back to your ship'],
+      ['click', 'in the list of bodies: view one  ·  again: lock it'],
+      ['I  − =  ; \'  \\', 'plan a burn: see MANOEUVRE NODES, further on'],
+      ['Y', 'plan a polar orbit, the one that surveys a whole world'],
+      ['Shift+Y', 'aim a re-entry'],
+      ['Shift+V', 'magnetic field lines  ·  Shift+I clears the node'],
+      ['Esc / H', 'back to the cockpit  /  help'],
+      ['', ''],
+      ['COMMS  (F4)', ''],
+      ['↑ ↓', 'pick a channel  ·  a * marks the police'],
+      ['Enter', 'hail it, or take the answer picked'],
+      ['Y', 'pay the fine you were just quoted'],
+      ['[ and ]', 'scroll the message log'],
+      ['H', 'beside the control cabinet of a ground port that has not'],
+      ['', 'cleared you: force its panel. Anywhere else H is this help'],
       ['', ''],
       ['SLIPSPACE WAKES  (red where a ship left, blue where one arrived)', ''],
       ['', 'they hang outside the last planet, each on the bearing of'],
@@ -33160,24 +34052,32 @@
       ['', 'is near, or else the world. W and S change it, and so do'],
       ['', 'Shift + = and Shift + - while either of the two is on'],
       ['X', 'cut thrust, and let go of both'],
+      ['Shift+Z', 'military drive armed / shut down: a jump takes half the time, burns'],
+      ['', 'slugs from its own tank and leaves waste. TO DRIVE, on F5, fills it'],
+      ['Shift+K', 'grav-drive on / off: holds her to a rock to land on. Gear down first'],
+      ['G', 'a tug\'s grab arms: take hold of what is in the jaws, or let it go'],
       ['', ''],
       ['ATTITUDE  (where the nose points — independent of the burn above)', ''],
       ['Arrow Up / Down', 'pitch'],
       ['Arrow Left / Right', 'yaw'],
       ['Q / E', 'roll'],
       ['', ''],
-      ['COMBAT  (buy better at any shipyard — F5 while docked)', ''],
+      ['COMBAT  (buy better at any yard — B while docked)', ''],
       ['Space', 'fire group A down the nose  —  hold it'],
-      ['Shift+Space', 'fire group B  —  assign guns to it on F5, FIT'],
+      ['Shift+Space', 'fire group B  —  on F5, a click on a gun moves it between groups'],
     ].concat(mountHelp(), [
       ['B', 'fire the marked rack again  (respawns when crashed)'],
+      ['B  (docked)', 'the yard, in a window: fitting, buying, hulls, crew, fleet, industry'],
+      ['', 'in it: arrows, Enter, Tab; V shows your ship where the window is narrow'],
       ['Shift+B', 'mark the next rack'],
       ['Backspace', 'a missile hung on its rail: drop that rack, before it cooks off'],
       ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],
       ['O', 'decoy, fired aft at a seeker that is chasing you'],
       ['Shift+O', 'ECM jammer on / off: seekers near you may lose lock, and it runs hot'],
-      ['', 'with F9 mouse aim on: mouse 1 and 2 are the two groups,'],
-      ['', 'and the nose follows the mouse'],
+      ['Shift+X', 'silent running on / off (shroud suite): transponder dark, radiators shut,'],
+      ['', 'so heat builds. Firing, or burning past half throttle, breaks cover'],
+      ['F9', 'mouse aim: the nose follows the mouse, and mouse 1 and 2 are'],
+      ['', 'the two fire groups'],
       ['', 'a beam strips shields, a pulse opens hulls — carry both'],
       ['', 'every shot heats your own hull; a bare one sheds 18/s'],
       ['', 'the turret, once fitted, fires itself at hostiles'],
@@ -33264,14 +34164,15 @@
       ['', 'it changes her shape and nothing else: guns, drag and speed are the same'],
       ['', ''],
       ['TRADE  (jump fuel is a commodity — reach depends where you buy it)', ''],
-      ['M', 'open the trade console while docked'],
+      ['F4, then Enter', 'docked: the port\'s own channel, and Market on it'],
       ['↑ ↓ / ← →', 'select a commodity  ·  sell / buy one tonne'],
       ['Shift + ← →', 'ten tonnes at a time'],
       ['Home / End', 'buy as many as fit  /  sell the lot'],
       ['F', 'fill the tank at the local hydrogen price'],
       ['', ''],
-      ['THE HOLD  (F5)', ''],
-      ['↑ ↓', 'pick a cargo'],
+      ['THE HOLD  (F5, SHIP & CARGO)', ''],
+      ['F4 / B / U', 'docked: trade  /  the yard  /  undock'],
+      ['↑ ↓', 'pick a cargo  ·  Enter on hydrogen puts it in the jump tank'],
       ['Del', 'eject one tonne  ·  Shift+Del ejects the lot'],
       ['', 'radioactive waste goes the same way, and forfeits the fee'],
       ['', 'what you eject becomes a canister on your old trajectory —'],
@@ -33279,6 +34180,63 @@
       ['', 'it leaves 50 m astern and will not come back aboard until it'],
       ['', 'has drifted clear, so ejecting cargo is a decision you keep'],
       ['', 'fitted equipment is listed but has no eject control'],
+      ['click', 'a fitted gun: its other fire group  ·  the top rows: rename'],
+      ['', ''],
+      ['WEAPONS  (F5)', ''],
+      ['click', 'a gun: put it on the other trigger'],
+      ['↑ ↓', 'pick a mining charge'],
+      ['C', 'lift the launch guard, or drop it. Leaving the tab drops it'],
+      ['Enter', 'launch, with the guard up'],
+      ['D / X', 'disarm  /  detonate the last torpedo you launched'],
+      ['', ''],
+      ['FLEET  (F5)', ''],
+      ['↑ ↓', 'pick a ship of yours'],
+      ['Enter', 'follow me  ·  Backspace tells her to hold where she is'],
+      ['← →', 'the formation they fly  ·  Shift+↑ ↓ how far off they keep'],
+      ['→ or Enter', 'at a fleet console: to her orders; Enter gives one, ← goes back'],
+      ['', ''],
+      ['NOTES  (F5)', ''],
+      ['Enter / E', 'write  /  export them to a file'],
+      ['↑ ↓', 'scroll the log, PgUp and PgDn five at a time'],
+      ['', 'writing: Esc stops, Shift+arrows or a drag selects, Ctrl+A all,'],
+      ['', 'Ctrl+C copies, Ctrl+Z undoes: see TYPING'],
+      ['', ''],
+      ['DECKS  (F5)', ''],
+      ['↑ ↓', 'pick a deck, or click it  ·  the dot is where you are'],
+      ['', ''],
+      ['THE SCANNER  (Shift+F3, SURVEY on F5, the science station)', ''],
+      ['Shift+M', 'survey instruments on / off'],
+      ['Enter', 'field sweep: listen for powered sources in the system'],
+      ['R M B G I K W J', 'layer: ore, magnetic, both, gravity, interior, climate,'],
+      ['', 'weather, the star'],
+      ['[ and ]', 'on weather, the forecast by the hour; on the star, the next sun'],
+      ['1 2 3', 'at the science station, on gravity and interior: how the slice is cut'],
+      ['wheel, + / -, Z', 'zoom  ·  arrows pan, and turn the globe'],
+      ['O / V', 'globe or flat map  /  the ground under the reading'],
+      ['S / L / C', 'colours  /  magnetic field lines  /  show one kind of ore'],
+      ['T', 'the map: fixed, tracking your ship, or following her'],
+      ['click', 'pin a cell, for these:'],
+      ['D', 'a drone to the pinned cell on the next pass; Shift+D drops it now'],
+      ['E', 'a crewed pod to it, the same way'],
+      ['Shift+Y', 'aim a re-entry at it'],
+      ['Shift+B', 'survey power boost: off, half, all'],
+      ['', ''],
+      ['MISSIONS  (F7)', ''],
+      ['click', 'ACCEPT on a docked port\'s board signs for the work'],
+      ['', ''],
+      ['COCKPIT PANELS  (from Options)', ''],
+      ['click', 'a cockpit screen, then the page it should show'],
+      ['', 'Esc goes back to Options'],
+      ['', 'TRADE is the page a fitted market survey array reports on'],
+      ['', ''],
+      ['THE YARD  (B while docked)', ''],
+      ['↑ ↓ PgUp PgDn', 'move down the list  ·  Home and End its ends'],
+      ['Enter', 'press the row you chose  ·  on one you did not, it says which'],
+      ['← → or Tab', 'the next tab  ·  Shift+Tab back'],
+      ['V', 'your ship or the row\'s picture, in a narrow window'],
+      ['Esc or B', 'close a card, then the window'],
+      ['', 'paying off a bounty and bribing the harbourmaster are the last'],
+      ['', 'rows of each tab, under DOCKSIDE'],
       ['', ''],
       ['SALVAGE  (needs a cargo scoop fitted — any yard, 1,400 cr)', ''],
       ['', 'a destroyed ship comes apart, and some of the pieces carry'],
@@ -33288,12 +34246,13 @@
       ['', 'on the radar: amber cross is worth taking, grey dot is scrap'],
       ['', 'wreckage clears after about a minute and a half, or when you leave'],
       ['', ''],
-      ['MANOEUVRE NODES  (on the F2 orbit map: plan a burn, see the orbit, fly it)', ''],
+      ['MANOEUVRE NODES  (on the F2 orbit map, or Shift+F2: plan a burn, see the orbit, fly it)', ''],
       ['I', 'place a node at the next apoapsis  ·  again cycles pro/nor/rad/time'],
-      ['Shift + I', 'delete the node'],
+      ['Shift+I', 'delete the node'],
       ['− / =', 'adjust the selected axis   (Shift fine, Ctrl coarse)'],
       [';  /  \'', 'snap the node to the next periapsis / apoapsis'],
       ['\\', 'fly it — the autopilot aligns, waits, burns, and hands back'],
+      ['Y', 'plan a polar orbit  ·  Shift+Y aims a re-entry'],
       ['hold Left Alt', 'the mouse becomes a cursor: drag the coloured handles'],
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
@@ -33301,15 +34260,26 @@
       ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
       ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
       ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['Shift+Y', 'back to the node planner'],
       ['B', 'braking on / off  ·  on, the autopilot slows her and stops 5 km over it'],
       ['', 'the page then shows where she really comes down, and how far off'],
       ['', 'with braking off it is a fall with nobody flying: slow her down before the air, or'],
       ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
       ['', ''],
-      ['SLIPSPACE', ''],
+      ['THE GALAXY MAP  (F6)', ''],
+      ['↑ ↓ or a click', 'pick a star  ·  PgUp and PgDn ten at a time, Home the nearest'],
+      ['Enter', 'lay in the course  ·  F8 engages it'],
+      ['wheel or + / −', 'zoom'],
+      ['drag', 'turns the map  ·  shift-drag or a right-drag pans it'],
+      ['C', 'centres on you, Shift+C on the selection; an edge arrow'],
+      ['', 'points to it off-chart'],
+      ['L / K', 'level the map  /  stretch its height, Shift+K less'],
+      ['V', 'view the selected star  ·  Shift+V your own'],
+      ['', ''],
+      ['SLIPSPACE  (F6, then F8)', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
-      ['F8', 'engage the drive on the course you laid in'],
+      ['F8', 'the jump page  ·  Enter on it engages the course you laid in'],
       ['', 'range comes out of the same tank — a full hold shortens your reach'],
       ['', 'days pass in transit, and the markets move while you are gone'],
       ['', ''],
@@ -33341,6 +34311,7 @@
       ['VIEW', ''],
       ['V', 'predicted trajectory'],
       ['`', 'station cutaway on / off (docked, exterior view)'],
+      ['K', 'cockpit chrome: instrument band, band stowed, canopy only'],
       ['Shift+T', 'match orbit with the lock (kill relative velocity)'],
       ['Shift+L', 'follow the lock and hold station off it'],
       ['Shift+M', 'survey instruments on / off  —  off by default; warp held to 500× while on'],
@@ -33351,7 +34322,7 @@
       ['', 'loops wind from blue to red: red can go at any moment'],
       ['', 'inside the dashed ring, a region is pointed at you'],
       ['[ / ]  (on STAR)', 'the next sun, where there is more than one'],
-      ['F5, PANELS', 'STAR is a page any cockpit screen can show'],
+      ['', 'STAR is a page any cockpit screen can show (Options, Cockpit panels)'],
       ['Shift+3', 'BRACE — shield power: at four pips less of a storm gets in'],
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
@@ -33364,20 +34335,24 @@
       ['Ctrl + Z', 'in the notes: put back the last selection taken out'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
-      ['click a panel', 'change what that screen shows'],
+      ['Options', 'Cockpit panels: choose what each cockpit screen shows'],
       ['B', 'respawn above your start world after a crash'],
       ['H', 'close this'],
       ['Shift+C', 'CATALOGUE — every item in the game, its icon, numbers and copy'],
       ['', ''],
       ['NOT ON THE KEYBOARD ANY MORE', ''],
-      ['', 'orbit lines, ecliptic grid, traffic, cockpit chrome and render'],
-      ['', 'scale are all in Options (Esc) — they were keys duplicating'],
-      ['', 'settings that were already there'],
+      ['', 'orbit lines, ecliptic grid, traffic and render scale are all in'],
+      ['', 'Options (Esc) — they were keys duplicating settings already there'],
       ['', 'the market is on F4, the channel for the port you are docked at'],
       ['', 'the star map is F6; a new career is Esc, quit to menu'],
       ['', 'manoeuvre nodes — place, nudge, snap, burn — are on the F2 orbit map']
     ]);
-    /* PAGES (2026-12-24). It was two columns split at the middle of the list,
+  }
+
+  function drawHelp(ctx, w, h) {
+    var lines = G.helpLines = helpLines();
+    /* PAGES (2026-12-24; and H opens it at the page about the screen you are
+     * on, 2027-01-01, helpFor). It was two columns split at the middle of the list,
      * with a note that "a controls list you have to scroll is a controls
      * list nobody reads" - and then the list went on growing, and every row
      * past the foot of the card was skipped without a word. At 1080 lines
@@ -33399,6 +34374,12 @@
     var columns = helpColumns(lines, rowsPer);
     var pages = Math.ceil(columns.length / colsPer);
     G.helpPages = pages;
+    if (G.helpAt) {
+      for (var hc = 0; hc < columns.length; hc++) {
+        if (columns[hc].some(function (l) { return !l[1] && l[0].split('  ')[0] === G.helpAt; })) { G.helpPage = Math.floor(hc / colsPer); break; }
+      }
+      G.helpAt = null;
+    }
     var page = Math.max(0, Math.min(pages - 1, G.helpPage || 0));
     G.helpPage = page;
     var show = columns.slice(page * colsPer, (page + 1) * colsPer), tall = 0;
@@ -33642,6 +34623,8 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the yard's window (2026-12-31), for the F5 page's button. */
+      openYard: openYard, closeYard: closeYard,
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
@@ -33653,7 +34636,8 @@
       wakesNow: wakesNow, bestWakeRead: bestWakeRead, wakeReadLine: wakeReadLine,
       /* The console's page assignment, handed over whole: the list of pages
        * there are, what each mount is showing, and the one way to change
-       * it. The PANELS tab is the only writer. */
+       * it. The COCKPIT PANELS page is the only writer. */
+      canForcePanel: canForcePanel,
       dash: { pages: DASH_PAGES, pageFor: dashPageFor, set: setDashPage },
       doJump: doJump, complyWithDemand: complyWithDemand,
       /* The comms panel's buttons and its keyboard have to be the SAME
@@ -33665,14 +34649,16 @@
        * keys, for the same reason. */
       shipDealTrade: shipDealTrade,
       scopeBody: scopeBody, rows: rows, panel: panel,
-      bodyDotColor: bodyDotColor, setMouseAim: setMouseAim,
+      bodyDotColor: bodyDotColor,
       fmtDist: fmtDist, fmtSpeed: fmtSpeed, fmtTime: fmtTime,
       fmtEpoch: fmtEpoch, fmtCredits: fmtCredits, fmtLy: fmtLy,
       clipText: clipText,
+      /* For the guns board on F5, drawn there for the page (2027-01-01). */
+      gunSideMark: gunSideMark, gunGroupState: gunGroupState, sinkText: sinkText,
       pages: {
         system: drawSystemPage, chart: drawChartPage, orbit: drawOrbitPage,
         target: drawTargetPage, auto: drawAutoPage, node: drawNodePage,
-        ship: drawShipPage, guns: drawGunsPage,
+        ship: drawShipPage,
         engine: drawEnginePage, weapons: drawWeaponsPage
       },
       RADAR_RANGE: RADAR_RANGE,
@@ -33819,6 +34805,7 @@
   G.exitTransfer = exitTransfer;
   /* For test/autores.test.js: the Options page's rows, as the page builds them. */
   G.optionRows = optionRows;
+  G.dashPageList = function () { return DASH_PAGES; };   // for test/fewerscreens.test.js
   /* For shieldbrakeplay.test.js: coming out of the corridor without flying
    * a whole jump each time, and reading the brake she is on. */
   G.startArrival = startArrival;
@@ -33880,9 +34867,13 @@
   G.bayView = bayView;
   G.shipSection = shipSection;
   G.bayFloorOk = bayFloorOk;
+  G.walkIntoLift = walkIntoLift;
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
+  G.openYard = openYard;
+  G.openShipTab = openShipTab;     // the F5 tabs by name, and 'panels' for the page that was one
+  G.closeYard = closeYard;
   /* Exposed for the suite: the readout says VECTOR or HOVER or why not, and
    * a test that cannot ask the same question the HUD asks would be testing
    * its own copy of the rule. */
@@ -33928,7 +34919,7 @@
   /* The panel pages, by id, so a playtest can paint one full size into its
    * own canvas and LOOK at it. Tests boot against a stubbed canvas and are
    * blind to layout; this is the handle for the eyes. Read-only - the
-   * assignment still goes through F5 -> PANELS. */
+   * assignment still goes through the COCKPIT PANELS page. */
   G.dashPage = function (id) { return DASH_PAGE_BY_ID[id] || null; };
   /* The link buoy's mesh for a state ('up', 'down', 'gone'), for the same
    * reason as the pages above: read-only, the handle for a test and for the

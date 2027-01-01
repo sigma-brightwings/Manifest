@@ -32,7 +32,7 @@ const lock = (b) => {
   G.surveys = G.surveys || {};
   G.surveys[key] = { key, cov: 1, covM: 1, cells: full, cellsM: full, t: G.t || 0, grade: 2 };
 };
-G.panel = 11;
+G.panel = 9;
 /* The instruments, by their grades (as probe-blacksite.js does it). */
 window.Combat.magLevel = function () { return 1; };
 window.Combat.surveyLevel = function () { return 2; };

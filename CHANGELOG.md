@@ -40,6 +40,604 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-01, music)
+
+- **The game has a score.** Four slow, lonely tracks made out of the
+  trailer's music: *Coasting* (the theme, at a third of its speed),
+  *Callsign* (a beacon calling, and the turning figure losing notes each time
+  round), *Nobody on This Channel* (D going to D minor, and an open channel's
+  hiss) and *Far Side* (the raised fourth, held). Each lasts a couple of
+  minutes and is followed by a minute or two of quiet.
+- **It stands aside.** It fades out while somebody with guns is on you and
+  for twenty seconds after, and in a station's bar, which has its own band.
+- **Options, SOUND: Music and Music track.** Music is its own level, under
+  Volume; 0% is the game as it was. Choosing a track plays it there and then.
+- No audio files: like every other sound it is synthesised as it plays
+  (`src/music.js`). `node tools/render-music.js <folder>` writes the tracks
+  out as .wav files.
+
+**Saves:** unaffected. The two new settings are kept with the other
+preferences.
+
+### Fixed (2027-01-01, controls nothing told you about)
+
+- **Help (`H`) lists five working keys that were written down nowhere in the
+  game:** `Shift`+`Z` arms the military drive, `Shift`+`X` is silent running,
+  `Shift`+`K` the grav-drive, `G` a tug's grab arms, and `K` the cockpit
+  chrome. Help used to say cockpit chrome had no key.
+- Help sent a docked pilot to `M` for the market. It is `F4`, then `Enter`.
+- In a short window, the highlight on an Options row sits round its words
+  instead of cutting across them, and Vector assist's ON or off is legible.
+
+**Saves:** unaffected.
+
+### Fixed (2027-01-01, a platform down from a high bay door)
+
+- **At the spines and the cylinders she no longer falls into her bay.** Those
+  bays have their door high up a wall. The berth fix below moved her berth
+  from the doorway to the floor of the room, and the way in dropped her to it,
+  400 to 490 m in four seconds with nothing under her. Each of those doors
+  now has a platform, level with its sill, on two rails up the wall. She
+  rolls on, rides it down at the other lifts' speed and rolls off to her
+  stand, and leaves the same way. It stays at the floor while she is in.
+- **She stops on the spines' hub lift, not past it.** At the medium and large
+  spines she rolled 95 to 150 m beyond it, stopped and backed up on to it.
+- **The ride takes 15 to 17 s longer** where there is a platform: 110 to 125 s
+  at a 2.8 km spine, 102 to 117 s at a 2.1 km navy cylinder.
+- **Saves:** unaffected. A ship saved at a berth is where she was.
+
+### Fixed (2027-01-01, no long taxi across a ring's bay)
+
+- **At a ring station she stands straight in from her door again.** The
+  berth fix below put her beside a side wall, and a ring's bays are wedges
+  so wide that she taxied up to 1.5 km across one to get there. The ride in
+  at a 2.6 km ring took 101 s and takes 85. Other stations are as they were:
+  their side walls are near, and the covered walkways are built to them.
+- **Saves:** unaffected. A ship saved at a ring is at the new spot when it
+  loads.
+
+### Changed (2027-01-01, fewer screens)
+
+There were ten screens along the bar and eight tabs on `F5`. Some were
+settings that Options already had, and two listed the same hold. There are
+eight and six now, with what you use most nearest, and nothing you could do
+before is gone.
+
+- **The bar is `F1` to `F8`:** FLIGHT, ORBITS, NAV, COMMS, SHIP, GALAXY,
+  MISSIONS, JUMP, on the keys they had.
+- **`F9` switches mouse aim on and off** where you are, and says which. It
+  used to open a page with that switch on it. Sensitivity is in Options.
+- **`F10` opens `F5` on its first tab,** where the cargo manifest is now.
+- **`F5` has six tabs:** SHIP & CARGO, WEAPONS, FLEET, SURVEY, NOTES, DECKS.
+  `Tab` steps along them and `Shift`+`Tab` goes back.
+- **SHIP & CARGO says what the manifest said:** what is on contract, what is
+  contraband, what each cargo is worth here (or the best price in the system
+  and where), your contracts and their time left, and the totals. A hold
+  longer than the window scrolls. `Del` on a cargo that has scrolled off the page
+  brings it back first, and a second press throws it out.
+- **WEAPONS is the guns and the torpedoes on one tab,** with the torpedo keys
+  and their launch guard. It shows every hardpoint; a click moves a gun to
+  the other fire group.
+- **Choosing what the cockpit screens show is in Options,** under Cockpit
+  panels. `Esc` goes back to Options.
+- **Each screen says its keys once, along the top,** the ones you need most
+  first. In a narrow window the last ones are left out whole, where the line
+  used to be cut in the middle of a word. The panels under it no longer say
+  them again. The same pages on your cockpit screens still do.
+- **`H` opens help at the part about the screen you are on.** Help has a part
+  for every screen now, with keys that were only ever in a header, or nowhere:
+  the scanner's, the galaxy map's, the weapons tab's, the yard's.
+- **On COMMS `H` is help as well,** as the page always said. It still forces a
+  ground port's control panel when you are beside the cabinet and the port has
+  not cleared you, and the top line says so when it will.
+- **In the yard, paying off a bounty and bribing the harbourmaster are the last
+  rows of each tab,** under a DOCKSIDE heading. They stood first, so the
+  cursor opened on them. FITTING opens on your own fittings; a repair is still
+  first when she is hurt.
+
+### Fixed (2027-01-01, fewer screens)
+
+- **`Delete` and `Backspace` on the old guns and ordnance tabs threw out cargo
+  you could not see.** On WEAPONS they do nothing.
+- **Keys worked through the help card and the catalogue.** With help open over
+  the torpedoes `Enter` still launched one, and over the hold `Del` still
+  threw cargo out. Neither does now, and `Esc` closes the card first.
+- **Words that ran out of their panels:** what a click does in the orbit map's
+  list of bodies, and on the galaxy map the line about a star's metals and the
+  one about what a spectroscope can tell.
+- **`Home` in the yard's BUY list** stopped with the first heading turned off
+  the top of the list.
+
+### Saves (2027-01-01, fewer screens)
+
+Unaffected. Nothing new is saved and the save version is unchanged (6).
+
+### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
+
+- **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
+  DRIVES, SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS, FITTINGS.
+  Survey equipment has each family on a line of its own (surface and ore
+  survey; gravity, for interiors; atmosphere; magnetic field), classes in
+  order, and each row says its class. A heading with nothing under it at
+  this port is not shown, and the cursor steps over headings: they cannot
+  be chosen or pressed.
+- **The card says what the thing under the cursor would change on your
+  ship**, in signed numbers, green where she gains and red where she
+  loses: hull points, shield, jump reach, top speed in
+  cruise, free reactor power, free fit mass, acceleration and hold. Jump
+  reach is the range with the fuel aboard, as the galaxy map gives it;
+  where a full tank would change it by a different amount (a hull with a
+  bigger tank takes your fuel across: less reach today, more once she is
+  filled) the card gives both, each under its own name. A
+  figure that would not change has no line. On BUY it is buying it; on
+  FITTING, selling it; on HULLS, trading in for her. The figures come from
+  making the purchase on a copy of the ship, by the same code that makes
+  it for real, so the card and the till cannot disagree. A thing you
+  cannot afford still shows them; a thing that will not fit shows none. A
+  hull built to order is set against yours by her papers (hull points and
+  hold), and the card says so.
+- **Your own ship is in view**, from her side, from above and from ahead,
+  with the guns she carries. Beside the window she is at the foot of the
+  card. In a narrow window, where the card is a strip, the YOUR SHIP
+  button on the budget bar (or `V`) turns the strip over to her, and ROW
+  DETAILS (or `V`) turns it back.
+
+### Changed (2027-01-01)
+
+- **The catalogue's SENSORS group is three groups**, the ones the shop is
+  sold under: SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS.
+- **Nothing in the yard's window is printed under 12 px.** The foot with
+  its keys and counter, the tabs, the showroom strip on HULLS and its
+  buttons (the strip is taller for it), the item card, the crate card and
+  the order sheet's NAME field were 10 and 11.
+- **The wheel takes the cursor with it.** Rolling the list no longer
+  leaves the cursor behind on a row out of view: it rests on the nearest
+  row showing, and the first Enter there names the row, as it does
+  anywhere the cursor was not put by you.
+
+### Fixed (2027-01-01)
+
+- **A port's stock listed the same gun two or three times** (three PHOTON
+  PULSE LASER rows at Threshold Dock). Nine guns are kept under their old
+  ids as well as their new ones so that old saves still load, and the
+  shelf was reading every name. It was one gun each time, at one price:
+  one row now.
+- **On HULLS the card and the TRADE IN button could be about two different
+  ships.** The card follows the cursor and the button kept the last ship
+  clicked. The arrow keys now choose the ship they stop on. The pointer
+  only looks, since it crosses other rows on its way to the button, and the
+  card then names the ship the buttons are for. An order sheet that is up
+  is not changed by the arrows.
+- **Enter after the wheel could press a row that was not on the page.**
+- **The wheel turned the list under an open item or crate card.**
+- **Esc held down** shut the card, then the window, then opened the pause
+  menu behind it. One press now shuts one thing.
+- **The order sheet's NAME field stayed up over another tab** and went on
+  taking every key.
+
+### Saves (2027-01-01)
+
+Nothing new is saved and the save version is unchanged (6). The old
+equipment ids still load and still mean the same guns.
+
+### Changed (2026-12-31, the yard has a window of its own)
+
+The yard was the lower right of the F5 ship page: a narrow list in small
+type, sharing the page with the cargo hold, with every row's name and
+figures run together on one line and cut where the panel ended. It is a
+window now, as the trade console is, and all of it moved: fitting, buying,
+hulls, crew, fleet, industry, and the crate shelf where there is one.
+
+- **`B` while docked opens it**, over whatever you were looking at, and
+  the F5 page has a button where the yard used to be, named for the port.
+  In flight `B` is still the missile; docked it used to answer only "Not
+  now". The hull and crew counters on a concourse open the window on their
+  own tab. A dock in the dark opens it on INDUSTRY alone and says why
+  (that is where her reactor is fed); not docked, in slipspace, or with
+  the trade console or the analyser up, it does not open and says which.
+- **The list is 13 px, in columns from one left edge:** the thing and its
+  price, then its figures. A cursor walks it: `↑` `↓`, `PgUp` `PgDn`,
+  `Home` `End`, and the wheel; `Enter` does what a click does; `←` `→` or
+  `Tab` and `Shift`+`Tab` change tab. Clicks work as they did.
+- **`Enter` presses a row you chose, and no other.** The cursor is gold on
+  a row you put it on, with an arrow, a page key or the pointer. Where the
+  window put it (as it opens, on the top of a tab you turned to) or where
+  the list changed under it (a repair done, a hand hired, a ship's rows
+  folded away by an order) it is pale: `Enter` then says which row it is
+  on, and the next `Enter` presses it. The first row of every tab is a
+  repair, a bounty or a bribe, and as first built `B` then `Enter` paid
+  it. When rows are added above the row you chose, the cursor goes with
+  its row.
+- **What the yard says is in the window:** sold, bought, not enough
+  credits, why a row will not press, why a dark dock's counters are shut.
+  It is a band at the foot of the list, wrapped and whole, for as long as
+  the line lasts, and it stays readable with an item or crate card open.
+  As first built those lines went above the deck, under the window, and
+  could not be read.
+- **DESIGN YOUR OWN puts the window away** as the drawing board opens;
+  `B` brings the yard back afterwards. Left up behind the board it took
+  the pointer from the designer and was drawn over a plan being walked.
+- **A card beside the list** says the whole of the row under the cursor,
+  wrapped and never cut, with the item's picture or the hull's where there
+  is one. In a window too narrow for it the card lies under the list
+  instead. The item card, the crate card and the order sheet open inside
+  the window as before.
+- **It has the keyboard while it is up.** Nothing under it flies, fires
+  or scrolls. `Esc` closes an open card first and then the window; `B`
+  closes it; undocking, a jump, a new game or a load close it.
+- **The F5 page gives the freed room to the cargo hold.**
+- **The words that sent you to F5 for the yard** (the docked hint, the
+  help page, the tutorial's cards, the catalogue, the flight card) now
+  name `B`. The help page's fire-group line pointed at a FIT row that no
+  longer set groups; it says to click the gun on F5, which is what does.
+
+**Known limits.** A hull is still bought with the mouse, from the
+showroom strip at the foot of the HULLS list; `Enter` on a hull row only
+selects it. The showroom strip and the item and crate cards keep their
+smaller type.
+
+**Saves:** unaffected. The window is screen state and is not written;
+no new saved field, save version stays 6.
+
+### Added (2027-01-01, spare reactor power speeds a survey)
+
+- **A BOOST control on the planetary scanner**, beside the survey switch,
+  on Shift+F3, the SURVEY tab on F5 and the science station. It steps OFF,
+  HALF, ALL: that share of the reactor's spare power goes to the survey
+  instruments while they are switched on. **Shift+B** is its key on that
+  screen; B alone is still the BOTH layer.
+- **What it buys is faster coverage.** Boosted, an instrument also reads a
+  thin outer band beside its swath, out to the horizon at most, and each
+  cell of ground in that band has a chance of resolving. The chance is
+  proportional to the power sent: a megawatt sent for every megawatt the
+  instruments draw gives the most there is, 70%, and less is less in
+  proportion. Measured, 70% maps a world in a quarter to a third fewer
+  orbits on average, and a low orbit gains about a tenth. It can be a good
+  deal more than that: on a high orbit, or over a world with a short day,
+  about one flight in ten of those measured took less than half the
+  orbits, and the most extreme went from 3.9 orbits to 1.1.
+- **Nothing about the ground changes.** Deposits, grades and tonnages are
+  what they were, and a boosted map reads exactly what an unboosted map of
+  the same ground reads. It is not a dice roll either: the same world
+  flown the same way gives the same map, under time warp as well.
+- **The button is the readout:** megawatts sent of megawatts spare and the
+  chance, or the reason it cannot boost (no instrument, no spare power,
+  the survey switched off). The Reactor row on F5 says how much of the
+  draw is the boost.
+- **The power sent is in use.** At ALL the reactor reads full, and the
+  field sweep's coil charges more slowly for it. The yard still judges a
+  fit without the boost, so leaving it on never blocks a purchase. It does
+  not slow the guns: the boost only ever takes what is spare.
+- **Which instruments:** the survey scanners and arrays, the magnetometer
+  and the weather sounder. The gravimeter keeps no map to speed up and is
+  not part of it, and neither is belt survey, which goes field by field.
+- **Fixed on the way:** on the scanner's map page in a window narrower
+  than about 1150 px, the line under the world's name was printed through
+  the second row of buttons. It is now cut short of them.
+- **Saves:** unaffected. The setting is saved with the ship; an older save
+  loads with the boost OFF. The save version is unchanged.
+
+### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
+
+- **In a bay with a force field for a door, she now stands in the bay.** The
+  place marked for her there is the field itself, hung in the doorway, and
+  she was stood in the middle of it: half in, half out, with the door frame
+  through her stand. She comes in through the doorway and on to a stand
+  beside the bay's side wall, 130 m or more past the door. Every ring, spine,
+  cylinder, skimmer, refinery and fab station, 222 berths in all. Where the
+  bay's floor is down a wall from its door she comes in level and then down.
+- The stand, its covered walkway or lift, the camera and the ships of others
+  go with her. Ships are sent to the berths they were sent to before, but for
+  large ones at the smallest spine stations, which have one more to use.
+- Walkways are now at stations from 1.5 to 2.7 km in radius (they were from
+  about 1.8 to 2.6), at all of these but the rings. A ring's bay is a wedge
+  with no square wall to build one to, so its small berths have the lift.
+- **Saves:** unaffected. A ship saved in one of these berths is in the same
+  berth, on its new stand.
+
+### Fixed (2027-01-01, ground port bays are lit by their own lamps)
+
+- **Doors and walls in a ground port's bay are no longer black on one side.**
+  Looking down into the bay from above the street, everything in it was lit
+  by the sun, hundreds of metres underground, and whatever faced away from
+  it went dark. Below the street the bay's lamps light it now, every side
+  alike, and the stripes, numbers and window rows can be read.
+- The town above the street, stations in orbit and the 2D fallback are as
+  they were.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, ground port bays have doors that shut)
+
+- **Every bay under a ground port is the size of its doors, and its doors
+  close.** The pads, runways and mountain sites had bays cut up to 2.6 times
+  as high as their doors, and the doors themselves stood beside the opening
+  when they were meant to be shut, so you looked from one berth into the
+  next. All 63 bays now shut edge to edge and open clear.
+- **Heavy bays have their own doors back.** They were closed by plain grey
+  slabs standing at the wrong depth in the bay; the real pair, with its
+  stripes and warning lights, does the job now.
+- Neighbouring heavy and small doors no longer carry off each other's plates.
+- **Saves:** unaffected.
+
+### Fixed (2026-12-31, station bays open as wide as their doors)
+
+- **The launch hatch on a ring station is the size of its doors again.** One
+  long piece of its frame was taken for part of a door, so the hole was cut
+  2.2 times as long as the doors, and slabs of roof slid off with them. The
+  skimmer stations, the large yard and the large Syndicate refinery had the
+  same fault. The approach, the lift and the berths have not moved.
+- Tanks and masts that stood clear of the false hole stand nearer the bay on
+  those stations.
+- **Saves:** unaffected.
+
+### Added (2026-12-31, engineers see to the faults)
+
+- **An engineer aboard finds damage and mends it without being told.** Each
+  takes a fault nobody else is on, life support first and then the worst,
+  says which room it is in, and says when it is patched. Two engineers do two
+  at once. If you are on that deck you see them walk over and stand at it.
+- **A better one is quicker,** both to notice (65 seconds at the lowest
+  rating, 25 at the highest) and to mend: a steady hand works at about your
+  own pace, the best half as fast again. They use no parts.
+- They stop where your own hands stop, at 30% of the fault, and a yard does
+  the rest. A fault you are working on stays yours. Anybody out on the hull or
+  left behind mends nothing.
+- **Saves:** unaffected. Who is at which fault is not saved; after a load
+  they notice it again.
+
+### Added (2026-12-31, ships blow up)
+
+- **A ship that dies comes apart.** Her own hull, in her own plating and
+  paint, is cut into about a dozen pieces along ragged seams and thrown
+  outward, tumbling, with the torn edges glowing and cooling. Traffic,
+  pirates, wingmen and pods all go this way. The plates and salvage that
+  could be scooped before are still there among them.
+- **And goes up in fire.** A flash, a boiling ball of burning gas cooling
+  from white to soot, a thin shell running ahead of it, embers, and a few
+  late pops. Bigger ships burn bigger and longer. It sits in the scene: hulls
+  and worlds hide it. Without WebGL the canvas draws a plainer version.
+- **You see your own.** When your ship is lost the camera stays with the wreck
+  for six seconds before going to the new one; Space, Enter or Escape ends it
+  after the first. The respawn itself is unchanged and as immediate as it was.
+- **Hitting the ground too hard leaves wreckage,** not a whole ship tinted
+  red. B still gets you another.
+- Debris plates are no longer bigger than the ship they came off, and are
+  burnt instead of pale grey.
+- **Saves:** unaffected. Wrecks are not saved.
+
+### Changed (2026-12-31, surveying is a living)
+
+- **Survey data and charts sell at any desk,** whatever system they are of.
+  They used to sell only in their own, and half of all systems have no port:
+  the wild ones, where the charts are worth most.
+- **Both offices pay 1.8 times what they did.** The best three worlds of a
+  system, mapped and sold to both, now come to about 42,000 cr at the median,
+  level with a good 64 t cargo run. Survey contracts went up to match.
+  Standing is earned at the same rate as before.
+- **The Cartographers buy magnetic maps and weather records** with the chart.
+  Weather is paid by the season, so a world is worth coming back to.
+- **A folio bonus:** publishing the last planet of a system pays a quarter
+  again of what its planets' charts are worth, once a system.
+- The SURVEY page shows what everything on file would fetch.
+- **Saves:** kept. Anything mapped and unsold sells at the new rates, magnetic
+  and weather data already recorded included.
+
+### Added (2026-12-31, drones and crewed pods from orbit on one key)
+
+- **`N` in orbit over your claim drops a mining drone, `Shift+N` sends the
+  crewed pod** to found an outpost, each to the best ground your survey has
+  read. Both could already go down from orbit, but only by pinning a cell on
+  the survey map; that is still how to choose the ground or set a drop pip.
+- **Saves:** unaffected.
+### Added (2026-12-29, sea terminals off the land cities)
+
+- **Cities near the sea have a sea terminal of their own.** A new sea platform
+  stands at the nearest open water to the city, named for it ("Harrow Deep"
+  has "Harrow Seaport"), under the same flag, with its own market and a ferry
+  route to the city. In `kawartha` that is 121 new ports in 87 systems.
+- **How near is near.** Coasts here are broad: the nearest open water to any
+  city is 47 km away, and 350 km is typical. A city gets a terminal when the
+  sea is within 500 km, which is about half the cities on worlds that have a
+  sea. The terminal is over the horizon from its city, never in sight of it.
+- A terminal has no floating town: its city is the one ashore.
+- The wars are fought as they were. The terminals are left out of what a
+  system brings to a war, as the microchip fabs are.
+- A terminal is never a system's main port, and none stands off a berth a
+  restricted system keeps off the sheets. The FTL link buoy hangs over the
+  main port's world and its fuel is contracted to that port; a terminal
+  taken for the main port sent the fuel to a rig on another world (6 of
+  kawartha's 221 claimed systems, found when the two met).
+
+**Saves:** carry on. No port that existed has moved or changed, and no ship's
+timetable has changed; the terminals and their ferries are added after
+everything else.
+
+### Added (2026-12-29, a town off every seaport)
+
+- **Every sea platform now stands off a floating town,** four kilometres over
+  the water and in plain sight from the pads: a tower and its neighbours on a
+  middle deck, domes, tanks and housing on the decks round it, and a harbour
+  on the side facing the port.
+- **Why it floats.** A port is only built on the sea when its world has no dry
+  ground it can use, so no seaport has a coast to stand off: over the 512
+  systems of `kawartha`, 201 of 238 are on worlds with no land at all.
+- The town has a quay at the water and a shuttle deck over its middle, for
+  the boats and shuttles round a seaport to run to.
+- It is scenery, as the rig's own structure is: nothing collides with it.
+
+**Saves:** carry on. No port moved, and the town is worked out from the
+system's seed and the port, never stored.
+
+### Changed (2026-12-31, each kind of gun fires as itself)
+
+Astra: "make individual weapons fire unique to each type of weapon."
+A shot used to say its delivery (one bolt, a burst, a beam) and its
+colour, and every laser made the same one report. Now the particle shows,
+drawn from the same physics its numbers come from.
+
+- **Photon:** a short hard dash that does not stretch as it flies, a
+  lens-spike flash, a clean high note.
+- **Proton:** a bunch that fattens and stretches down its run, leaves on
+  an opening ring, lands as a splash. A buzz with a crack on it. The
+  intermittent linac fires two bolts, its two tubes.
+- **Pion and kaon:** fat and ragged, throwing sparks sideways all the way
+  and dimmer by the far end. A low rough thump.
+- **And it arcs** (Astra: "add arcing bolts of electricity along the
+  length of the blast and which erupt from the surface so struck"). Bolts
+  of electricity crawl along every pion and kaon shot, re-striking a dozen
+  times a second, and erupt across whatever it hits: for a third of a
+  second after a bolt lands, and for as long as a beam is held on.
+- **Muon:** tight and long, its path glowing behind it for a moment, a
+  ring where it lands. A deep thrum with a high ping over it.
+- **How spent a shot looks is how spent it is.** A tracer dims down its
+  run by the gun's own falloff over the share of its reach it covered, the
+  curve the damage uses. A photon arrives as bright as it left.
+- **A beam hums for as long as it is held**, in its particle's voice. It
+  was the pulse's report eight times a second.
+- **The mining laser** wavers like the heat lamp it is and sizzles; **the
+  mining cannon** is one fat shot and its capacitors heard climbing back.
+- **A bootleg emitter sputters**, no two shots the same brightness, and a
+  misfire is now seen: sparks off the housing and no bolt.
+- **Other ships' guns too:** a pirate's photon pulse, the law's proton
+  burst, the Syndicate's muon beam, a freighter's popgun, the navy's
+  lance, a station's battery, your auto-turret and a ship on your wing's
+  own fit each have their look.
+- **A mixed fire group is heard as what it is**, one report per kind of
+  gun, three at most. Several of the same gun are still one report.
+- **Nothing but the picture and the sound changed.** No damage, range,
+  cooldown, heat or hit test reads the new table (`src/shotlook.js`).
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game from the seat, staged broadside at 1.6 km,
+for every catalogue laser and each other look. Not looked at: a real fight
+at range, and no sound was listened to, since the cloud machine has no
+audio. The voices are first numbers and want an ear.
+
+### Added (2026-12-29, the pad shuttle at a sea platform)
+
+- **Every sea platform has a pad shuttle.** There is a stop in the hub's
+  concourse, beside the door of your tube, and one inside your dome beside
+  its door. Press E at the hub stop and it sets you down by your ship's
+  ramp; press E at the dome stop and it takes you to the hub. It works from
+  every pad, the far large ones included, and takes a few seconds.
+- No new key: it is used with E, like a station's berth lift.
+
+### Changed (2026-12-29, the walk at a sea platform)
+
+- **The walk from your pad to the hub at a sea platform is about half what
+  it was.** Every pad used to stand 120 m of covered tube from the hub. The
+  pads are now staggered: the four diagonal pads (2, 4, 6 and 8) stand 40 m
+  off, the ordinary pads east and west (3 and 7) 90 m, and the two large
+  pads (1 and 5) furthest out at 115 m.
+- **You are given one of the close pads** at every platform, unless your hull
+  is heavy enough to need a large one. For the nineteen hulls that take an
+  ordinary pad the walk to the hub was 158 to 183 m and is now 78 to 103 m.
+  From a large pad it is a few metres shorter than it was (164 to 199 m).
+- The crane on the hub has moved from its north-west corner to the west
+  edge, out of the way of the petals of the pad that now stands there.
+
+**Saves:** carry on. A career saved on a sea platform loads onto the pad the
+platform gives you now, which may be a different one.
+
+### Fixed (2027-01-01, Follow me stays on the fleet desk)
+
+- **FOLLOW ME and HOLD no longer drop off the foot of the fleet desk** in a
+  system with many ports. The list puts them after every port a ship can be
+  sent to, and the new sea terminals made that list longer than the panel.
+  Until you scroll to it, the order now stands at the foot of the list, where
+  it can be read and clicked. The order of the list and its keys are the same.
+
+**Saves:** carry on. Nothing is stored.
+
+### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+- **A platform's ferries and shuttles now go somewhere.** Where a sea
+  platform has a floating town (`Gen.seaCity` gives a `quay` and a `pad`),
+  each ferry runs out to the quay, stands ninety seconds with her bow ten
+  metres off it, turns and comes back; each shuttle climbs away, comes down
+  onto the pad's middle, stands forty seconds and lifts again. They share
+  one timetable per landing, spaced by when they ARRIVE, so a landing never
+  has two craft at it. The rig has no jetty or shuttle deck of its own, so
+  at that end they stand off at the ring where ships wait for a pad
+  (0.75 km), as before.
+- Inert until the town itself is in (`Gen.seaCity` absent or without a
+  quay: the plan is exactly what it was, and the test holds that). A sea
+  terminal, whose city is ashore over the horizon, keeps its circuits.
+- Still scenery on rails: seeded, closed-form in sim time, nothing solid.
+
+### Saves (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+Nothing is saved; no save changes.
+
+### Added (2026-12-29, traffic round the sea platforms)
+
+- **Sea platforms have boats and aircraft round them.** Pilot launches
+  circle the rig, ferries run out and back, freighters pass on a shipping
+  lane a kilometre or two off, shuttles climb away and come back in low, and
+  light aircraft fly the pattern. Each platform has its own three to eleven,
+  the same every visit, with lamps and lit windows at night.
+- **They are scenery, like the tenders round an orbital dock.** They are not
+  on the scanner, cannot be targeted, hailed or hit, take no pad and break
+  no law. They keep outside the ring where ships wait for a pad, and
+  aircraft stay 150 m up, so the air over the domes is yours.
+- **Boats need open water.** A platform iced in has aircraft only.
+
+### Saves (2026-12-29, traffic round the sea platforms)
+
+- Nothing is saved and nothing in a save changes. No port, timetable or
+  seed moves.
+
+### Changed (2026-12-31, a way into the station that goes somewhere)
+
+- **The shed on the landing pad is gone.** On foot in a berth at a station
+  in orbit, the concourse was reached through a small shed standing by
+  itself on the pad, with a corridor behind its door far too big for it.
+  Each berth now has one of two ways in, measured off the station itself.
+- **A covered walkway**, where the station has a flat wall in reach beside
+  the pad. The pad's kerb is open for it, it is roofed and lit with the
+  bay in view down both sides, and it ends at the berth's door against that
+  wall. They run from 9 to 46 metres where measured. The lift panel is still
+  beside the door, for the quick way to the cargo hall.
+- **A lift**, everywhere else. The berth's door opens on a lift car, and
+  stepping in takes you to the berth lifts' lobby by the cargo hall. From
+  the corridor the same door is the lift down to that berth.
+- The ship's crew and the port's hands use the walkways too.
+- **Not changed:** the heavy berths with no air in them, which are crossed
+  by a boarding tube as before, sea platforms, and the 2D fallback
+  renderer, which still opens straight on to the bay.
+- **Saves:** unaffected. Nothing here is saved.
+
+Most berths have the lift: in eight home systems, 17 of 74 stations had at
+least one walkway. Some of a station's corridors are longer where its berths
+have walkways. Looked at in the running game at five stations.
+
+### Changed (2026-12-31, thrusters on her hull, and lamps that light it)
+
+- **Her thrusters fire from her.** The jets of a sideways push, of
+  braking and of the autopilot's turns in a station were placed on the box
+  round the whole model, so on any hull that is not a box they stood in
+  open space: a Peregrine's braking pair half a wingspan either side of
+  her nose. Each ship model is now asked where its skin is, and has eight
+  thruster ports on it, fore and aft on each of her four sides, with a
+  small block at each. Jets leave from those.
+- **Turning her by hand fires them.** The arrows, `Q` and `E` and the
+  mouse turned her with every jet cold. A turn now fires the bow jet on
+  one side and the stern jet on the other; a roll fires the two on her
+  flanks.
+- **Flood lamps.** Every hull carries five: two on her back, one under
+  her belly, one on each flank. They wash a pool of warm light over the
+  plating round them, so her shape and paint read on the side turned from
+  the star. Her navigation lamps are as they were. No shadows are cast,
+  and the lamps cannot be switched off yet.
+- **Every ship, not yours alone**, and nothing is authored per model: a
+  new hull gets its ports and lamps from its shape. The 2D fallback
+  renderer has the thrusters and not the lamps.
+- **Saves:** unaffected. Nothing here is saved.
+
+Looked at in the running game on a Peregrine, a Mule and a Talon; the
+other hulls are held by `test/hullkit.test.js` (every port on the skin,
+every lamp standing off it) and were not each looked at.
+
 ### Added (2026-12-29, the FTL link buoy: the uplink has a body)
 
 Every claimed system has had one long-range uplink since the relays went
@@ -440,7 +1038,6 @@ built.
 
 **Saves**: unaffected. The trail is never saved.
 
-
 ### Changed (2026-12-29, the tests take less time)
 
 - **Docking at a station works out faster.** Finding a hull her berth, her
@@ -592,6 +1189,54 @@ station's. A design still cannot be flown: the game does not build ships from
 plans yet, and Walk it covers one deck at a time.
 
 **Saves:** unaffected. Designs saved before this open as they did.
+
+### Fixed (2026-12-28, the star chart's borders turn with its stars)
+
+Dragging the galaxy chart round turned the stars and left the coloured
+territory where it was, so borders ended up over somebody else's systems.
+It was slightly out even before you touched it, because the chart opens
+tilted. Territory now goes through the same camera as the stars: it turns
+with them, and flattens with the disc as you tilt it.
+
+- The test that should have caught this worked the territory out with the
+  same flat formula the game used, so the two agreed with each other. It
+  asks the chart's camera now, and checks the chart turned and tilted.
+- Turning has to rebuild the territory each frame. With every star charted
+  the chart takes about 30 ms a frame while it is being dragged round and
+  10 to 15 ms at rest (browser pane, 1600 x 900). The spare margin kept for
+  panning is no longer built during a turn or a zoom, which had made it 69
+  ms at mid zoom.
+
+**Saves**: unaffected. Nothing about the galaxy or a career changed.
+
+### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
+
+Since every berth was given its stand (2026-12-21), nothing asked whether
+one stood where a ship is carried past: a stand is drawn, and the check
+that keeps a ride off the station's walls reads only the station. Every
+ride at the stations of six systems was walked against every other
+berth's stand, in and out, by each size of hull sent there. Seven went
+through one, at three designs:
+
+- **A medium spine** (Longshore Platform, Driftwood): the wide hulls bound
+  for the berths behind the heavy bay went through the lamp masts at the
+  corners of its stand.
+- **A navy cylinder** (Meridian Platform, Beaverton): a hull leaving berth
+  3 put a wingtip through the head of the next stand's mast as she came
+  round.
+- **A small yard** (Tessellate Depot, Driftwood): the heavy hull lining up
+  for her berth was through the corner of the next berth's plate for
+  eight seconds each way.
+
+The station's ways are now walked once, when every berth's is known, and
+the stands keep out of them. A lamp mast or a number board that would
+stand in one is left off its stand (six masts of 592, no boards), and a
+plate gives up width, then length, where a way passes its corner (one
+plate, 70 m across down to 58). `test/standways.test.js` holds it: 934
+rides at 23 designs, none through a stand, and nearly every mast still
+standing.
+
+**Saves:** untouched. Nothing here is stored.
 
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
@@ -902,7 +1547,6 @@ the fighting.
 
 One thing to know: on the Fleet tab in flight the arrow keys also turn your
 ship, as they do on every F5 list.
-
 
 ### Changed (2026-12-25, Follow me at the fleet desk)
 
@@ -6404,7 +7048,6 @@ commit rather than the working tree). Proved it can fail
 caught, 0 once restored). Pinned from `34ffae5`; today's uncommitted weather,
 climate and missile work moves nothing. `Save.VERSION` is now exported.
 Saves are untouched.
-
 
 ### Added (2026-11-23, three missiles that fail in different ways)
 
