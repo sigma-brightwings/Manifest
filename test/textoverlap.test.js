@@ -134,13 +134,13 @@ global.Wing.follow(G, wKes, G.sys, G.t);
 G.fleetSel = 1;
 
 var SIZES = [[1600, 900], [1280, 720], [1100, 640]];
-var TABS = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
+var TABS = Sc.SHIP_TABS.map(function (t) { return t.id; });   // the game's own list (2027-01-01), so a new tab is judged too
 var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
 ['docked', 'flying'].forEach(function (state) {
   if (state === 'flying') { G.ship.docked = null; G.ship.dockOffset = null; H.frame(16); }
   SIZES.forEach(function (dim) {
     size(dim[0], dim[1]);
-    for (var n = 3; n <= 10; n++) {
+    for (var n = 3; n <= 8; n++) {      // F9 and F10 have no page of their own (2027-01-01)
       H.key('F' + n);
       var tag = state + ' ' + dim[0] + 'x' + dim[1] + ' F' + n;
       if (G.panel === 4) TABS.forEach(function (tab) {
@@ -176,8 +176,9 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     var cp = Sc.chartPlot();
     if (cp) ok(state + ' ' + dim[0] + 'x' + dim[1] + ' F6: the wheel over the readout scrolls it, and over the plot does not',
                Sc.wheelAt(cp.x0 + cp.size + 120, cp.y0 + cp.size / 2, 1) === true && Sc.wheelAt(cp.cx, cp.cy, 1) === false);
-    /* The two pages that are off the function keys (Shift+F2, the scanner). */
-    [10, 11].forEach(function (idx) { G.panel = idx; page(state + ' ' + dim[0] + 'x' + dim[1] + ' page ' + idx); });
+    /* The three pages that are off the bar (Shift+F2, the scanner and, since
+     * 2027-01-01, the cockpit panels). */
+    [8, 9, 10].forEach(function (idx) { G.panel = idx; page(state + ' ' + dim[0] + 'x' + dim[1] + ' page ' + idx); });
     /* THE JUMP PAGE WITH ITS LONGEST LINE (2026-12-21, the shield brake):
      * a course plotted, a shield fitted and four shield pips, so the
      * seventh row reads "8 s, costs 20 shield, rings 24 s". */

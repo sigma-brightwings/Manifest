@@ -28,7 +28,7 @@
   var G, say, selectPanel, hot, navList, navTargetState, navMark, jettison,
       heldCargo, openMarket, openYard, closeYard, plottedCourse, jumpCandidates, doJump, complyWithDemand,
       hailAuthority, payOutstanding, hailSelected, exitTransfer, shipDealTrade,
-      scopeBody, rows, panel, bodyDotColor, setMouseAim,
+      scopeBody, rows, panel, bodyDotColor,
       fmtDist, fmtSpeed, fmtTime, fmtEpoch, fmtCredits, fmtLy, clipText,
       drawSystemPage, drawChartPage, drawOrbitPage, drawTargetPage,
       drawAutoPage, drawNodePage, drawShipPage, drawGunsPage, dash,
@@ -56,7 +56,7 @@
     exitTransfer = api.exitTransfer;
     shipDealTrade = api.shipDealTrade;
     scopeBody = api.scopeBody; rows = api.rows; panel = api.panel;
-    bodyDotColor = api.bodyDotColor; setMouseAim = api.setMouseAim;
+    bodyDotColor = api.bodyDotColor;
     fmtDist = api.fmtDist; fmtSpeed = api.fmtSpeed; fmtTime = api.fmtTime;
     fmtEpoch = api.fmtEpoch; fmtCredits = api.fmtCredits; fmtLy = api.fmtLy;
     clipText = api.clipText;
@@ -3289,7 +3289,10 @@
    * jettison controls sit beside cargo and NOWHERE ELSE: fitted equipment
    * is on the same screen and deliberately has no button, because "eject"
    * is a thing you do to freight, not to your own drive. */
-  /* ---- F5 / PANELS: which page sits on which mount ----------------------
+  /* ---- COCKPIT PANELS: which page sits on which mount --------------------
+   *
+   * (A tab of F5 until 2027-01-01. It is set once and seldom again, so it
+   * is a page off the bar now, opened from Options.)
    *
    * WHY THIS EXISTS. The panels used to be reassigned by clicking them in
    * the cockpit, and Astra's objection is the right one: it is too easy.
@@ -3416,14 +3419,18 @@
     return { rock: best, port: np };
   }
 
-  function drawOrdnanceTab(ctx, pad, top, w, bottom) {
+  /* (2027-01-01: half of the WEAPONS tab, and told its rectangle. The left
+   * column gives way in a narrow one, never under 190 px, so the words
+   * under NOSE keep the 270 they need clear of the switch: at the old
+   * fixed columns they ran into it under about 870.) */
+  function drawOrdnancePanel(ctx, x, y, pw, ph) {
     var s = G.ship, Mn = global.Mining;
     var MS = Combat.MISSILES;
     var racks = Combat.racksOf ? Combat.racksOf(s) : (s.racks || {});
     var kinds = ['rocktorp', 'syndtorp'].filter(function (k) { return racks[k] && racks[k].n > 0; });
     if (!G.torpPick || kinds.indexOf(G.torpPick) < 0) G.torpPick = kinds[0] || null;
 
-    var x = pad, y = top + 6, pw = Math.min(w - pad * 2, 900), ph = bottom - top - pad - 6;
+    var colL = Math.min(330, Math.max(190, pw - 540));
     ctx.save();
     ctx.fillStyle = '#05090c';
     ctx.fillRect(x, y, pw, ph);
@@ -3438,13 +3445,13 @@
     kinds.forEach(function (k) {
       var on = G.torpPick === k, m = MS[k];
       ctx.fillStyle = on ? '#12414f' : '#081419';
-      ctx.fillRect(x + 14, ry - 16, 330, 26);
+      ctx.fillRect(x + 14, ry - 16, colL, 26);
       ctx.strokeStyle = on ? '#7dffcf' : MFD_EDGE; ctx.lineWidth = on ? 2 : 1;
-      ctx.strokeRect(x + 15, ry - 15, 328, 24);
+      ctx.strokeRect(x + 15, ry - 15, colL - 2, 24);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = on ? '#ffffff' : MFD_INK;
-      ctx.fillText((on ? 'LOADED  ' : '        ') + m.name.toUpperCase() + '  x' + racks[k].n, x + 22, ry + 2);
-      hot(x + 14, ry - 16, 330, 26, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
+      ctx.fillText(fitText(ctx, (on ? 'LOADED  ' : '        ') + m.name.toUpperCase() + '  x' + racks[k].n, colL - 14), x + 22, ry + 2);
+      hot(x + 14, ry - 16, colL, 26, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
       ry += 34;
     });
     /* THE WORDS OF THIS COLUMN, IN A FRAME (2026-12-20). With no charges
@@ -3453,7 +3460,7 @@
      * started 8 px under the first of them and were printed through all
      * three - Astra's picture, and her rule: "text should never clip over
      * itself. It should always sit in a frame with a scroll bar if
-     * there's not enough space". The frame is the column's width, 340 px,
+     * there's not enough space". The frame is the column's width,
      * the same as a rack row: the longest note used to run 9 px into NOSE. */
     var note12 = 'bold 12px ui-monospace, monospace', note11 = 'bold 11px ui-monospace, monospace';
     var words = [];
@@ -3471,10 +3478,10 @@
       words.push({ s: 'Guild refund owed: ' + Math.round(G.torpRefund) + ' cr, any desk', font: note11, lh: 15, color: '#7dffb0', before: 6 });
     }
     var wordsTop = ry - (kinds.length ? 4 : 12);
-    textFrame(ctx, 'ordnance-notes', x + 16, wordsTop, 340, Math.max(30, y + ph - 14 - wordsTop), words);
+    textFrame(ctx, 'ordnance-notes', x + 16, wordsTop, colL + 10, Math.max(30, y + ph - 14 - wordsTop), words);
 
     /* Middle: what the nose is on, read before you commit. */
-    var mx = x + 370;
+    var mx = x + colL + 40;
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
     ctx.fillText('NOSE', mx, y + 26);
@@ -3522,7 +3529,8 @@
     var fy = y + 190;
     ctx.font = 'bold 13px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText('IN FLIGHT', mx, fy);
+    /* How many, because a short window shows only the newest of them. */
+    ctx.fillText('IN FLIGHT' + (fl.length ? '  ' + fl.length : ''), mx, fy);
     ctx.font = 'bold 11px ui-monospace, monospace';
     if (!fl.length) {
       ctx.fillStyle = MFD_DIM;
@@ -3533,6 +3541,7 @@
     }
     fl.slice(-6).reverse().forEach(function (tp, i) {
       var ly = fy + 40 + i * 36;
+      if (ly + 18 > y + ph) return;
       var d = V.dist(G.ship.pos, tp.pos);
       var inLink = d <= Mn.TORP_LINK;
       var armedNow = G.t >= tp.born + Mn.TORP_ARM / Mn.TORP_SPEED;
@@ -3623,6 +3632,14 @@
     ctx.restore();
   }
 
+  /* The page round it (2027-01-01). */
+  function drawPanelsScreen(ctx, w, bottom) {
+    var back = G.panelsFrom === 'options';
+    var top = modeFrame(ctx, w, bottom, 'COCKPIT PANELS', 'pick a screen, then the page it shows',
+                        back ? 'H help   ·   Esc back to Options' : null);
+    drawPanelsTab(ctx, 14, top + 4, w, bottom);
+  }
+
   function drawPanelsTab(ctx, pad, top, w, bottom) {
     if (!dash) return;
     var arc = mountArc();
@@ -3708,7 +3725,7 @@
     } else {
     var cx = bayX + bayW / 2;
     /* The console block sits in the middle of the bay rather than hanging
-     * off the top of it: this tab is a picture of a cockpit, and a cockpit
+     * off the top of it: this page is a picture of a cockpit, and a cockpit
      * pinned to the ceiling of a tall window reads as a list that has lost
      * its footing. The height is known up front — two rows, the seat and
      * the caption — so it can simply be centred. */
@@ -4622,69 +4639,91 @@
     ctx.restore();
   }
 
-  function drawShipScreen(ctx, w, bottom) {
-    if (G.shipTab !== 'guns' && G.shipTab !== 'panels' && G.shipTab !== 'ordnance' && G.shipTab !== 'notes' &&
-        G.shipTab !== 'survey' && G.shipTab !== 'fleet' && G.shipTab !== 'decks') G.shipTab = 'status';
-    var decksTab = G.shipTab === 'decks';
-    var survey = G.shipTab === 'survey';
-    var fleetTab = G.shipTab === 'fleet';
-    var guns = G.shipTab === 'guns';
-    var panels = G.shipTab === 'panels';
-    var ordnance = G.shipTab === 'ordnance';
-    var notes = G.shipTab === 'notes';
-    /* The launch guard drops whenever you are not looking at it. */
-    if (!ordnance) G.torpCover = false;
-    /* Off the notes tab, nothing is still holding the keyboard for it. */
-    if (!notes && NOTE) NOTE = null;
-    var top = modeFrame(ctx, w, bottom,
-                        guns ? 'SHIP — GUNS'
-                        : panels ? 'SHIP — CONSOLE PANELS'
-                        : ordnance ? 'SHIP — ORDNANCE'
-                        : notes ? 'SHIP — NOTES'
-                        : survey ? 'SHIP — SURVEY'
-                        : fleetTab ? 'SHIP — FLEET'
-                        : decksTab ? 'SHIP — DECKS'
-                        : 'SHIP STATUS & INVENTORY',
-                        guns ? 'Tab ordnance   ·   space fires A   ·   shift+space fires B'
-                        : panels ? 'Tab notes   ·   pick a mount, then pick a page'
-                        : ordnance ? 'Tab panels   ·   ↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate'
-                        : notes ? (NOTE ? 'Esc stops   ·   Shift+arrows or a drag selects, Ctrl+A all   ·   Ctrl+C copy, X cut, V paste, Z undo'
-                                        : 'Tab survey   ·   Enter writes   ·   E exports   ·   ↑↓ scroll the log')
-                        : fleetTab ? (fleetAtHand() ? 'Tab decks   ·   ' + fleetKeys()
-                                                    : 'Tab decks   ·   ↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold')
-                        : decksTab ? 'Tab status   ·   ↑↓ or a click picks a deck   ·   the dot is where you are'
-                        : survey ? 'Tab fleet   ·   Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner'
-                             : (G.ship.docked ? 'Tab guns   ·   F4 trade   ·   B yard   ·   ↑↓ select   ·   Del jettison'
-                                              : 'Tab guns   ·   ↑↓ select   ·   Del jettison   ·   Shift+Del all' +
-                                                (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')));
+  /* ---- THE TABS OF F5 (2027-01-01, fewer screens) -------------------------
+   * One table: the strip, Tab, Shift+Tab and the hints all read it, and so
+   * the order is changed here and nowhere else. Most used first, which is a
+   * judgement (nothing is measured). There were eight; GUNS and ORDNANCE
+   * are one tab now, and PANELS is a page opened from Options.
+   *
+   *   survey  (2026-12-12, Astra's playtest) the planetary scanner
+   *           (Shift+F3) itself, hosted here: the same drawScannerScreen
+   *           below the strip, not a second survey screen.
+   *   fleet   (2026-12-12) every ship you own, drawFleetTab. Read-only until
+   *           2026-12-23, when it began to send Follow me and Hold.
+   *   decks   (2026-12-22) her deck map, drawDecksTab. */
+  var SHIP_TABS = [
+    { id: 'status',  label: 'SHIP & CARGO', title: 'SHIP & CARGO', w: 120 },
+    { id: 'weapons', label: 'WEAPONS', title: 'SHIP — WEAPONS', w: 90 },
+    { id: 'fleet',   label: 'FLEET',   title: 'SHIP — FLEET', w: 90 },
+    { id: 'survey',  label: 'SURVEY',  title: 'SHIP — SURVEY', w: 90 },
+    { id: 'notes',   label: 'NOTES',   title: 'SHIP — NOTES', w: 90 },
+    { id: 'decks',   label: 'DECKS',   title: 'SHIP — DECKS', w: 90 }
+  ];
+  /* The tab an id means today. The old names stay good for whatever still
+   * asks by them; anything unknown is the first tab, as it always was. */
+  var SHIP_TAB_WAS = { guns: 'weapons', ordnance: 'weapons' };
+  function shipTabIndex(id) {
+    var now = SHIP_TAB_WAS[id] || id;
+    for (var i = 0; i < SHIP_TABS.length; i++) if (SHIP_TABS[i].id === now) return i;
+    return 0;
+  }
+  function shipTabId(id) { return SHIP_TABS[shipTabIndex(id)].id; }
+  function nextShipTab(id, dir) {
+    var n = SHIP_TABS.length;
+    return SHIP_TABS[(shipTabIndex(id) + (dir < 0 ? n - 1 : 1)) % n];
+  }
 
-    /* Two tabs across the top: the inventory layout, and the guns board
-     * that used to live on the deck MFD cycle. Clickable, and Tab toggles
-     * them from the keyboard (main.js). The strip sits just under the mode
-     * header and shifts the content down by its height. */
+  /* WEAPONS (2027-01-01): the guns board and the ordnance panel, which were
+   * two mostly empty tabs about one thing. Side by side; where that would
+   * leave the guns board under its own 460 px, one above the other, and the
+   * ordnance panel keeps the 300 px its switch and a torpedo in flight need.
+   * The board is hosted in a tile, as the ship page is on the first tab: it
+   * draws into its own flat 460x178 MFD space and needs no variant. */
+  function drawWeaponsTab(ctx, pad, top, w, bottom) {
+    var gap = 14, y = top + 6, h = bottom - y - pad, inner = w - pad * 2;
+    var ordW = Math.max(740, Math.min(900, inner * 0.58)), gunW = inner - gap - ordW;
+    if (gunW >= MFD_W) {
+      tile(ctx, pad, y, Math.min(gunW, 720), h, drawGunsPage);
+      drawOrdnancePanel(ctx, pad + Math.min(gunW, 720) + gap, y, ordW, h);
+      return;
+    }
+    var pw = Math.min(inner, 900);
+    var gunH = Math.min(tileHeight(Math.min(pw, 720)), Math.max(120, h - gap - 300));
+    gunH = tile(ctx, pad, y, gunH * MFD_W / MFD_H, gunH, drawGunsPage);
+    drawOrdnancePanel(ctx, pad, y + gunH + gap, pw, h - gunH - gap);
+  }
+
+  function drawShipScreen(ctx, w, bottom) {
+    var tab = SHIP_TABS[shipTabIndex(G.shipTab)], id = G.shipTab = tab.id;
+    var weapons = id === 'weapons';
+    /* The launch guard drops whenever you are not looking at it. (Leaving
+     * F5 altogether is main.js's dropPanelGuard.) */
+    if (!weapons) G.torpCover = false;
+    /* Off the notes tab, nothing is still holding the keyboard for it. */
+    if (id !== 'notes' && NOTE) NOTE = null;
+    var keys = {
+      weapons: '↑↓ charge   ·   C guard   ·   Enter launch   ·   D disarm   ·   X detonate',
+      fleet: fleetAtHand() ? fleetKeys() : '↑↓ choose a ship   ·   Enter follow me   ·   Backspace hold',
+      survey: 'Shift+M survey on/off   ·   Enter field sweep   ·   R/M/B/G/I/K/W/J layer   ·   O globe   ·   wheel or +/- zoom   ·   the Shift+F3 scanner',
+      notes: 'Enter writes   ·   E exports   ·   ↑↓ scroll the log',
+      decks: '↑↓ or a click picks a deck   ·   the dot is where you are',
+      status: G.ship.docked ? 'F4 trade   ·   B yard   ·   ↑↓ select   ·   Del jettison'
+                            : '↑↓ select   ·   Del jettison   ·   Shift+Del all' +
+                              (G.ship.cargo && G.ship.cargo.hydrogen > 0 && G.ship.fuel < G.ship.fuelCap - 0.01 ? '   ·   Enter on hydrogen: to tanks' : '')
+    };
+    var top = modeFrame(ctx, w, bottom, tab.title,
+                        NOTE ? 'Esc stops   ·   Shift+arrows or a drag selects, Ctrl+A all   ·   Ctrl+C copy, X cut, V paste, Z undo'
+                             : 'Tab ' + nextShipTab(id, 1).label.toLowerCase() + '   ·   ' + keys[id]);
+
+    /* The tab strip. Clickable, and Tab walks it from the keyboard
+     * (main.js). It sits just under the mode header and shifts the content
+     * down by its height. */
     var pad = 14;
-    var tabH = 22, tabW = 150, tabY = top + 4;
-    var tabs = [ { id: 'status', label: 'STATUS & INVENTORY', wide: true },
-                 { id: 'guns',   label: 'GUNS' },
-                 { id: 'ordnance', label: 'ORDNANCE' },
-                 { id: 'panels', label: 'PANELS' },
-                 { id: 'notes',  label: 'NOTES' },
-                 /* THE SURVEY TAB (2026-12-12, Astra's playtest): the
-                  * planetary scanner (Shift+F3) itself, hosted here so the
-                  * ship's own screen is where the survey lives, with the
-                  * on/off switch on it. Not a second survey screen - the
-                  * same drawScannerScreen, below this tab strip. */
-                 { id: 'survey', label: 'SURVEY' },
-                 /* THE FLEET TAB (2026-12-12, Astra's playtest): every
-                  * ship you own — drawFleetTab, above. Read-only until
-                  * 2026-12-23, when it began to send Follow me and Hold. */
-                 { id: 'fleet', label: 'FLEET' },
-                 /* THE DECKS TAB (2026-12-22): her deck map, drawDecksTab. */
-                 { id: 'decks', label: 'DECKS' } ];
+    var tabH = 22, tabY = top + 4, tabs = SHIP_TABS;
     var tx = pad;
     for (var ti = 0; ti < tabs.length; ti++) {
-      var tw = tabs[ti].wide ? tabW : 90;
-      var on = G.shipTab === tabs[ti].id;
+      var tw = tabs[ti].w;
+      var on = id === tabs[ti].id;
       ctx.fillStyle = on ? '#12414f' : '#081419';
       ctx.fillRect(tx, tabY, tw, tabH);
       ctx.strokeStyle = MFD_EDGE; ctx.lineWidth = on ? 2 : 1;
@@ -4701,22 +4740,11 @@
     }
     top = tabY + tabH + 6;   // content starts below the tab strip
 
-    if (survey) { drawScannerScreen(ctx, w, bottom, top - 4); return; }
-    if (fleetTab) { drawFleetTab(ctx, pad, top, w, bottom); return; }
-    if (decksTab) { drawDecksTab(ctx, pad, top, w, bottom); return; }
-    if (panels) { drawPanelsTab(ctx, pad, top, w, bottom); return; }
-    if (notes) { drawNotesTab(ctx, pad, top, w, bottom); return; }
-    if (ordnance) { drawOrdnanceTab(ctx, pad, top, w, bottom); return; }
-    if (guns) {
-      /* The guns board, hosted in a tile the same way the ship page is on
-       * the status tab — it draws into its own flat 460x178 MFD space and
-       * the tile maps that onto this rect, so it needs no fullscreen
-       * variant of its own. */
-      var gw = Math.min(w - pad * 2, 720);
-      var gh = bottom - top - pad;
-      tile(ctx, pad, top, gw, gh, drawGunsPage);
-      return;
-    }
+    if (id === 'survey') { drawScannerScreen(ctx, w, bottom, top - 4); return; }
+    if (id === 'fleet') { drawFleetTab(ctx, pad, top, w, bottom); return; }
+    if (id === 'decks') { drawDecksTab(ctx, pad, top, w, bottom); return; }
+    if (id === 'notes') { drawNotesTab(ctx, pad, top, w, bottom); return; }
+    if (weapons) { drawWeaponsTab(ctx, pad, top, w, bottom); return; }
 
     var leftW = Math.min(430, w * 0.36);
     var colH = bottom - top - pad * 2;
@@ -9528,90 +9556,6 @@
                    ' of everyone else\'s time.', px + 286, by + 24);
       ctx.restore();
     }
-  }
-
-  /* --- F9: aiming --------------------------------------------------------
-   * Two ways to fly, one switch. Head mode is the default because it is what
-   * a cockpit is FOR; aim mode is what you want the moment something is
-   * shooting at you or you are threading a docking bay. */
-  function drawAimScreen(ctx, w, bottom) {
-    var top = modeFrame(ctx, w, bottom, 'KEYBOARD / MOUSE AIM', 'Enter toggles');
-    var pad = 14;
-    var pw = Math.min(700, w - pad * 2), px = (w - pw) / 2, py = top + pad * 2;
-
-    ctx.save();
-    ctx.fillStyle = '#040a0e';
-    ctx.fillRect(px, py, pw, bottom - py - pad);
-    ctx.strokeStyle = MFD_EDGE;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(px + 2, py + 2, pw - 4, bottom - py - pad - 4);
-    ctx.restore();
-
-    var half = (pw - 60) / 2;
-    var modes = [
-      { on: !G.mouseAim, title: 'HEAD', sub: 'the mouse turns your head',
-        body: ['Drag to look around the cockpit.',
-               'Home re-centres the view.',
-               'Arrow keys and Q/E point the nose.',
-               'The nose does not follow your eyes.'] },
-      { on: G.mouseAim, title: 'AIM', sub: 'the mouse points the nose',
-        body: ['Drag to steer. The view follows the nose.',
-               'Arrow keys still work and still agree.',
-               'Hold Left Alt to get a cursor back.',
-               'Better for docking and for being shot at.'] }
-    ];
-    for (var i = 0; i < 2; i++) {
-      var mx = px + 30 + i * (half + 20), my = py + 30;
-      ctx.save();
-      ctx.fillStyle = modes[i].on ? 'rgba(18,65,79,0.8)' : 'rgba(10,18,26,0.6)';
-      ctx.fillRect(mx, my, half, 176);
-      ctx.strokeStyle = modes[i].on ? '#b4f0ff' : 'rgba(74,151,176,0.4)';
-      ctx.lineWidth = modes[i].on ? 1.6 : 1;
-      ctx.strokeRect(mx + 0.5, my + 0.5, half - 1, 175);
-      ctx.font = 'bold 16px ui-monospace, monospace';
-      ctx.fillStyle = modes[i].on ? '#ffffff' : '#78a6b8';
-      ctx.fillText(modes[i].title, mx + 16, my + 28);
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillStyle = modes[i].on ? '#7fd6c0' : '#4f7d90';
-      ctx.fillText(modes[i].sub, mx + 16, my + 46);
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillStyle = modes[i].on ? '#cfe0ff' : 'rgba(160,185,220,0.55)';
-      for (var b = 0; b < modes[i].body.length; b++) {
-        ctx.fillText(modes[i].body[b], mx + 16, my + 74 + b * 18);
-      }
-      ctx.restore();
-      btn(ctx, mx + 16, my + 140, half - 32, 26,
-          modes[i].on ? 'ACTIVE' : 'SELECT',
-          (function (want) { return function () { setMouseAim(want); }; })(i === 1),
-          { disabled: modes[i].on, bold: modes[i].on });
-    }
-
-    var sy = py + 236;
-    ctx.save();
-    ctx.font = 'bold 12px ui-monospace, monospace';
-    ctx.fillStyle = MFD_DIM;
-    ctx.fillText('SENSITIVITY', px + 30, sy);
-    ctx.font = 'bold 16px ui-monospace, monospace';
-    ctx.fillStyle = MFD_INK;
-    ctx.fillText(G.aimSens.toFixed(2) + '×', px + 150, sy + 2);
-    ctx.restore();
-    btn(ctx, px + 220, sy - 16, 34, 24, '−',
-        function () { G.aimSens = Math.max(0.25, G.aimSens - 0.25); }, { font: 14 });
-    btn(ctx, px + 260, sy - 16, 34, 24, '+',
-        function () { G.aimSens = Math.min(3, G.aimSens + 0.25); }, { font: 14 });
-
-    ctx.save();
-    ctx.font = 'bold 12px ui-monospace, monospace';
-    ctx.fillStyle = MFD_DIM;
-    ctx.fillText('ATTITUDE KEYS', px + 30, sy + 44);
-    ctx.restore();
-    rows(ctx, px + 30, sy + 66, [
-      ['pitch', '↑ / ↓'],
-      ['yaw', '← / →'],
-      ['roll', 'Q / E'],
-      ['stop turning', 'X'],
-      ['fine control', 'hold Shift']
-    ], '#7e93b3', '#cfe0ff', Math.min(360, pw - 60));
   }
 
   /* --- F10: the manifest --------------------------------------------------
@@ -14538,8 +14482,8 @@
       case 'galaxy':     drawGalaxyScreen(ctx, w, bottom); return true;
       case 'missions':   drawMissionScreen(ctx, w, bottom); return true;
       case 'jump':       drawJumpScreen(ctx, w, bottom); return true;
-      case 'aim':        drawAimScreen(ctx, w, bottom); return true;
       case 'manifest':   drawManifestScreen(ctx, w, bottom); return true;
+      case 'panels':     drawPanelsScreen(ctx, w, bottom); return true;
       case 'node':       drawNodeScreen(ctx, w, bottom); return true;
       case 'scanner':    drawScannerScreen(ctx, w, bottom); return true;
     }
@@ -14619,6 +14563,7 @@
     bind: bind,
     rockOutpostRows: rockOutpostRows, drawRockOutpost: drawRockOutpost, pressRockOutpost: pressRockOutpost,
     draw: draw,
+    SHIP_TABS: SHIP_TABS, shipTabId: shipTabId, nextShipTab: nextShipTab,
     scannerKey: scannerKey, reentryKey: reentryKey, fleetKey: fleetKey, fleetAct: fleetAct, scannerPinned: scannerPinned, drawScienceScreen: drawScienceScreen, drawFleetScreen: drawFleetScreen, fleetAtHand: fleetAtHand, deckMapKey: deckMapKey, drawDecksTab: drawDecksTab, scanMini: scanMini, surveySwitch: surveySwitch, surveySwitchLabel: surveySwitchLabel,
     scanGlobeView: scanGlobeView, intContactClash: intContactClash, INT_CONTACT_INK: INT_CONTACT_INK, SCAN_ZOOMS: ZOOMS,
     globeProject: scanGlobeProject, globeUnproject: scanGlobeUnproject,
