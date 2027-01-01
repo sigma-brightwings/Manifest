@@ -18,6 +18,7 @@ run under node for the tests via `module.exports`.
 |---|---|
 | `PLAN.md` | The design. Phases 1–13, with a **Status** section marking what is built, what is inert, and what is untouched. Verified against source, not memory. |
 | `CHANGELOG.md` | What changed per alpha, and — its own heading — **whether saves survive**. |
+| `changes/` | One note per unreleased change. **Write your changelog entry here, not in `CHANGELOG.md`.** |
 | `FLIGHT-CARD.md` | The controls. |
 | `README.md` | Layout, how to run, how to build. |
 
@@ -64,6 +65,23 @@ has already happened at least once.
    scenario link and a typed name are input from a stranger: parse them as
    data, never run them, never put them in `innerHTML`, a path or a shell
    command unchecked. Loosening any of this is Astra's decision.
+
+## Changelog entries go in `changes/`, never in `CHANGELOG.md`
+
+Every change used to add its entry at the top of `CHANGELOG.md`, so every
+open pull request edited the same lines and each merge to master put all
+the others into conflict there (Astra, 2027-01-01, on moving away from it:
+"that would probably save us a lot of time, as well as tokens").
+
+- Write the entry as a new file, `changes/<yyyy-mm-dd>-<a-few-words>.md`,
+  holding the same `### Added|Changed|Fixed|Saves (date, title)` blocks as
+  before. `changes/README.md` has the form. One change, one file.
+- **Do not edit `CHANGELOG.md` in a pull request.** If a branch already
+  has, move its entry into a note and restore the file from master
+  (`git checkout origin/master -- CHANGELOG.md`).
+- At a release only: `npm run changelog` folds the notes in under
+  **Unreleased** and deletes them; then the section takes its number and
+  name. `test/changes.test.js` checks the waiting notes on every run.
 
 ## Testing
 

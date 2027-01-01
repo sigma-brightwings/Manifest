@@ -22,9 +22,11 @@ skimmers and stations. It is a desktop game (Electron), developed and tested
 on a modest machine (Syndicate Crawler, an RX 540) so it has to run on one.
 
 Releases have a number and a polytope's name. Everything that changes the
-game is entered below with its date, under **Unreleased** until it ships;
-when changes are grouped into a release commit, the section takes the
-version number.
+game is written up with its date, as a note of its own in `changes/` (so
+that two changes in progress never edit the same lines here);
+`npm run changelog` folds the notes in below under **Unreleased**, and when
+changes are grouped into a release commit, the section takes the version
+number.
 
 ---
 
