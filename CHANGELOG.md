@@ -792,6 +792,25 @@ plans yet, and Walk it covers one deck at a time.
 
 **Saves:** unaffected. Designs saved before this open as they did.
 
+### Fixed (2026-12-28, the star chart's borders turn with its stars)
+
+Dragging the galaxy chart round turned the stars and left the coloured
+territory where it was, so borders ended up over somebody else's systems.
+It was slightly out even before you touched it, because the chart opens
+tilted. Territory now goes through the same camera as the stars: it turns
+with them, and flattens with the disc as you tilt it.
+
+- The test that should have caught this worked the territory out with the
+  same flat formula the game used, so the two agreed with each other. It
+  asks the chart's camera now, and checks the chart turned and tilted.
+- Turning has to rebuild the territory each frame. With every star charted
+  the chart takes about 30 ms a frame while it is being dragged round and
+  10 to 15 ms at rest (browser pane, 1600 x 900). The spare margin kept for
+  panning is no longer built during a turn or a zoom, which had made it 69
+  ms at mid zoom.
+
+**Saves**: unaffected. Nothing about the galaxy or a career changed.
+
 ### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
 
 Since every berth was given its stand (2026-12-21), nothing asked whether
