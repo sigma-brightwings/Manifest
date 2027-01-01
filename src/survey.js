@@ -950,8 +950,218 @@
     return add(add(scale(v, c), scale(cross(k, v), s)), scale(k, dot(k, v) * (1 - c)));
   }
 
-  /* Mark the swath around one sub-ship direction (unit, world frame). */
-  function markAt(cells, fr, dirW, tAt, rotPeriod, w) {
+  /* ---- THE POWER BOOST (2027-01-01) --------------------------------------
+   * The owner's decision of 2026-12-31 and 2027-01-01: spare reactor power
+   * sent to the survey instruments improves the survey's yield, by a chance
+   * proportional to the extra power, and the yield she chose is FASTER
+   * COVERAGE - a boosted survey maps a world in fewer orbits. Nothing about
+   * the ground changes: deposits and grades are the world's, and a boosted
+   * map reads what an unboosted one reads. (Deeper readings from a cheap
+   * scanner were the other candidate, and were declined: they would
+   * undercut the instruments that exist to give them.)
+   * Design note: docs/superpowers/specs/2027-01-01-survey-power-boost-design.md.
+   *
+   * THE RULE. Boosted, the instrument also reads a thin OUTER BAND: from
+   * the edge of its swath outward as far again as the swath is wide, and
+   * never past the horizon (boostReach). Every cell of a world carries one
+   * fixed number in [0, 1), and a cell in the band resolves when its number
+   * is under the chance p. The band holds about as many cells as the swath,
+   * so a pass resolves about p extra cells for each one it sweeps.
+   *
+   * NOT A DICE ROLL (doctrine 1). The number is a hash of the world, the
+   * instrument family and the cell - the "same hash, moved threshold" rule
+   * this file opens with. Power only moves the threshold, so more power
+   * resolves a superset of what less would; the same world flown the same
+   * way gives the same map; and since what resolves depends only on which
+   * ground the band passed over, never on when or in what order, a warped
+   * frame walking its arc backwards leaves what flying it forwards leaves.
+   * A cell whose number is over p is not resolved by the band however often
+   * it passes: that ground needs a real pass.
+   *
+   * WHY A BAND AND NOT "A NEIGHBOURING CELL", which is how it was first put
+   * to her. That was built first and measured (doctrine 6), and it does
+   * nothing: a swath is 9 to 34 cells either side of the track, every
+   * interior cell's neighbours are swept anyway, and only the outermost
+   * ring can add ground. With one adjoining cell per swept cell and a
+   * chance of 1, orbits to 90% did not move in the first decimal on any of
+   * four worlds; with that one cell thrown anywhere within 12 degrees, 3.6
+   * orbits became 3.5. The band is the same yield - p cells beside the
+   * swath for each cell in it - with the number held by the cell resolved
+   * instead of the cell next to it. The builder's call, recorded as such in
+   * the design note with what it costs if wrong.
+   *
+   * ONE TABLE PER INSTRUMENT FAMILY, NOT PER GRADE. The three ore arrays
+   * (cells, cellsF, cells2) share one, because the game leans on each being
+   * inside the one below: claims.js and outposts.js ask only whether ground
+   * is in `cells`. A table per grade would resolve a cell's tonnage on
+   * ground the claims office calls unmapped. The magnetometer has its own
+   * and the sounder has its own; the sounder's season array and its union
+   * share one, so the union stays a union.
+   *
+   * NOT THE GRAVIMETER: gravity.js keeps no coverage at all (its slices and
+   * contacts are pure functions of the world and the tier), so there is
+   * nothing to speed up. Nor belts, which are mapped field by field. A ring
+   * takes its planet's equatorial band and so follows without code.
+   *
+   * K AND CAP, MEASURED 2027-01-01 (tools/measure-surveyboost.cjs; the full
+   * table is in the design note). A survey scanner on polar and inclined
+   * orbits at 1.05, 1.3 and 2 radii over six worlds of three galaxies, 24
+   * flights that reach 90% coverage; orbits to 90% at a stated chance, as a
+   * share of the unboosted figure:
+   *     chance   mean   least saved   most saved
+   *     0.25     0.93   0.98          0.86
+   *     0.5      0.83   0.94          0.59
+   *     0.6      0.78   0.93          0.54
+   *     0.7      0.73   0.90          0.51
+   *     0.75     0.71   0.89          0.50
+   *     0.8      0.68   0.89          0.47
+   *     1        0.57   0.86          0.24
+   * The target was a clear gain at ALL on a well-powered survey ship -
+   * roughly a quarter to a half fewer orbits - and never more than halving
+   * the time. So THE CAP IS 0.7: 27% fewer orbits on average, and the
+   * largest chance at which no flight in the sample was more than halved
+   * (0.75 halves one exactly; uncapped, a high orbit maps a world in a
+   * quarter of the time, which is the instrument being replaced, not
+   * helped). And K IS 0.7 TOO, which makes the rule sayable: a megawatt
+   * sent for every megawatt the instruments draw is the whole of it, and
+   * less is less in proportion. Real fits at ALL: a Sump, a Mule or a
+   * Cutter with the deep array all reach the cap (27% fewer orbits); the
+   * Guild's shielded array on a Sump 22%, its band being narrower; a Talon
+   * with the deep array has 1.2 MW to spare over 6 and gets 3%.
+   *
+   * "NEVER MORE THAN HALVING" DID NOT SURVIVE A WIDER SAMPLE (2027-01-01,
+   * after review; the tool's --wide). The 24 flights above were the whole
+   * of the evidence and their margin was 0.01. Three more galaxies at the
+   * same orbits, and these six worlds at 1.1, 1.2, 1.5 and 3 radii and at
+   * 45 and 75 degrees - 96 flights that reach 90%:
+   *     chance   mean   most saved   more than halved
+   *     0.5      0.80   0.53          0 of 96
+   *     0.6      0.75   0.41          2 of 96
+   *     0.7      0.67   0.28         10 of 96
+   * The ten at 0.7 are eight at 3 radii, the edge of a scanner's reach
+   * (worst 3.9 orbits to 1.1), one over a world with a 9.9-hour day at the
+   * usual 1.3 radii (5.5 to 2.1) and one low pass over a 16.5-hour day
+   * (12.1 to 5.1). Orbits-to-90% is not a smooth figure: where the plain
+   * swaths of successive passes overlap badly, the band fills what they
+   * leave and the count drops by more than the band's share of the ground.
+   * So no cap on the chance alone makes it a bound, and the two halves of
+   * the target pull apart: 0.5 more than halves nothing measured and saves
+   * a fifth on average; 0.7 saves a quarter to a third and more than
+   * halves one flight in ten. THE CAP STAYS 0.7 here, because the clear
+   * gain was the point of the feature, and the claim made to players is
+   * now the measured one. Which half gives way is the owner's to say; it
+   * is put to her in the design note, and it is this one number.
+   *
+   * WHAT THE RATIO DOES TO THE CHEAP SCANNER, said plainly because it runs
+   * backwards to price: 0.8 MW of instrument on almost any hull has ten
+   * times its own draw to spare, so it sits on the cap at HALF. The cap is
+   * what keeps that from being silly; whether it is right is in the design
+   * note for the owner. */
+  var BOOST_K = 0.7, BOOST_CAP = 0.7;
+  function boostChance(extraMW, instMW) {
+    if (!(extraMW > 0) || !(instMW > 0)) return 0;
+    return Math.min(BOOST_CAP, BOOST_K * extraMW / instMW);
+  }
+  /* How far out the band reaches, as an angle from the point under the
+   * ship: twice the swath, but not past the horizon - no amount of power
+   * reads ground the world itself is in the way of. A plain swath is half
+   * the angle to the horizon (swathAt), so for most instruments the two
+   * limits are the same line; the Guild's array and the best sounder
+   * already read wider, and have less left to gain. */
+  function boostReach(w, R, rad) {
+    var horizon = Math.acos(Math.max(-1, Math.min(1, R / Math.max(rad, R * 1.0001))));
+    return Math.max(w, Math.min(2 * w, horizon));
+  }
+  /* A full avalanche of one 32-bit word (murmur3's finaliser). */
+  function mix32(h) {
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return h >>> 0;
+  }
+  /* The numbers for one world and one instrument family, 64,800 of them,
+   * built once and kept: a string hash per cell per cap would be tens of
+   * thousands a frame, and a warped frame walks up to 4,000 caps. The tag
+   * is hashed as a string once (hash01, as everything else here is); each
+   * cell then mixes its own index into that, in integers, which is still a
+   * pure function of (star, body, family, cell) and the same on every
+   * machine. A third of a millisecond to build; a few are kept, oldest out
+   * first.
+   *
+   * WHAT THE BAND COSTS A FRAME (CLAUDE.md: anything added to the per-frame
+   * path is costed). A boosted cap walks up to four times the cells of a
+   * plain one. Measured 2027-01-01 on the cloud workspace, one markAt over
+   * untouched ground: 0.013 ms plain and 0.070 ms boosted at the usual
+   * 1.3 radii; 0.030 and 0.19 ms at the widest swath there is. At the held
+   * 500x a frame is about two caps an array, so a scanner and a coil at
+   * 1.3 radii add about 0.2 ms, and the worst case - five arrays, widest
+   * swath, all of it fresh ground - about 2 ms. Ground already set is
+   * skipped before anything is asked of it, so the usual frame is well
+   * under that. Not measured on the Crawler. */
+  var BOOST_TABS = new Map(), BOOST_KEEP = 8;
+  function boostTable(tag) {
+    var hit = BOOST_TABS.get(tag);
+    if (hit) return hit;
+    var seed = Math.floor(hash01(tag) * 4294967296) >>> 0;
+    var u = new Float32Array(NCELL);
+    for (var i = 0; i < NCELL; i++) u[i] = mix32(seed ^ Math.imul(i + 1, 0x9e3779b1)) / 4294967296;
+    if (BOOST_TABS.size >= BOOST_KEEP) BOOST_TABS.delete(BOOST_TABS.keys().next().value);
+    hit = { u: u, tag: tag };
+    BOOST_TABS.set(tag, hit);
+    return hit;
+  }
+  /* The world's tag, by the convention bodyDeposits and groundMap use: the
+   * system's seed tag first, because body ids repeat between systems and
+   * star names now and then do. `family` is 'ore', 'mag' or 'met'. */
+  function boostTag(sys, body, family) {
+    var star = sys.star ? sys.star.id : (sys.root && sys.root.id) || '';
+    return (sys.seedTag || sys.name || star) + '|' + body.id + '|boost:' + family;
+  }
+  /* What the ship is sending, as a chance. A Combat with no boost in it -
+   * the suites' stand-ins, and any build before this - reads as none. */
+  function boostOf(ship) {
+    var C = global.Combat;
+    if (!C || !C.surveyBoost || !ship) return 0;
+    var b = C.surveyBoost(ship);
+    return b ? boostChance(b.sent, b.inst) : 0;
+  }
+  /* THE WORDS FOR THE PAGE (doctrine 5): the spare megawatts, the megawatts
+   * sent, the chance as a percentage - and, when it cannot boost, why. One
+   * answer for every page that shows the control.
+   *   text   the button's label: short, because the scanner's bottom row
+   *          has 276 px for it in the window the game opens in
+   *   line   the same in full, for the message line when it is pressed
+   *   why    '' while it is boosting or simply set to OFF; else the reason */
+  var BOOST_NAMES = ['OFF', 'HALF', 'ALL'];
+  function boostWords(ship) {
+    var C = global.Combat;
+    if (!C || !C.surveyBoost || !ship) return { text: '', line: '', why: '', level: 0, p: 0 };
+    var b = C.surveyBoost(ship), p = boostChance(b.sent, b.inst);
+    /* With the switch off, the chance it WOULD be is the useful figure. */
+    var pw = b.sent > 0 ? p : boostChance(b.would, b.inst);
+    var name = BOOST_NAMES[b.level] || 'OFF', pct = Math.round(p * 100) + '%';
+    var text = b.block ? 'BOOST  ·  ' + b.block
+             : !b.level ? 'BOOST OFF  ·  ' + b.spare.toFixed(1) + ' MW spare  ·  Shift+B'
+             : b.sent > 0 ? 'BOOST ' + name + ' · ' + b.sent.toFixed(1) + ' MW sent of ' + b.spare.toFixed(1) + ' spare · ' + pct
+             : 'BOOST ' + name + '  ·  survey off, ' + b.spare.toFixed(1) + ' MW spare';
+    return {
+      level: b.level, p: p, text: text,
+      line: b.spare.toFixed(1) + ' MW spare, ' + b.sent.toFixed(1) + ' MW sent' +
+            (b.sent > 0 ? ', ' + pct + ' chance for each cell beside the swath'
+                        : b.level && pw > 0 ? ', would be ' + Math.round(pw * 100) + '%' : ''),
+      why: b.why || ''
+    };
+  }
+
+  /* Mark the swath around one sub-ship direction (unit, world frame).
+   *
+   * `boost` (2027-01-01, above), when given, is { p, tab, wOut }: the
+   * chance, the world's table (boostTable), and the band's outer edge
+   * (boostReach; twice the swath when not stated). Without it this is what
+   * it was before the boost existed, cell for cell - the suite pins that
+   * (surveyboost.test.js) - and a set cell is still skipped before anything
+   * is asked of it, boosted or not, because set is set. */
+  function markAt(cells, fr, dirW, tAt, rotPeriod, w, boost) {
     var turn = fr.turn;
     if (rotPeriod) turn += 2 * Math.PI * (tAt - fr.t) / rotPeriod;
     var x = dot(dirW, fr.e1), y = dot(dirW, fr.e2), z = dot(dirW, fr.n);
@@ -964,11 +1174,19 @@
      * could run diagonally between centres 15 degrees apart and leave a
      * chequerboard of holes it had plainly flown over. */
     var cw = Math.cos(w + CELL_PAD), any = 0;
+    var bp = boost && boost.p > 0 && boost.tab ? boost.p : 0, bu = bp ? boost.tab.u : null;
     /* Row by row: only the rows the cap reaches, and in each only the
      * columns it can reach. At a degree a cell the whole-grid scan this
      * used to be would be 225 times dearer; the test on each cell it does
      * visit is still the exact one, so the cap is the same cap. */
     var rad = w + CELL_PAD, rowH = Math.PI / LAT_BINS, colW = 2 * Math.PI / LON_BINS;
+    /* Boosted, the rows and columns walked are the outer band's, and cwR
+     * is its edge. Unboosted cwR IS cw, and nothing below has changed. */
+    var cwR = cw;
+    if (bp) {
+      rad = Math.min(Math.PI, Math.max(w, boost.wOut > 0 ? boost.wOut : 2 * w) + CELL_PAD);
+      cwR = Math.cos(rad);
+    }
     var sinS = Math.max(-1, Math.min(1, z)), latS = Math.asin(sinS);
     var cosS = Math.sqrt(Math.max(0, 1 - sinS * sinS)), lonS = Math.atan2(by, bx);
     var r0 = Math.max(0, Math.floor((latS - rad + Math.PI / 2) / rowH));
@@ -976,10 +1194,10 @@
     for (var la = r0; la <= r1; la++) {
       var sinC = ROW_SIN[la], cosC = ROW_COS[la], full = false, half = 0;
       if (cosS < 1e-6 || cosC < 1e-6) {
-        if (sinC * sinS < cw) continue;
+        if (sinC * sinS < cwR) continue;
         full = true;
       } else {
-        var q = (cw - sinC * sinS) / (cosC * cosS);
+        var q = (cwR - sinC * sinS) / (cosC * cosS);
         if (q > 1) continue;
         if (q <= -1) full = true; else half = Math.acos(q) / colW + 1.5;
       }
@@ -989,8 +1207,9 @@
       for (var k = 0; k < nCol; k++) {
         var lo = ((start + k) % LON_BINS + LON_BINS) % LON_BINS, i = la * LON_BINS + lo;
         if (cells[i]) continue;
-        var cc = CELL_CENTRES[i];
-        if (cc[0] * bx + cc[1] * by + cc[2] * z >= cw) { cells[i] = 1; any++; }
+        var cc = CELL_CENTRES[i], dc = cc[0] * bx + cc[1] * by + cc[2] * z;
+        /* In the swath; or, boosted, in the band with a number under p. */
+        if (dc >= cw || (bp && dc >= cwR && bu[i] < bp)) { cells[i] = 1; any++; }
       }
     }
     return any;
@@ -1189,8 +1408,10 @@
   }
   function keyOf(G, id) { return ((G.here && G.here.id) || 'sys') + ':' + id; }
 
-  /* One frame of surveying. Returns a list of messages (milestones). */
-  function step(G, sys, t, dt) {
+  /* One frame of surveying. Returns a list of messages (milestones).
+   * `opts.boostP` (2027-01-01) states the boost's chance outright, for the
+   * measuring tool and the suite; the game never passes it. */
+  function step(G, sys, t, dt, opts) {
     var msgs = [];
     var lvl = level(G.ship), hasMag = magLevel(G.ship);
     /* RUNNING DARK (2026-11-12). An array that cannot account for its
@@ -1263,12 +1484,25 @@
       var period = body.rotation && body.rotation.period;
       var w = swathAt(body.radius, r, lvl);
       var dir = scale(rel, 1 / r);
-      var gained = cells ? markAt(cells, fr, dir, t, period, w) : 0;
-      if (cellsM) gainedM += markAt(cellsM, fr, dir, t, period, w);
-      if (cellsF) gainedF += markAt(cellsF, fr, dir, t, period, w);
-      if (cells2) gained2 += markAt(cells2, fr, dir, t, period, w);
       var wW = cellsW ? Math.max(0.025, Math.min(0.9, swathAt(body.radius, r, 0) * MET_SWATH[met])) : 0;
-      if (cellsW) { gainedW += markAt(cellsWs, fr, dir, t, period, wW); markAt(cellsW, fr, dir, t, period, wW); }
+      /* THE POWER BOOST (2027-01-01, above markAt): one chance for the
+       * frame, from what the ship is sending, and one table per instrument
+       * family - the three ore arrays share theirs, the sounder's two share
+       * theirs. No boost, no tables, and every markAt below is the call it
+       * always was (an undefined last argument). */
+      var bP = opts && typeof opts.boostP === 'number' ? opts.boostP : boostOf(G.ship);
+      var bstO, bstM, bstW;
+      if (bP > 0) {
+        var wOut = boostReach(w, body.radius, r);
+        if (cells) bstO = { p: bP, tab: boostTable(boostTag(sys, body, 'ore')), wOut: wOut };
+        if (cellsM) bstM = { p: bP, tab: boostTable(boostTag(sys, body, 'mag')), wOut: wOut };
+        if (cellsW) bstW = { p: bP, tab: boostTable(boostTag(sys, body, 'met')), wOut: boostReach(wW, body.radius, r) };
+      }
+      var gained = cells ? markAt(cells, fr, dir, t, period, w, bstO) : 0;
+      if (cellsM) gainedM += markAt(cellsM, fr, dir, t, period, w, bstM);
+      if (cellsF) gainedF += markAt(cellsF, fr, dir, t, period, w, bstO);
+      if (cells2) gained2 += markAt(cells2, fr, dir, t, period, w, bstO);
+      if (cellsW) { gainedW += markAt(cellsWs, fr, dir, t, period, wW, bstW); markAt(cellsW, fr, dir, t, period, wW, bstW); }
       /* THE ARC SWEPT THIS FRAME, walked back from here. */
       if (hl > 1e-12 && dt > 0) {
         var omega = hl / (r * r), sweep = omega * dt;
@@ -1277,11 +1511,11 @@
         for (var s2 = 1; s2 <= n; s2++) {
           var back = Math.min(sweep, s2 * stepA);
           var dBack = rotate(dir, k, -back), tBack = t - back / omega;
-          if (cells) gained += markAt(cells, fr, dBack, tBack, period, w);
-          if (cellsM) gainedM += markAt(cellsM, fr, dBack, tBack, period, w);
-          if (cellsF) gainedF += markAt(cellsF, fr, dBack, tBack, period, w);
-          if (cells2) gained2 += markAt(cells2, fr, dBack, tBack, period, w);
-          if (cellsW) { gainedW += markAt(cellsWs, fr, dBack, tBack, period, wW); markAt(cellsW, fr, dBack, tBack, period, wW); }
+          if (cells) gained += markAt(cells, fr, dBack, tBack, period, w, bstO);
+          if (cellsM) gainedM += markAt(cellsM, fr, dBack, tBack, period, w, bstM);
+          if (cellsF) gainedF += markAt(cellsF, fr, dBack, tBack, period, w, bstO);
+          if (cells2) gained2 += markAt(cells2, fr, dBack, tBack, period, w, bstO);
+          if (cellsW) { gainedW += markAt(cellsWs, fr, dBack, tBack, period, wW, bstW); markAt(cellsW, fr, dBack, tBack, period, wW, bstW); }
         }
       }
       if (gainedW) {
@@ -1887,6 +2121,8 @@
     step: step, level: level, quietArray: quietArray, keyOf: keyOf, targetFor: targetFor,
     cellsOf: cellsOf, coverageOf: coverageOf, packCells: packCells, markAt: markAt, spinFrame: spinFrame,
     swathAt: swathAt, WIDE_GRADE: WIDE_GRADE, WIDE_MUL: WIDE_MUL,
+    BOOST_K: BOOST_K, BOOST_CAP: BOOST_CAP, BOOST_NAMES: BOOST_NAMES, boostChance: boostChance, boostReach: boostReach,
+    boostTable: boostTable, boostTag: boostTag, boostOf: boostOf, boostWords: boostWords,
     BUY_RATE: BUY_RATE, RAISE: RAISE, sysOf: sysOf,
     value: value, saleable: saleable, sell: sell, ageFactor: ageFactor,
     arrayCov: arrayCov, meanT: meanT, migrateRec: migrateRec, CELL_PAD: CELL_PAD,
