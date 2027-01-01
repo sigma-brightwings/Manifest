@@ -13224,6 +13224,66 @@
     }
     return false;
   }
+  /* ---- THE WAY OFF THE STAND (2026-12-31) --------------------------------
+   * On foot in a berth, the way to the concourse was a small shed alone in
+   * the middle of the bay with the whole station behind its door. Astra's
+   * design: a covered walkway to the station and a lift, both.
+   *
+   * MEASURED FIRST (doctrine 6). The shed was put there because there is no
+   * wall ASTERN of most berths. There is one on the beam: 54 m off the park
+   * point at a ring, 75 to 78 at a spine, 80 to 125 at a cylinder, 150 at a
+   * skimmer. So a berth whose wall is close, and flat enough to build
+   * against, has a walkway to it; any other has a lift (walk.js bayFitQuads).
+   * That wall is beside her forward half: astern of the middle most bays are
+   * open to the station's own hollow. So it leaves the stand wherever along
+   * the beam is the least to walk from her stern.
+   *
+   * This is the measure of it, here because both halves need it: the stand
+   * opens its kerb for the walkway and main.js standFit lays it.
+   * { side: +1 along the stand's r, -1 the other way; at: metres along f;
+   *   wall: metres from the stand's middle to the nearest of the wall;
+   *   deep: how much further its furthest is }, or null. */
+  var WAY_HALF_M = 1.7;        // m: half the walkway's width
+  var WAY_APRON_M = 4.2;       // m: its middle, at least this far in from the plate's ends
+  var WAY_FWD_M = 20;          // m: no further forward than this; past it the lift is the shorter way
+  var WAY_MIN_M = 9, WAY_MAX_M = 50;   // m of clear run from the kerb to the wall
+  var WAY_DEEP_M = 3;          // m: how uneven a wall may be to be built against
+  function standWay(role, k, o, f, r, top, halfA, padB, kerbW, U) {
+    if (Math.abs(f[2]) > 0.05) return null;
+    var end = halfA / U - WAY_APRON_M, from = (padB + kerbW) / U + 0.2, run = WAY_MAX_M + WAY_DEEP_M + 1, list = [];
+    function cast(side, a, h) {
+      var P = function (b) { return [o[0] + (f[0] * a + r[0] * side * b) * U, o[1] + (f[1] * a + r[1] * side * b) * U, top + h * U]; };
+      var hit = portSegmentHit(role, P(from), P(from + run));
+      return hit ? from + hit.t * run : Infinity;
+    }
+    function span(ds) {
+      var near = Math.min.apply(null, ds), far = Math.max.apply(null, ds);
+      return near - from >= WAY_MIN_M && near - from <= WAY_MAX_M && far - near <= WAY_DEEP_M ? { wall: near, deep: far - near } : null;
+    }
+    /* One line of casts down each beam, then the whole face of the lock at
+     * the place with the least walk from her stern, or the next least. */
+    [-1, 1].forEach(function (side) {
+      var line = [], n = Math.floor((end + 6) / 2);
+      for (var i = -n; i <= n; i++) line.push(cast(side, i * 2, 2));
+      for (var c = 3; c < line.length - 3; c++) {
+        var a = (c - n) * 2, sp = a >= -end && a <= WAY_FWD_M ? span(line.slice(c - 3, c + 4)) : null;
+        if (sp) list.push({ side: side, at: a, walk: a + sp.wall });
+      }
+    });
+    list.sort(function (p, q) { return p.walk - q.walk || p.side - q.side; });
+    for (var t = 0; t < list.length && t < 10; t++) {
+      var ds = [];
+      [-6, -4, -1.7, 0, 1.7, 4, 6].forEach(function (da) {
+        [0.4, 2, 3.4, 4.8].forEach(function (h) { ds.push(cast(list[t].side, list[t].at + da, h)); });
+      });
+      var ok = span(ds), clear = true;
+      /* And nothing out from the wall where the berth's sign stands on the
+       * lock's roof, which is wider than the lock. */
+      [-7, -3.5, 0, 3.5, 7].forEach(function (da) { [6.5, 9].forEach(function (h) { if (ok && cast(list[t].side, list[t].at + da, h) < ok.wall - 3.5) clear = false; }); });
+      if (ok && clear) return { side: list[t].side, at: list[t].at, wall: ok.wall, deep: ok.deep };
+    }
+    return null;
+  }
   /* A flat piece of the station's own wall to hang a bay's gallery, boards
    * and lift shafts on, `half` of it either side of the middle, or null. Cast
    * at from the stand with this bay's doors open, everywhere the pieces go:
@@ -13432,8 +13492,15 @@
     var kerbH = 0.05 * L, kerbW = 0.05 * L;
     pushBox(m, o, f, r, u,  padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
     pushBox(m, o, f, r, u, -padA, 0, barC + kerbH, kerbW, padB, kerbH, KERB);
-    pushBox(m, o, f, r, u, 0,  padB, barC + kerbH, padA, kerbW, kerbH, KERB);
-    pushBox(m, o, f, r, u, 0, -padB, barC + kerbH, padA, kerbW, kerbH, KERB);
+    /* Where a covered walkway leaves the stand (standWay), its kerb is open
+     * the width of it: the kerb is two and a half metres tall. */
+    var way = padOf || steep ? null : standWay(role, k, o, f, r, deck + lift + padC + padT, padA - kerbW, padB, kerbW, M2U / 1000);
+    for (var ks = -1; ks <= 1; ks += 2) {
+      if (!way || way.side !== ks) { pushBox(m, o, f, r, u, 0, ks * padB, barC + kerbH, padA, kerbW, kerbH, KERB); continue; }
+      var g0 = (way.at - WAY_HALF_M - 0.15) * M2U / 1000, g1 = (way.at + WAY_HALF_M + 0.15) * M2U / 1000;   // metres, in the model's units
+      pushBox(m, o, f, r, u, (g0 - padA) / 2, ks * padB, barC + kerbH, (g0 + padA) / 2, kerbW, kerbH, KERB);
+      pushBox(m, o, f, r, u, (g1 + padA) / 2, ks * padB, barC + kerbH, (padA - g1) / 2, kerbW, kerbH, KERB);
+    }
     /* THE STAND, FOR WHOEVER WALKS ON IT (2026-12-21, main.js bayFit): its
      * middle, its two level axes and its half-extents in the model's own
      * units, the kerb's half-width, how tall the kerb stands over the
@@ -13441,12 +13508,13 @@
      * (standTopKm is this same sum). On foot the berth is this plate
      * inside this kerb; nothing about it is measured a second time. */
     m.stand = { o: [o[0], o[1], o[2] + padC + padT], f: f, r: r, a: padA, b: padB, kerb: kerbW,
-                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf };
+                kerbTop: barC + kerbH * 2 - (padC + padT), level: !!padOf, way: way };
 
     /* Hazard bars along the kerbs, which is what tells you which way round
      * the stand is before you can read anything on it. */
     for (var s = -1; s <= 1; s += 2) {
       for (var j = 0; j < 9; j++) {
+        if (way && way.side === s && Math.abs((j - 4) * (padA / 4.6) - way.at * M2U / 1000) < padA / 11 + WAY_HALF_M * M2U / 1000) continue;
         pushBox(m, o, f, r, u,
                 (j - 4) * (padA / 4.6), s * padB, barC + kerbH * 2.02,
                 padA / 11, kerbW, kerbH * 0.35, j % 2 ? DARK : MARK);
@@ -25701,7 +25769,7 @@
     drawStationModel: drawStationModel,
     drawSeaCity: drawSeaCity, seaCityMesh: seaCityMesh, drawSeaDomes: drawSeaDomes, seaPlatformMesh: seaPlatformMesh, seaPetalMesh: seaPetalMesh, seaPosts: seaPosts,
     seaDomeUse: seaDomeUse, SEA_DOME_FULL: SEA_DOME_FULL, SEA_DRUM_KM: SEA_DRUM_KM, SEA_PETALS: SEA_PETALS, SEA_PETAL_OPEN: SEA_PETAL_OPEN, SEA_MESH_SCALE: SEA_MESH_SCALE,
-    berthDressing: berthDressing, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
+    berthDressing: berthDressing, WAY_HALF_M: WAY_HALF_M, standsOf: standsOf, standAway: standAway, berthAds: berthAds, adSlot: adSlot,
     ADS: ADS, AD_SECONDS: AD_SECONDS,
     drawPortDressing: drawPortDressing,
     drawStationLights: drawStationLights,
