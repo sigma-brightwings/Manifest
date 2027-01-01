@@ -3799,6 +3799,10 @@
       }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
+        /* A yard window left set behind the board is put away before the
+         * board's key is read (the review, 2026-12-31): 'Walk it' is one
+         * of those keys, and the walk view would draw the window. */
+        if (G.yard && !yardMayStay()) closeYard();
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
         global.Designer.key(G, e.key, e);
         return;
@@ -4895,6 +4899,10 @@
        * while the window is up a move is nothing else's - not a camera
        * drag, not the stick. G.cursor would not do: it follows the mouse
        * only while left Alt is held. */
+      /* Not when it may not stay (the review, 2026-12-31): a window left
+       * set behind the ship designer took every pointer move here, and
+       * the designer, asked two lines below, never heard one. */
+      if (G.yard && !yardMayStay()) closeYard();
       if (G.yard) {
         var yr = canvas.getBoundingClientRect();
         G.yard.px = e.clientX - yr.left; G.yard.py = e.clientY - yr.top; G.yard.moved = true;
@@ -8952,7 +8960,10 @@
   }
 
   function yardMayStay() {
-    return !!(G.yard && G.yard.port && G.ship && G.ship.docked === G.yard.port.id && !G.hyper && !G.market && !G.analyser);
+    /* Nor behind the ship designer (the review, 2026-12-31): the board has
+     * the whole screen and its own keys. The HULLS row that opens it puts
+     * the window away itself; this is for any other road to the board. */
+    return !!(G.yard && G.yard.port && G.ship && G.ship.docked === G.yard.port.id && !G.hyper && !G.market && !G.analyser && !G.designer);
   }
 
   /* Escape with no card open, and B again, close it; everything else is
@@ -23589,7 +23600,10 @@
     if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
                                  : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
                                  : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
-    if (G.message && performance.now() < G.messageUntil) {
+    /* Not under the yard's window (2026-12-31, the review): the window is
+     * opaque and stands on this line's place, so it says the line itself
+     * (Screens.drawYardWindow, WHAT THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
       ctx.fillStyle = 'rgba(6,16,22,0.85)';
@@ -30060,8 +30074,14 @@
       ctx.restore();
     }
 
-    /* --- transient message, sat just above the deck --- */
-    if (G.message && performance.now() < G.messageUntil) {
+    /* --- transient message, sat just above the deck ---
+     * Not under the yard's window (2026-12-31, the review). It was printed
+     * here and the window, drawn after and opaque, painted over it at
+     * every size measured: every refusal and reply the yard gave went
+     * unseen (the market is short enough to leave the line showing). The
+     * window draws it now, inside itself (Screens.drawYardWindow, WHAT
+     * THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.save();
       ctx.font = 'bold 14px ui-monospace, monospace';
       var tw = ctx.measureText(G.message).width;

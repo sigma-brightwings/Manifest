@@ -23,6 +23,13 @@
  *     is whole on the card.
  *
  * Whether its text overlaps is test/textoverlap.test.js's business.
+ *
+ * And what the review of 2026-12-31 found by pressing keys at it (sections
+ * 9 to 13): the ship designer opens with the window put away; the cursor
+ * is a row and not a number, and Enter presses only a row the player
+ * chose; what the yard says is drawn in the window, where it can be read;
+ * no text of the window's leaves the window; and the window is drawn on
+ * foot, where the counters open it.
  */
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -34,6 +41,11 @@ function ok(n, c, d) {
   else { fail++; console.log('  FAIL  ' + n + (d !== undefined ? '   ' + d : '')); }
 }
 H.boxes = true;
+/* The window's own text is marked (zone 'yard'), so a check can ask where
+ * the WINDOW printed and not where the page behind it did. main.js calls
+ * it through global.Screens at the call, so standing round it works. */
+var yardDraw0 = Sc.drawYardWindow, yardDraws = 0;
+Sc.drawYardWindow = function () { yardDraws++; H.zone = 'yard'; try { return yardDraw0.apply(this, arguments); } finally { H.zone = null; } };
 H.start(); G.tutorial = null;
 for (var i = 0; i < 4; i++) H.frame(200);
 
@@ -229,16 +241,68 @@ ok('nor does the ship page get Tab', G.shipTab === 'ordnance' && G.yardTab === '
 G.yardTab = 'buy'; H.frame(16);
 lay = Sc.yardLayout();
 var tab0 = G.shipTab, inv0 = G.invSel;
-click(3, 3); H.frame(16);
-ok('a click outside the window lands on nothing and leaves it up', !!G.yard && G.panel === shipPanel && G.shipTab === tab0);
+/* A CLICK OUTSIDE THE WINDOW (rewritten 2026-12-31, the review). This
+ * clicked (3, 3), where the F5 page has no hotspot: it passed with the
+ * whole-screen catcher taken out of drawYardWindow, and with it out 17 of
+ * the page's 19 hotspots outside the window acted (tabs turned, the icon
+ * bar changed the page). So: every hotspot the page and the icon bar have
+ * with the window shut, that lies clear of the window and its card and on
+ * the screen, is clicked with the window up, and nothing may change. */
+function underState() { return JSON.stringify([G.panel, G.shipTab, !!G.yard, G.yardTab, !!G.showHelp, !!G.showCatalogue, !!G.menu, !!G.market, !!G.analyser, G.invSel, G.viewMode]); }
+[[1440, 900], [760, 640]].forEach(function (d) {
+  G.closeYard(); size(d[0], d[1]); G.panel = shipPanel; G.shipTab = 'status'; H.frame(16); H.frame(16);
+  var pageHots = G.hotspots.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h, hint: h.hint }; });
+  /* (They are live with the window shut: the premise of the check.) */
+  var live = 0;
+  pageHots.forEach(function (h) {
+    var cx = h.x + h.w / 2, cy = h.y + h.h / 2;
+    if (cx < 0 || cx >= d[0] || cy < 0 || cy >= d[1] || !h.hint || /OUTFITTING/.test(h.hint)) return;
+    var b = underState(); click(cx, cy); H.frame(16);
+    if (underState() !== b) live++;
+    G.menu = null; G.market = null; G.analyser = null; G.showHelp = false; G.showCatalogue = false; G.closeYard(); G.panel = shipPanel; G.shipTab = 'status'; H.frame(16);
+  });
+  G.openYard('buy'); H.frame(16); H.frame(16);
+  var L = Sc.yardLayout();
+  function inRect(px, py, r) { return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h; }
+  var outside = pageHots.filter(function (h) {
+    var cx = h.x + h.w / 2, cy = h.y + h.h / 2;
+    return cx >= 0 && cx < d[0] && cy >= 0 && cy < d[1] && !inRect(cx, cy, L.win) && !inRect(cx, cy, L.card);
+  });
+  var acted = [];
+  outside.forEach(function (h) {
+    var b = underState(); click(h.x + h.w / 2, h.y + h.h / 2); H.frame(16);
+    if (underState() !== b) {
+      acted.push(String(h.hint));
+      G.menu = null; G.market = null; G.analyser = null; G.showHelp = false; G.showCatalogue = false; G.panel = shipPanel; G.shipTab = 'status';
+      if (!G.yard) G.openYard('buy');
+      H.frame(16);
+    }
+  });
+  ok(d.join('x') + ': (the page under it has hotspots clear of the window, live when it is shut)', outside.length >= 5 && live >= 3, outside.length + ' clear of it, ' + live + ' that act with it shut');
+  ok(d.join('x') + ': a click on any of them with the window up does nothing and leaves it up', acted.length === 0 && !!G.yard, acted.length + ' acted: ' + acted.slice(0, 4).join(' / '));
+});
+size(1440, 900); G.closeYard(); G.panel = shipPanel; G.shipTab = 'ordnance'; G.openYard('buy'); H.frame(16); H.frame(16);
+lay = Sc.yardLayout(); tab0 = G.shipTab; inv0 = G.invSel;
 click(lay.win.x + lay.win.w - 40, lay.win.y + lay.win.h - 4); H.frame(16);
 ok('a click on the window\'s own edge is the window\'s', !!G.yard && G.panel === shipPanel && G.invSel === inv0);
 var sc0 = G.yardScroll;
 ev('wheel', lay.list.x + 30, lay.list.y + 30, { deltaY: 120 }); H.frame(16);
 ok('the wheel over the list turns the list', Sc.yardRows().length > lay.perPage ? G.yardScroll > sc0 : G.yardScroll === sc0, sc0 + ' -> ' + G.yardScroll);
-var zoom0 = JSON.stringify([G.cam && G.cam.dist, G.fov, G.zoom]);
-ev('wheel', 3, 3, { deltaY: 120 });
-ok('and the wheel anywhere else is nobody\'s', JSON.stringify([G.cam && G.cam.dist, G.fov, G.zoom]) === zoom0);
+/* THE WHEEL ANYWHERE ELSE (rewritten 2026-12-31, the review). This read
+ * G.cam.dist, G.fov and G.zoom, and the wheel changes none of the three
+ * from the seat: it passed with the wheel let through to the camera. The
+ * view is whatever the wheel moves with the window shut, found by rolling
+ * it there first. */
+function view() { return JSON.stringify([G.cam, G.cockpitFov, G.fov, G.zoom]); }
+var hadYard = { tab: G.yardTab, scroll: G.yardScroll };
+G.closeYard(); H.frame(16);
+var v0 = view(); ev('wheel', 3, 3, { deltaY: 240 }); var wheelMoves = view() !== v0;
+ev('wheel', 3, 3, { deltaY: -240 });
+G.openYard(hadYard.tab); H.frame(16); G.yardScroll = hadYard.scroll; H.frame(16);
+ok('(with the window shut the wheel there zooms the view)', wheelMoves);
+var zoom0 = view();
+ev('wheel', 3, 3, { deltaY: 240 });
+ok('and the wheel anywhere else is nobody\'s: the view behind does not zoom', view() === zoom0);
 var close = G.hotspots.filter(function (h) { return h.hint === 'close the yard'; })[0];
 ok('it has a close box', !!close);
 if (close) click(close.x + 3, close.y + 3);
@@ -355,6 +419,260 @@ H.key('ArrowDown'); H.frame(16); H.frame(16);
 ok('and at rest it does not take the cursor back from the keys', G.yard.sel === lay.first + 3, String(G.yard.sel));
 
 G.closeYard();
+
+console.log('\n9. the ship designer opens with the window put away');
+/* The review, 2026-12-31: DESIGN YOUR OWN opened the designer and left
+ * G.yard set. main.js's pointer-move branch for the window returned before
+ * the designer heard the pointer, so a drag panned nothing and no piece
+ * could be moved; and 'Walk it' from the board walked the plan under a
+ * yard window that took every key. */
+if (shipyard && global.YardDesign && global.Designer) {
+  size(1440, 900); dockAt(shipyard); G.closeYard(); G.openYard('hull'); H.frame(16); H.frame(16);
+  var dz = -1; Sc.yardRows().forEach(function (r, k) { if (dz < 0 && /^DESIGN YOUR OWN/.test(r.label)) dz = k; });
+  ok('(HULLS at a shipyard has DESIGN YOUR OWN, and it can be pressed)', dz >= 0 && !Sc.yardRows()[dz].disabled, dz >= 0 ? Sc.yardRows()[dz].label + ' | ' + Sc.yardRows()[dz].sub : 'no such row');
+  G.yard.sel = dz; G.yard.follow = true; H.frame(16);
+  H.key('Enter'); H.frame(16);
+  ok('Enter on it opens the designer', !!G.designer);
+  ok('and the yard\'s window is put away', !G.yard);
+  if (G.designer) {
+    var dd = G.designer; dd.page = null; dd.ask = null; H.frame(16);
+    var cam0 = JSON.stringify([dd.cam.x, dd.cam.z]);
+    ev('mousedown', 800, 450, { button: 2, buttons: 2 }); ev('mousemove', 700, 380, { button: 2, buttons: 2 });
+    var cam1 = JSON.stringify([dd.cam.x, dd.cam.z]);
+    ev('mouseup', 700, 380, { button: 2 }); H.frame(16);
+    ok('the designer hears the pointer: a right-drag pans the drawing', cam1 !== cam0, cam0 + ' -> ' + cam1);
+    /* Any other road to the board: a window set behind it does not stay. */
+    G.yard = { port: shipyard, sel: 0, tab: 'hull' };
+    ev('mousemove', 690, 370, { buttons: 0 });
+    ok('a window found behind the designer is put away by the next pointer move, not obeyed', !G.yard);
+    G.yard = { port: shipyard, sel: 0, tab: 'hull' };
+    H.key('ArrowDown');
+    ok('or by the next key', !G.yard);
+    global.Designer.close(G); G.walk = null; H.frame(16);
+  }
+  G.closeYard();
+} else ok('(no shipyard or no designer in this build)', true);
+
+console.log('\n10. the cursor is a row, and Enter presses only a row you chose');
+/* The review, 2026-12-31. Row 0 on every tab is a one-press spend (REPAIR
+ * HULL, PAY OFF BOUNTY, BRIBE THE HARBOURMASTER) and the window opened
+ * with the cursor on it: B then Enter from the docked cockpit paid the
+ * bribe. And the cursor was an index: a press that changed the list left
+ * it on whatever slid under, live. */
+size(1440, 900); dockAt(home); G.closeYard(); G.panel = 0; H.frame(16);
+G.ship.credits = 500000; G.ship.hullHp = G.ship.hullMax - 10;
+forget(); H.key('b'); H.frame(16);
+var first = Sc.yardRows()[G.yard.sel];
+ok('(a hurt hull: the window opens with the cursor on REPAIR HULL, which can be pressed)', G.yard.sel === 0 && /^REPAIR HULL/.test(first.label) && !first.disabled, first.label);
+var purse = G.ship.credits, hp = G.ship.hullHp;
+H.key('Enter'); H.frame(16);
+ok('B then Enter spends nothing and repairs nothing', G.ship.credits === purse && G.ship.hullHp === hp, (purse - G.ship.credits) + ' cr spent');
+ok('it says which row the cursor is on, and that Enter again chooses it', said(/REPAIR HULL/) && said(/Enter again/), lastSaid());
+forget(); H.key('Enter'); H.frame(16);
+ok('the second Enter is the press: the hull is repaired and paid for', G.ship.hullHp === G.ship.hullMax && G.ship.credits < purse && said(/Hull repaired/), lastSaid());
+var under = Sc.yardRows()[G.yard.sel];
+ok('(REPAIR HULL has left the list, and another live row stands where the cursor is)', !!under && !/^REPAIR HULL/.test(under.label), under && under.label);
+purse = G.ship.credits; forget();
+H.key('Enter'); H.frame(16);
+ok('Enter again does not press the row that slid under the cursor', G.ship.credits === purse, (purse - G.ship.credits) + ' cr spent on ' + (under && under.label));
+ok('it says where the cursor now is instead', !!under && (under.disabled || (said(/Enter again/) && flat(lastSaid()).indexOf(flat(under.label)) >= 0)), lastSaid());
+G.closeYard();
+/* An arrow is a choosing. */
+G.ship.hullHp = G.ship.hullMax - 10; purse = G.ship.credits;
+H.key('b'); H.frame(16); H.key('ArrowDown'); H.key('ArrowUp'); forget(); H.key('Enter'); H.frame(16);
+ok('a row the arrows put the cursor on is pressed by the first Enter', G.ship.hullHp === G.ship.hullMax && G.ship.credits < purse, lastSaid());
+G.closeYard();
+/* A turned tab is not. */
+G.ship.hullHp = G.ship.hullMax - 10; purse = G.ship.credits;
+G.openYard('fit'); H.frame(16); H.key('ArrowDown'); H.key('ArrowRight'); H.frame(16);
+forget(); H.key('Enter'); H.frame(16);
+ok('the top of a tab just turned to is not chosen: Enter spends nothing', G.yardTab === 'buy' && G.yard.sel === 0 && G.ship.credits === purse && G.ship.hullHp < G.ship.hullMax && said(/Enter again/), G.yardTab + ' // ' + lastSaid());
+G.ship.hullHp = G.ship.hullMax; G.closeYard();
+/* The pointer moving onto a row chooses it, and a click acts at once. */
+G.openYard('buy'); H.frame(16); H.frame(16);
+rows = Sc.yardRows(); eq = -1;
+rows.forEach(function (r, k) {
+  var m = /^(.+?) — \d+ cr/.exec(r.label);
+  if (eq < 0 && m && !r.disabled) for (var id in Combat.EQUIPMENT) if (Combat.EQUIPMENT[id].name.toUpperCase() === m[1]) eq = k;
+});
+H.key('Home'); for (var dn = 0; dn < eq; dn++) H.key('ArrowDown');
+H.frame(16);
+var chosen = Sc.yardRows()[G.yard.sel].label;
+ok('(the arrows have the cursor on an equipment row)', eq > 0 && G.yard.sel === eq, chosen);
+/* A ROW ADDED ABOVE IT: the cursor goes with its row. */
+G.ship.hullHp = G.ship.hullMax - 10; H.frame(16);
+ok('a row added above the cursor moves the cursor with its row', G.yard.sel === eq + 1 && Sc.yardRows()[G.yard.sel].label === chosen, G.yard.sel + ': ' + Sc.yardRows()[G.yard.sel].label);
+purse = G.ship.credits; H.key('Enter'); H.frame(16);
+ok('and it is still the row chosen: Enter opens its card, and the hull is not repaired by it', !!G.yardItem && G.ship.hullHp < G.ship.hullMax && G.ship.credits === purse, String(G.yardItem));
+G.yardItem = null; G.ship.hullHp = G.ship.hullMax; H.frame(16);
+ok('taken away again, the cursor comes back with its row', G.yard.sel === eq && Sc.yardRows()[G.yard.sel].label === chosen, String(G.yard.sel));
+/* A click on a row acts at once, as it always did. */
+var spot2 = G.hotspots.filter(function (h) { return (h.hint || '').indexOf(chosen) === 0; })[0];
+G.closeYard(); G.openYard('buy'); H.frame(16); G.yardScroll = Math.max(0, eq - 2); H.frame(16); H.frame(16);
+spot2 = G.hotspots.filter(function (h) { return (h.hint || '').indexOf(chosen) === 0; })[0];
+if (spot2) click(spot2.x + 6, spot2.y + 6);
+H.frame(16);
+ok('a click on a row still acts at once, on a window just opened', !!spot2 && !!G.yardItem, String(G.yardItem));
+G.yardItem = null; G.closeYard();
+/* THE TWINS: the same label on two rows, and the first one's press takes
+ * its rows away so the second slides into its place. Two fleet ships each
+ * have SELL rows; here it is made with the least machinery, two hands for
+ * hire, by standing a list of rows under the window's own cursor code. */
+(function () {
+  G.openYard('fit'); H.frame(16);
+  var real = Sc.yardRows, pressed = [];
+  ok('the window hands out its cursor rule for a list', typeof Sc.yardHoldCursor === 'function');
+  if (typeof Sc.yardHoldCursor !== 'function') { G.closeYard(); return; }
+  function mk(names) { return names.map(function (nm) { return { label: nm, sub: '', disabled: false, fn: function () { pressed.push(nm); } }; }); }
+  var yd = { sel: 0, tab: G.yardTab };
+  var a = mk(['ALDER', '   SELL HER', '   HER RUNS', 'BIRCH', '   SELL HER', '   HER RUNS']);
+  Sc.yardHoldCursor(yd, a);
+  ok('a list just met: the cursor rests at the top, not chosen', yd.sel === 0 && yd.armed === false);
+  yd.sel = 1; Sc.yardHoldCursor(yd, a);
+  ok('put on the first SELL HER, it is chosen', yd.sel === 1 && yd.armed === true);
+  var b = mk(['BIRCH', '   SELL HER', '   HER RUNS']);
+  Sc.yardHoldCursor(yd, b);
+  ok('the first ship gone and her twin\'s SELL HER under the cursor: the same words, and NOT chosen', yd.sel === 1 && yd.armed === false, 'sel ' + yd.sel + ', armed ' + yd.armed);
+  /* One of its kind is followed; the last row gone is a rest on the new last row. */
+  yd.sel = 3; Sc.yardHoldCursor(yd, a);
+  Sc.yardHoldCursor(yd, mk(['NEW ROW', 'ANOTHER', 'ALDER', '   SELL HER', '   HER RUNS', 'BIRCH', '   SELL HER', '   HER RUNS']));
+  ok('a row that is the only one of its name is followed to its new place, still chosen', yd.sel === 5 && yd.armed === true, 'sel ' + yd.sel);
+  yd.sel = 7; Sc.yardHoldCursor(yd, mk(['NEW ROW', 'ANOTHER', 'ALDER', '   SELL HER', '   HER RUNS', 'BIRCH', '   SELL HER', '   HER RUNS']));
+  Sc.yardHoldCursor(yd, mk(['ALDER', '   ■ STAND HER DOWN']));
+  ok('a list folded under the cursor leaves it on the last row, not chosen', yd.sel === 1 && yd.armed === false, 'sel ' + yd.sel + ', armed ' + yd.armed);
+  /* Figures alone changing is the same row. */
+  var c1 = mk(['TOP', 'MISSILE — 40 cr  (3 aboard)']), c2 = mk(['TOP', 'MISSILE — 40 cr  (4 aboard)']);
+  yd.sel = 0; Sc.yardHoldCursor(yd, c1); yd.sel = 1; Sc.yardHoldCursor(yd, c1); Sc.yardHoldCursor(yd, c2);
+  ok('a label whose figures alone changed, in a list the same length, is the same row', yd.sel === 1 && yd.armed === true);
+  G.closeYard();
+})();
+
+console.log('\n11. what the yard says is drawn in the window');
+/* The review, 2026-12-31: every say() the yard makes was printed by the
+ * HUD above the deck and then painted over by the window, at every size.
+ * The refusals were being given to nobody. They are drawn inside the
+ * window now (Sc.yardLayout().say is where), whole. */
+function sayShown(msg) {
+  var L = Sc.yardLayout();
+  if (!L || !L.say) return { ok: false, why: 'no band' };
+  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'yard' && inside(b, L.say); });
+  var got = flat(bs.map(function (b) { return b.s; }).join(' '));
+  var inWin = L.say.x >= L.win.x && L.say.x + L.say.w <= L.win.x + L.win.w && L.say.y >= L.win.y && L.say.y + L.say.h <= L.win.y + L.win.h;
+  var rowsUnder = (H.textBoxes || []).filter(function (b) { return b.zone === 'yard' && bs.indexOf(b) < 0 && b.x0 < L.say.x + L.say.w && b.x1 > L.say.x && b.y0 < L.say.y + L.say.h && b.y1 > L.say.y; });
+  return { ok: got === flat(msg) && bs.every(function (b) { return b.px >= 12; }), got: got, inWin: inWin, under: rowsUnder.length, band: L.say, L: L };
+}
+[[1440, 900], [1280, 720], [1024, 768], [760, 640]].forEach(function (d) {
+  ['the cockpit', 'F5'].forEach(function (behind) {
+    var tag = d.join('x') + ' over ' + behind;
+    size(d[0], d[1]); dockAt(home); G.closeYard(); G.panel = 0; if (behind === 'F5') H.key('F5');
+    G.ship.credits = 500000; G.message = null;
+    G.openYard('buy'); H.frame(16); H.frame(16);
+    ok(tag + ': (nothing said, no band, and the list has its whole room)', Sc.yardLayout().say === null);
+    var per0 = Sc.yardLayout().perPage;
+    var rr = Sc.yardRows(), deadRow = -1; rr.forEach(function (r, k) { if (deadRow < 0 && r.disabled && r.sub) deadRow = k; });
+    G.yard.sel = deadRow; G.yard.follow = true; H.frame(16); forget(); H.key('Enter'); H.frame(16);
+    var msg = ((G.msgLog || [])[0] || {}).text || '';
+    var sh = sayShown(msg);
+    ok(tag + ': Enter on a row that cannot be pressed: its reason is on the screen, whole, in the window', deadRow >= 0 && !!msg && sh.ok && sh.inWin, '"' + msg.slice(0, 40) + '" drawn as "' + String(sh.got).slice(0, 40) + '" ' + JSON.stringify(sh.band));
+    ok(tag + ': no row is printed under it, and the cursor\'s row is still on the page', sh.ok && sh.under === 0 && sh.L.first <= G.yard.sel && G.yard.sel < sh.L.first + sh.L.perPage && sh.L.perPage < per0, sh.under + ' under; rows ' + sh.L.first + '+' + sh.L.perPage + ' of ' + per0 + ', cursor ' + G.yard.sel);
+    ok(tag + ': and it is printed once, not under the window as well', (H.textBoxes || []).filter(function (b) { return b.zone !== 'yard' && msg && b.s.indexOf(msg.slice(0, 12)) === 0; }).length === 0);
+    /* The longest thing it says: a dark port's reason. */
+    home.dark = true; G.closeYard(); forget(); G.openYard('buy'); H.frame(16); H.frame(16);
+    var dmsg = ((G.msgLog || [])[0] || {}).text || '';
+    var ds = sayShown(dmsg);
+    ok(tag + ': a dark port\'s reason, said as it opens, is on the screen whole', /DARK/.test(dmsg) && ds.ok && ds.inWin && ds.under === 0, '"' + String(ds.got).slice(0, 60) + '" ' + JSON.stringify(ds.band));
+    home.dark = false; G.closeYard(); G.message = null;
+    /* From an open card. */
+    G.openYard('buy'); H.frame(16); H.frame(16);
+    var it = null; Sc.yardRows().forEach(function (r) { var m = /^eq_(.+)$/.exec(r.icon || ''); if (!it && m && Combat.EQUIPMENT[m[1]]) it = m[1]; });
+    G.ship.credits = 0; G.yardItem = it; H.frame(16); H.frame(16); forget(); H.key('Enter'); H.frame(16);
+    var cmsg = ((G.msgLog || [])[0] || {}).text || '';
+    var L3 = Sc.yardLayout();
+    var cb = L3.say ? (H.textBoxes || []).filter(function (b) { return b.zone === 'yard' && inside(b, L3.say); }) : [];
+    var clear = !!L3.say && !!L3.over && (L3.say.y >= L3.over.y + L3.over.h || L3.say.y + L3.say.h <= L3.over.y || L3.say.x >= L3.over.x + L3.over.w || L3.say.x + L3.say.w <= L3.over.x);
+    ok(tag + ': with an item card up, what Enter says is on the screen whole, clear of the card and the icon bar', !!it && !!cmsg && flat(cb.map(function (b) { return b.s; }).join(' ')) === flat(cmsg) && clear &&
+       L3.say.y >= 0 && L3.say.y + L3.say.h <= d[1] - 40 && L3.say.x >= 0 && L3.say.x + L3.say.w <= d[0], '"' + cmsg.slice(0, 50) + '" ' + JSON.stringify(L3.say) + ' card ' + JSON.stringify(L3.over));
+    G.yardItem = null; G.ship.credits = 500000; G.closeYard(); G.message = null; G.panel = 0;
+  });
+});
+
+console.log('\n12. none of the window\'s text leaves the window');
+/* The review, 2026-12-31: the window's and the card's RECTANGLES were held
+ * to the screen and its texts to each other, and nothing asked whether a
+ * text was inside its window. Seven tabs at a fixed 112 px (784 px in a
+ * 736 px window on a 760 px screen) left this file and textoverlap green.
+ * Every piece the window prints, with the cursor on every row of every
+ * tab, lies in the window or in its card. */
+[[1440, 900], [760, 640]].forEach(function (d) {
+  size(d[0], d[1]); dockAt(shipyard || home); G.message = null;
+  TABS.concat(shipyard ? ['modules'] : []).forEach(function (tab) {
+    G.closeYard(); G.openYard(tab); H.frame(16); H.frame(16);
+    var n = Sc.yardRows().length, out = [], seen = 0;
+    for (var k = 0; k < Math.max(1, n); k++) {
+      if (n) { G.yard.sel = k; G.yard.follow = true; }
+      H.frame(16);
+      var L = Sc.yardLayout();
+      (H.textBoxes || []).forEach(function (b) {
+        if (b.zone !== 'yard') return;
+        seen++;
+        if (!inside(b, L.win) && !inside(b, L.card)) out.push('row ' + k + ' "' + b.s.slice(0, 28) + '" at ' + Math.round(b.x0) + '-' + Math.round(b.x1) + ',' + Math.round(b.y0));
+      });
+    }
+    ok(d.join('x') + ' ' + tab + ': every piece of its text is inside the window or its card', seen > 0 && out.length === 0, seen + ' pieces' + (out.length ? ', ' + out.length + ' outside: ' + out.slice(0, 2).join(' // ') : ''));
+  });
+});
+G.closeYard();
+
+console.log('\n13. on foot: the counters open a window that is drawn');
+/* The review, 2026-12-31: the road in from a concourse counter was tested
+ * for G.yard and G.yardTab alone, on a G.walk made up for the purpose. The
+ * walk view is a separate draw path from the cockpit's, and with its call
+ * to Screens.drawYardWindow taken out everything stayed green. A real
+ * walk, the real counter, and the window asked for on the screen. */
+(function () {
+  var found = null;
+  G.sys.ports.forEach(function (p) {
+    if (found || p.seaPlatform || !p.market) return;
+    G.closeYard(); G.walk = null; G.aboard = null;
+    Sim.dockShip(G.ship, p, G.sys, G.t); G.ship.docked = p.id;
+    G.startWalk();
+    var plan = G.walk && G.walk.plan;
+    var it = plan ? (plan.items || []).filter(function (i) { return i.kind === 'yard'; })[0] : null;
+    if (it) found = { port: p, item: it }; else G.walk = null;
+  });
+  ok('(a port in this system has a yard counter on its concourse)', !!found, found ? found.port.name : 'none');
+  if (!found) return;
+  var role13 = ((found.port.market && found.port.market.roleName) || 'Port').toUpperCase();
+  [[1440, 900], [760, 640]].forEach(function (d) {
+    var tag = d.join('x') + ' on foot';
+    size(d[0], d[1]); G.closeYard(); G.message = null;
+    G.walk.near = found.item; G.useNear(false);
+    yardDraws = 0; H.frame(16); H.frame(16);
+    var L = Sc.yardLayout();
+    var mine = (H.textBoxes || []).filter(function (b) { return b.zone === 'yard'; });
+    ok(tag + ': E at the yard counter opens the window on HULLS, still on foot', !!G.walk && !!G.yard && G.yardTab === 'hull', String(G.yardTab));
+    ok(tag + ': and it is DRAWN, once a frame, with its title and its tabs', yardDraws === 2 && mine.some(function (b) { return b.s.indexOf(role13) === 0 && /OUTFITTING/.test(b.s); }) &&
+       ['FITTING', 'BUY', 'HULLS', 'CREW', 'FLEET', 'INDUSTRY'].every(function (t) { return mine.some(function (b) { return b.s === t; }); }), yardDraws + ' draws, ' + mine.length + ' pieces');
+    ok(tag + ': inside the screen, above the icon bar', !!L && L.win.x >= 0 && L.win.y >= 0 && L.win.x + L.win.w <= d[0] && L.win.y + L.win.h <= d[1] - 40 &&
+       mine.every(function (b) { return inside(b, L.win) || inside(b, L.card); }), L && JSON.stringify(L.win));
+    var at0 = JSON.stringify([G.walk.x, G.walk.z, G.walk.yaw]);
+    H.key('w'); for (var q = 0; q < 10; q++) H.frame(16);
+    (H.listeners.keyup || []).forEach(function (f) { f({ key: 'w', code: 'KeyW', preventDefault: function () {} }); });
+    ok(tag + ': W does not walk under it', JSON.stringify([G.walk.x, G.walk.z, G.walk.yaw]) === at0);
+    /* What it says is in the window here too: the walk view prints the
+     * line itself, at its own place, under where the window stands. */
+    var rr = Sc.yardRows(), deadRow = -1; rr.forEach(function (r, k) { if (deadRow < 0 && r.disabled && r.sub) deadRow = k; });
+    if (deadRow >= 0) {
+      G.yard.sel = deadRow; G.yard.follow = true; H.frame(16); forget(); H.key('Enter'); H.frame(16);
+      var msg = ((G.msgLog || [])[0] || {}).text || '';
+      ok(tag + ': and what it says is on the screen, in the window', !!msg && sayShown(msg).ok && sayShown(msg).inWin, '"' + msg.slice(0, 40) + '" drawn as "' + String(sayShown(msg).got).slice(0, 40) + '"');
+    }
+    H.key('Escape'); H.frame(16);
+    ok(tag + ': Esc closes it and leaves you standing there', !G.yard && !!G.walk);
+  });
+  G.walk = null; G.aboard = null; G.closeYard(); G.message = null;
+  dockAt(home);
+})();
 
 /* Last, because it throws the world away: a new career. */
 dockAt(home); G.openYard();

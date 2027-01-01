@@ -5223,6 +5223,142 @@
    * old button's hint was its label as cut to the panel. */
   function yardRowHint(r) { return r.sub ? r.label + '   ·   ' + r.sub : r.label; }
 
+  /* ---- THE CURSOR IS A ROW, NOT A NUMBER (2026-12-31, the review) ---------
+   * As first built the cursor was an index, yd.sel, held to the list's
+   * length each frame, and Enter pressed whatever row stood at it. Two
+   * things followed, both found by pressing keys at a running yard:
+   *
+   *   - the window opened with the cursor on row 0, and row 0 on every tab
+   *     is REPAIR HULL, PAY OFF BOUNTY or BRIBE THE HARBOURMASTER: B and
+   *     then Enter from the docked cockpit paid the bribe, 16,188 cr at
+   *     Threshold Dock, with no second step and no way back. On the old
+   *     panel each of those needed the pointer put on its own button;
+   *   - a press that shortens or reshuffles the list left the cursor on
+   *     whatever slid under it. TRADE ON for a fleet ship folds her 28
+   *     rows to 7, the cursor landed on STAND HER DOWN, live, and a second
+   *     Enter countermanded the order just given - and that row then goes
+   *     dead, so it could not be taken back. A hire on CREW left it on the
+   *     next hand for hire; a repair left it on the bribe.
+   *
+   * So the cursor remembers WHICH row the player put it on (yd.key, the
+   * row's label) and whether the player put it there at all (yd.armed):
+   *
+   *   - rows added or taken away above it: it goes with its row (the same
+   *     label, nearest to where it was), still chosen;
+   *   - the list the same length and the label at its place differing only
+   *     in figures (a price, a count, a clock): the same row, still chosen;
+   *   - otherwise its row has gone. It rests on what is there now, NOT
+   *     chosen, and so it does when the window opens and when the tab
+   *     turns: the window put it there, the player did not.
+   *
+   * Enter on a row that is not chosen says which row the cursor is on and
+   * chooses it; the next Enter presses it. An arrow, a page key, the
+   * pointer moving onto a row and a click all choose. A click still acts
+   * at once, as it always did: pointing at a row is choosing it.
+   *
+   * A label is not always one row's alone (see the twins, in
+   * yardHoldCursor), so yd.n, the list's length, and yd.one, whether the
+   * label was the only one of its kind, are kept with it.
+   *
+   * yd.at is the index this code last left the cursor on. A yd.sel that
+   * differs from it was set from outside (the tests and the probes write
+   * yd.sel directly), and is taken as a choosing. */
+  function yardDigits(label) { return String(label).replace(/[\d.,]+/g, '#'); }
+  function yardCount(rows, label) {
+    var c = 0;
+    for (var i = 0; i < rows.length; i++) if (rows[i].label === label) c++;
+    return c;
+  }
+  /* Where the cursor now stands, by this code's own hand. `one`: its label
+   * is the only one of its kind on the list (see the twins, below). */
+  function yardStand(yd, rows, n, armed) {
+    yd.sel = yd.at = n; yd.key = rows[n] ? rows[n].label : null; yd.armed = !!(armed && rows[n]);
+    yd.n = rows.length; yd.one = !!rows[n] && yardCount(rows, rows[n].label) === 1;
+  }
+  function yardRest(yd, rows, n) {
+    yardStand(yd, rows, Math.max(0, Math.min(rows.length - 1, n | 0)), false);
+  }
+  function yardHoldCursor(yd, rows) {
+    var n = rows.length;
+    if (yd.key === undefined || yd.heldTab !== G.yardTab) {
+      /* New, or another tab: the top, not chosen. (A yd.sel set from
+       * outside before the window's first frame is honoured, below.) */
+      var first = yd.key === undefined && yd.at === undefined && (yd.sel | 0) > 0;
+      yd.heldTab = G.yardTab;
+      if (!first) { yardRest(yd, rows, 0); return; }
+      yd.at = -1;
+    }
+    var sel = Math.max(0, Math.min(n - 1, yd.sel | 0));
+    if (yd.sel !== yd.at) { yardStand(yd, rows, sel, true); return; }
+    var r = rows[sel];
+    /* THE TWINS. Two ships on FLEET each have a row that reads SELL HER.
+     * Sell the first and the second's rows slide up into her place: the
+     * same label at the same index, and a different row. So a label that
+     * is one of several is trusted only while the list keeps its length,
+     * and only a label that is the one of its kind, before and after, is
+     * followed to a new place. */
+    var one = yardCount(rows, yd.key) === 1;
+    if (r && r.label === yd.key && (n === yd.n || (one && yd.one))) { yardStand(yd, rows, sel, yd.armed); return; }
+    if (one && yd.one) {
+      for (var i = 0; i < n; i++) {
+        if (rows[i].label === yd.key) { yardStand(yd, rows, i, yd.armed); yd.follow = true; return; }
+      }
+    }
+    if (r && n === yd.n && yd.key !== null && yardDigits(r.label) === yardDigits(yd.key)) {
+      yardStand(yd, rows, sel, yd.armed); return;
+    }
+    yardRest(yd, rows, sel);
+    yd.follow = true;
+  }
+
+  /* ---- WHAT THE YARD SAYS IS SAID IN THE WINDOW (2026-12-31, the review) --
+   * Every reply the yard gives goes through say(): sold, bought, not enough
+   * credits, the reason a dead row will not press, the dark port's reason,
+   * "No: ..." from an open card. main.js prints that line above the deck,
+   * before the overlays, and this window's opaque fill then painted over
+   * it at every size measured (1440x900, 1280x720, 1024x768, 760x640): the
+   * refusals the design rests on (doctrine 5) were being given to nobody.
+   * On the old F5 panel the same line showed over the page, and the market
+   * is short enough that it still shows under it.
+   *
+   * So while the window is up the line is the window's: main.js does not
+   * print it, and it is drawn here, whole and wrapped, in a band the list
+   * gives up for as long as it lasts - rows are not printed under it. It is
+   * painted LAST, after an item or crate card, because a card dims the
+   * whole screen; where the card stands on the band's place the band goes
+   * under the card, or above it. */
+  var YARD_SAY_PX = 13, YARD_SAY_LH = 17, YARD_SAY_MAX = 4;
+  var YARD_OVER = null;               // the open item or crate card's rectangle, this frame
+  function yardSayLines(ctx, width) {
+    var now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (!G.message || !(now < G.messageUntil)) return [];
+    ctx.save();
+    ctx.font = 'bold ' + YARD_SAY_PX + 'px ui-monospace, monospace';
+    var lines = wrapPx(ctx, G.message, width);
+    if (lines.length > YARD_SAY_MAX) {
+      lines = lines.slice(0, YARD_SAY_MAX);
+      lines[YARD_SAY_MAX - 1] = fitText(ctx, lines[YARD_SAY_MAX - 1] + ' …', width);
+    }
+    ctx.restore();
+    return lines;
+  }
+  function drawYardSay(ctx, b, lines) {
+    ctx.save();
+    ctx.fillStyle = '#0b2530';
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = '#ffd36b';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+    ctx.font = 'bold ' + YARD_SAY_PX + 'px ui-monospace, monospace';
+    ctx.fillStyle = '#e6f0ff';
+    ctx.textAlign = 'left';
+    for (var i = 0; i < lines.length; i++) ctx.fillText(lines[i], b.x + 10, b.y + 5 + YARD_SAY_PX + i * YARD_SAY_LH);
+    ctx.restore();
+    /* It takes the click that lands on it, so a row under it (when it has
+     * had to stand over the list, beside a card) is not pressed through. */
+    hot(b.x, b.y, b.w, b.h, function () {}, null);
+  }
+
   /* ---- the window --------------------------------------------------------
    * w, h: the canvas. room: its height above the icon bar; the window is
    * centred in that, as the trade analyser is, so it never sits on the bar
@@ -5239,7 +5375,7 @@
     if (!yd || !yd.port) return;
     var port = yd.port, m = yardModel(port), s = m.s, sum = m.sum, rows = m.rows, tabs = m.tabs;
     room = room || h;
-    SCROLL = null; FRAMES.length = 0; YARD_UP = true; YARD_CARD_ACT = null;
+    SCROLL = null; FRAMES.length = 0; YARD_UP = true; YARD_CARD_ACT = null; YARD_OVER = null;
     hot(0, 0, w, h, function () {}, null);
 
     /* THE CARD STANDS BESIDE THE WINDOW WHEN THE SCREEN HAS THE ROOM, and
@@ -5356,6 +5492,14 @@
      * off the end of a window that was sized before anybody knew it was
      * there. */
     var listBottom = y + ph - footH - (inH ? inH + 6 : 0);
+    /* The band for what the yard says (see WHAT THE YARD SAYS, above): the
+     * foot of the list's room, for as long as there is something said. */
+    var sayLines = yardSayLines(ctx, pw - 24 - 20), sayBand = null;
+    if (sayLines.length) {
+      var sayH = sayLines.length * YARD_SAY_LH + 10;
+      sayBand = { x: x + 12, y: listBottom - sayH, w: pw - 24, h: sayH };
+      listBottom -= sayH + 4;
+    }
     var listH = listBottom - listY - (cardH ? cardH + 4 : 0);
     if (cardH && listH < pitch * 3) { cardH = Math.max(0, cardH + listH - pitch * 3); listH = pitch * 3; }
     var perPage = Math.max(1, Math.floor((listH + gap) / pitch));
@@ -5366,13 +5510,20 @@
      * open the page on nothing at all. The cursor goes with it. */
     if (G.yardScrollTab !== G.yardTab || yd.tab !== G.yardTab) {
       G.yardScrollTab = G.yardTab; G.yardScroll = 0;
-      if (yd.tab !== G.yardTab) yd.sel = 0;
       yd.tab = G.yardTab;
     }
     /* Rows are rebuilt every frame and their number changes under the
      * cursor (a thing bought leaves the shelf, an order sheet opens), so
-     * the cursor is held to the list every frame. */
-    yd.sel = Math.max(0, Math.min(rows.length - 1, yd.sel | 0));
+     * the cursor is held to the list every frame. It was held to the
+     * list's LENGTH until the review of 2026-12-31; it is held to its ROW
+     * now (yardHoldCursor, above, which also puts it at the top of a tab
+     * just turned to). */
+    yardHoldCursor(yd, rows);
+    /* The band for what is said has just come, gone or changed height,
+     * and the page is a row or two shorter or longer for it: keep the
+     * cursor's row on the page. */
+    var sayNow = sayBand ? sayBand.h : 0;
+    if (yd.sayH !== sayNow) { yd.sayH = sayNow; if (yd.sel >= (G.yardScroll || 0) + perPage) yd.follow = true; }
     /* THE POINTER MOVES THE CURSOR WHEN IT MOVES, not while it rests: a
      * mouse left lying over the list must not take the cursor back from
      * the arrow keys every frame. main.js's mousemove leaves the place. */
@@ -5384,7 +5535,7 @@
       overRow = G.yardScroll + Math.floor((yd.py - listY) / pitch);
       if (overRow >= rows.length || G.yardItem || G.yardModule) overRow = -1;
     }
-    if (yd.moved) { yd.moved = false; if (overRow >= 0) yd.sel = overRow; }
+    if (yd.moved) { yd.moved = false; if (overRow >= 0) yardStand(yd, rows, overRow, true); }
     /* The list turns to the cursor when a key moved it, and only then, so
      * the wheel can look further down without being pulled back. */
     if (yd.follow) {
@@ -5435,11 +5586,14 @@
                     : over ? 'rgba(18,56,68,0.95)'
                     : (r.hot ? 'rgba(70,40,14,0.9)' : 'rgba(12,32,42,0.9)');
       ctx.fillRect(listX, ry, rowW, bh);
-      ctx.strokeStyle = on ? '#ffd36b' : r.disabled ? 'rgba(74,151,176,0.25)'
+      /* The cursor at rest, where the window or a changed list left it, is
+       * pale; gold, with its bar, is a row the player chose, which Enter
+       * will press (see THE CURSOR IS A ROW). */
+      ctx.strokeStyle = on ? (yd.armed ? '#ffd36b' : '#9fc7d2') : r.disabled ? 'rgba(74,151,176,0.25)'
                       : (r.hot ? '#ffb86b' : 'rgba(74,151,176,0.6)');
       ctx.lineWidth = on ? 1.5 : 1;
       ctx.strokeRect(listX + 0.5, ry + 0.5, rowW - 1, bh - 1);
-      if (on) { ctx.fillStyle = '#ffd36b'; ctx.fillRect(listX, ry, 4, bh); }
+      if (on && yd.armed) { ctx.fillStyle = '#ffd36b'; ctx.fillRect(listX, ry, 4, bh); }
       if (iconW && r.icon && Render.itemKey(r.icon)) {
         ctx.fillStyle = '#030a0f';
         ctx.fillRect(listX + 6, ry + 1, bh - 2, bh - 2);
@@ -5458,8 +5612,11 @@
        * cursor on it: its reason is then on the card. It has no hint, so
        * nothing that looks for a button by name finds one there. */
       (function (n, row) {
-        hot(listX, ry, rowW, bh, row.disabled ? function () { if (G.yard) G.yard.sel = n; }
-                                              : function () { if (G.yard) G.yard.sel = n; row.fn(); },
+        /* The cursor is put on the row in the list AS DRAWN, before the
+         * row acts: what the list looks like afterwards is then
+         * yardHoldCursor's to reconcile against this one. */
+        hot(listX, ry, rowW, bh, row.disabled ? function () { if (G.yard) yardStand(G.yard, rows, n, true); }
+                                              : function () { if (G.yard) yardStand(G.yard, rows, n, true); row.fn(); },
             row.disabled ? null : yardRowHint(row));
       })(idx, r);
     }
@@ -5502,7 +5659,8 @@
                  list: { x: listX, y: listY, w: rowW, h: perPage * pitch },
                  card: card, cardSide: side, cardPicture: picture,
                  cardScrolls: !!frameState('yard-card').over,
-                 first: G.yardScroll, perPage: perPage, pitch: pitch, rows: rows.length };
+                 first: G.yardScroll, perPage: perPage, pitch: pitch, rows: rows.length,
+                 say: null, over: null };
 
     /* The order sheet's NAME field, over the list's foot. On F5 the one
      * field was drawn by the ship page, over the equipment panel; from the
@@ -5528,6 +5686,21 @@
     else if (G.yardItem) drawItemCard(ctx, 0, 0, w, h, port);
     if (G.yardTab !== 'modules') G.yardModule = null;
     else if (G.yardModule) drawModuleCard(ctx, 0, 0, w, h);
+
+    /* What the yard says, last of all (see WHAT THE YARD SAYS). With a
+     * card up the band's own place may be under the card: then it goes
+     * beneath the card if there is screen there above the icon bar, and
+     * above the card if not. */
+    if (sayBand) {
+      var ov = YARD_OVER;
+      if (ov && sayBand.y < ov.y + ov.h + 4 && sayBand.y + sayBand.h > ov.y - 4 &&
+          sayBand.x < ov.x + ov.w && sayBand.x + sayBand.w > ov.x) {
+        sayBand.y = ov.y + ov.h + 6 + sayBand.h <= room - 4 ? ov.y + ov.h + 6
+                                                            : Math.max(top, ov.y - 6 - sayBand.h);
+      }
+      drawYardSay(ctx, sayBand, sayLines);
+    }
+    YARD_LAY.say = sayBand; YARD_LAY.over = YARD_OVER;
   }
 
   /* ---- THE CARD (2026-12-31) ---------------------------------------------
@@ -5637,8 +5810,15 @@
     }
     var m = yardModel(yd.port), rows = m.rows, n = rows.length;
     var page = (YARD_LAY && YARD_LAY.perPage) || 8;
-    var sel = Math.max(0, Math.min(n - 1, yd.sel | 0));
-    function to(k) { yd.sel = Math.max(0, Math.min(n - 1, k)); yd.follow = true; return true; }
+    /* The list may have changed since the last frame drew it: the cursor
+     * is reconciled with it before the key is read, as it is each frame. */
+    yardHoldCursor(yd, rows);
+    var sel = yd.sel;
+    function to(k) {
+      k = Math.max(0, Math.min(n - 1, k));
+      if (rows[k]) yardStand(yd, rows, k, true);
+      yd.follow = true; return true;
+    }
     if (key === 'arrowdown') return to(sel + 1);
     if (key === 'arrowup') return to(sel - 1);
     if (key === 'pagedown') return to(sel + page);
@@ -5649,13 +5829,21 @@
       var ids = m.tabs.map(function (t) { return t[0]; });
       var at = Math.max(0, ids.indexOf(G.yardTab));
       var dir = key === 'arrowleft' || (key === 'tab' && e.shiftKey) ? -1 : 1;
-      if (yardSetTab(ids[(at + dir + ids.length) % ids.length])) { yd.sel = 0; yd.follow = true; }
+      /* The cursor goes to the top of the new tab, at rest: the next
+       * frame's yardHoldCursor sees the tab has turned. */
+      if (yardSetTab(ids[(at + dir + ids.length) % ids.length])) yd.follow = true;
       return true;
     }
     if (key === 'enter') {
       var r = rows[sel];
       if (!r || e.repeat) return true;
-      if (r.disabled) say(String(r.sub || r.label).replace(/\s+/g, ' ').trim(), 5);
+      if (r.disabled) { yardStand(yd, rows, sel, true); say(String(r.sub || r.label).replace(/\s+/g, ' ').trim(), 5); }
+      else if (!yd.armed) {
+        /* Not a row the player chose (see THE CURSOR IS A ROW): say which
+         * it is, and choose it. Nothing is pressed. */
+        yardStand(yd, rows, sel, true);
+        say('The cursor is on ' + String(r.label).replace(/\s+/g, ' ').trim() + ' — Enter again to choose it', 5);
+      }
       else r.fn();
       return true;
     }
@@ -6168,6 +6356,7 @@
     var cw = Math.min(640, sw - 32), ch = Math.min(300, h - 24);
     var cx = Math.round(Math.max(16, Math.min(sw - 16 - cw, x + (w - cw) / 2)));
     var cy = Math.round(y + (h - ch) / 2);
+    YARD_OVER = { x: cx, y: cy, w: cw, h: ch };     // for what the yard says (2026-12-31)
     ctx.save();
     ctx.fillStyle = '#06121a';
     ctx.fillRect(cx, cy, cw, ch);
@@ -7632,6 +7821,7 @@
     var cw = Math.min(640, sw - 32), ch = Math.min(340, h - 24);
     var cx = Math.round(Math.max(16, Math.min(sw - 16 - cw, x + (w - cw) / 2)));
     var cy = Math.round(y + (h - ch) / 2);
+    YARD_OVER = { x: cx, y: cy, w: cw, h: ch };     // for what the yard says (2026-12-31)
     ctx.save();
     ctx.fillStyle = '#06121a';
     ctx.fillRect(cx, cy, cw, ch);
@@ -7772,7 +7962,15 @@
       var no = global.YardDesign.refusal(G);
       row('DESIGN YOUR OWN' + (no ? '  —  LOCKED' : ''),
           no || 'priced as you draw  ·  pay in credits or materials you hold',
-          function () { var r = global.YardDesign.open(G); if (!r.ok) say(r.why, 5); }, !!no);
+          /* The drawing board takes the whole screen and every key, so
+           * the yard's window is put away as it opens (2026-12-31, the
+           * review). Left up behind it, main.js's pointer-move branch for
+           * the window returned before the designer heard the pointer (no
+           * pan, no dragging a piece), and 'Walk it' from the board walked
+           * the plan under a yard window that took W and gave Enter to the
+           * list. On the old F5 panel there was no overlay to leave behind.
+           * B opens the yard again when the board is left. */
+          function () { var r = global.YardDesign.open(G); if (!r.ok) say(r.why, 5); else yardClose(); }, !!no);
     }
     if (order.length) {
       row(yard ? 'ON THE FLOOR  ·  fly her out today' : 'ON THE FLOOR  ·  large hulls sold as they sit',
@@ -14044,7 +14242,7 @@
     /* main.js routes the wheel here before the camera zoom sees it. */
     wheelAt: wheelAt,
     /* The yard's window (2026-12-31). */
-    drawYardWindow: drawYardWindow, yardKey: yardKey, yardRows: yardRows, yardLayout: yardLayout,
+    drawYardWindow: drawYardWindow, yardKey: yardKey, yardRows: yardRows, yardLayout: yardLayout, yardHoldCursor: yardHoldCursor,
     yardClosed: yardClosed, yardTabRefusal: yardTabRefusal,
     /* The text tools, for the pages main.js draws and for the tests. */
     fitText: fitText, wrapPx: wrapPx, textFrame: textFrame, scrollView: scrollView,

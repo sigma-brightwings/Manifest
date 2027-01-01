@@ -39,13 +39,16 @@ function ok(n, c, d) {
 H.boxes = true;
 var draw0 = Sc.draw;
 Sc.draw = function () { H.zone = 'screen'; try { return draw0.apply(this, arguments); } finally { H.zone = null; } };
+/* Its own zone since the review of 2026-12-31, so that what the WINDOW
+ * printed can be held to the window (outsideYard, below); overlaps() takes
+ * both zones as one page, as it did when the window's zone was 'screen'. */
 var yard0 = Sc.drawYardWindow;
-Sc.drawYardWindow = function () { H.zone = 'screen'; try { return yard0.apply(this, arguments); } finally { H.zone = null; } };
+Sc.drawYardWindow = function () { H.zone = 'yard'; try { return yard0.apply(this, arguments); } finally { H.zone = null; } };
 H.start(); G.tutorial = null;
 for (var i = 0; i < 8; i++) H.frame(200);
 
 function overlaps() {
-  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen'; }), out = [];
+  var bs = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' || b.zone === 'yard'; }), out = [];
   for (var i = 0; i < bs.length; i++) for (var j = i + 1; j < bs.length; j++) {
     var a = bs[i], b = bs[j];
     var ow = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oh = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
@@ -702,15 +705,43 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
   global.Sim.dockShip(G.ship, yardPort, G.sys, G.t); G.ship.docked = yardPort.id;
   G.ship.credits = 400000;
   var tabs = YARD.concat(Cb.isShipyard(yardPort) ? ['modules'] : []);
-  function sweep(tag) {
-    var n = Sc.yardRows().length, hits = [], seen = 0;
+  /* NO TEXT OF THE WINDOW'S LEAVES THE WINDOW (2026-12-31, the review).
+   * Until then only the window's and the card's rectangles were held to
+   * the screen, and the texts only to each other: seven tabs at a fixed
+   * 112 px, 784 px of them in a 736 px window on a 760 px screen, left
+   * this file green, and so did figures drawn uncut that ran out of the
+   * window at 760 (they were caught at 1440 only because they hit the
+   * card there). Every piece the window prints lies in the window or in
+   * its card; with an item or crate card up, which is centred on the
+   * screen and not on the window, in those or that card or the band for
+   * what the yard says, and on the screen above the icon bar. */
+  function outsideYard(d) {
+    var L = Sc.yardLayout(), out = [], n = 0;
+    function inR(b, r) { return !!r && b.x0 >= r.x - 0.5 && b.x1 <= r.x + r.w + 0.5 && b.y0 >= r.y - 0.5 && b.y1 <= r.y + r.h + 0.5; }
+    (H.textBoxes || []).forEach(function (b) {
+      if (b.zone !== 'yard') return;
+      n++;
+      var okHere = inR(b, L.win) || inR(b, L.card) || ((G.yardItem || G.yardModule) && (inR(b, L.over) || inR(b, L.say)));
+      if (!okHere || b.x0 < 0 || b.y0 < 0 || b.x1 > d[0] || b.y1 > d[1] - 40) out.push('"' + b.s.slice(0, 28) + '" at ' + Math.round(b.x0) + '-' + Math.round(b.x1) + ',' + Math.round(b.y0));
+    });
+    return { n: n, out: out };
+  }
+  function held(tag, d) {
+    var o = outsideYard(d);
+    ok(tag + ': every piece of the window\'s text is inside it', o.n > 0 && o.out.length === 0, o.n + ' pieces' + (o.out.length ? ', ' + o.out.length + ' outside: ' + o.out.slice(0, 2).join('; ') : ''));
+  }
+  function sweep(tag, d) {
+    var n = Sc.yardRows().length, hits = [], seen = 0, outs = [];
     for (var k = 0; k < n; k++) {
       G.yard.sel = k; G.yard.follow = true; H.frame(16);
       var o = overlaps(); seen += o.n;
       if (o.hits.length) hits.push('row ' + k + ': ' + o.hits[0]);
+      var oy = outsideYard(d);
+      if (oy.out.length) outs.push('row ' + k + ': ' + oy.out[0]);
     }
     pages += n; drawn += seen;
     ok(tag + ': no text over text with the cursor on each of its ' + n + ' rows', n > 0 && seen > 0 && hits.length === 0, hits.slice(0, 2).join('; '));
+    ok(tag + ': and none of it outside the window or its card', n > 0 && outs.length === 0, outs.slice(0, 2).join('; '));
   }
   try {
     ok('(the yard\'s window: docked at ' + yardPort.name + ', ' + tabs.length + ' tabs)', tabs.length >= 6 && !!G.ship.docked);
@@ -726,9 +757,11 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
           var L = Sc.yardLayout();
           ok(tag + ': the window and the card are inside the screen, clear of the icon bar', L.win.x >= 0 && L.win.x + L.win.w <= d[0] && L.win.y >= 0 && L.win.y + L.win.h <= d[1] - 40 &&
              L.card.x >= 0 && L.card.x + L.card.w <= d[0] && L.card.y >= 0 && L.card.y + L.card.h <= d[1] - 40, JSON.stringify(L.win) + ' ' + JSON.stringify(L.card));
+          held(tag, d);
           H.key('End');
           page(tag + ', the foot of the list');
-          if (behind === 'the cockpit') sweep(tag);
+          held(tag + ', the foot of the list', d);
+          if (behind === 'the cockpit') sweep(tag, d);
         });
       });
       var at = d.join('x') + ' yard window';
@@ -738,7 +771,25 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
       var it = null; Sc.yardRows().forEach(function (r) { var m = /^eq_(.+)$/.exec(r.icon || ''); if (!it && m && Cb.EQUIPMENT[m[1]]) it = m[1]; });
       G.yardItem = it; page(at + ', the item card');
       ok(at + ': the item card was up', !!it && G.yardItem === it && G.hotspots.some(function (h) { return h.hint === 'CLOSE  Esc'; }), String(it));
+      held(at + ', the item card', d);
+      /* WHAT THE YARD SAYS (2026-12-31, the review): it is drawn in the
+       * window now, where the HUD's line was painted over. The longest
+       * thing it says, with the card up and without, and with the cursor
+       * at the foot of the page, where the band takes the list's room. */
+      var long = 'No deal: ' + yardPort.name + ' will not sell that to a ship in your standing, and the harbourmaster\'s clerk says so at some length, twice, before she will look at the next in the queue.';
+      function sayIt(t) { G.message = t; G.messageUntil = performance.now() + 60000; }
+      sayIt(long);
+      page(at + ', the item card and something said');
+      ok(at + ': what is said is drawn with the card up', !!Sc.yardLayout().say && (H.texts || []).some(function (t) { return t.indexOf('No deal: ') === 0; }));
+      held(at + ', the item card and something said', d);
       G.yardItem = null;
+      sayIt(long); H.key('End');
+      page(at + ', something said, the cursor at the foot');
+      var Ls = Sc.yardLayout();
+      ok(at + ': what is said is drawn in the window, and the cursor\'s row is on the page above it', !!Ls.say && Ls.first <= G.yard.sel && G.yard.sel < Ls.first + Ls.perPage &&
+         (H.texts || []).some(function (t) { return t.indexOf('No deal: ') === 0; }), JSON.stringify(Ls.say));
+      held(at + ', something said', d);
+      G.message = null; H.frame(16);
       /* The crate card, over MODULES. */
       if (tabs.indexOf('modules') >= 0) {
         G.closeYard(); G.openYard('modules'); H.frame(16);
@@ -754,10 +805,11 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
         G.yardHull = build.id; G.yardBuild = true; G.yardOrder = null; H.frame(16);
         H.key('End'); page(at + ', the order sheet');
         ok(at + ': the order sheet is on the list', Sc.yardRows().some(function (r) { return /^ORDER SHEET/.test(r.label); }));
-        sweep(at + ', the order sheet');
+        sweep(at + ', the order sheet', d);
         var nameRow = Sc.yardRows().filter(function (r) { return /^  NAME:/.test(r.label); })[0];
         if (nameRow) nameRow.fn();
         page(at + ', the order sheet with its NAME field up');
+        held(at + ', the order sheet with its NAME field up', d);
         ok(at + ': the NAME field is drawn in the window, though no ship page is behind it', Sc.editing() && (H.texts || []).indexOf('HER NAME') >= 0);
         G.closeYard();
         ok(at + ': and closing the window puts the field away', !Sc.editing());
@@ -768,6 +820,9 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
       G.closeYard(); G.openYard('fit');
       page(at + ', a dark port');
       ok(at + ': a dark port is on INDUSTRY', G.yardTab === 'works');
+      ok(at + ': and its reason is drawn in the window', !!Sc.yardLayout().say && (H.texts || []).some(function (t) { return t.indexOf(yardPort.name + ' is DARK') === 0; }));
+      held(at + ', a dark port', d);
+      G.message = null;
       yardPort.dark = false;
     });
   } finally {
