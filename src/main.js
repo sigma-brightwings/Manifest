@@ -11001,6 +11001,7 @@
               else if (G.walk.plan.float) global.FabFloor.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
               else if (!G.walk.ship && G.walk.plan.bays) {
                 global.Walk.updateDoors(G.walk.plan, G.walk, dtReal, npcHold);
+                walkIntoLift();
                 syncBerths(G.walk.plan);
               }
             }
@@ -18851,6 +18852,7 @@
    * hence bayFloorOk: on foot you stand on the gangway or on plating the
    * model really has, and nowhere else. */
   var GATE_GAP_M = 3;          // m of gangway between the stand's edge and the lock's door
+  var WAY_PORCH_HALF_M = 3.7, WAY_PORCH_LEN_M = 4.2;   // m: a covered walkway's end at the lock, wide enough for the door and the lift's panel
   var BAY_WALK_M = 15;         // m past the stand a bay's floor box runs on a side with no wall near
   var GANG_HALF_M = 3;         // m: half a gangway's width
   var GATE_CAST_M = 400;       // m: how far a side is looked along for a wall
@@ -18885,7 +18887,14 @@
       plate = { x: (d2(rt, st.f) * st.a + d2(rt, st.r) * st.b) * km - kb, z: (d2(f, st.f) * st.a + d2(f, st.r) * st.b) * km - kb };
       if (!(plate.x > 6 && plate.z > 6)) plate = null;
     }
-    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate,
+    /* The walkway off it, in the park frame's own metres (standFit). Only on
+     * a stand that lies the way she does. */
+    var sw = plate && st.way, way = null;
+    if (sw && Math.abs(st.f[0] * f[0] + st.f[1] * f[1]) > 0.999 && !(Sim.airlessBerth && Sim.airlessBerth(port, i))) {
+      way = { sx: sw.side * (st.r[0] * rt[0] + st.r[1] * rt[1] > 0 ? 1 : -1), z: sw.at * (st.f[0] * f[0] + st.f[1] * f[1] > 0 ? 1 : -1),
+              x: sw.wall, deep: sw.deep, half: Render.WAY_HALF_M };
+    }
+    return { off: off, f: f, rt: rt, role: role, km: km, dk: dk, solid: solid, plate: plate, way: way,
              at: function (x, y, z) { return [(off.x || 0) + (rt[0] * x + f[0] * z) / km, (off.y || 0) + (rt[1] * x + f[1] * z) / km, dk + y / km]; } };
   }
   /* How far from a to b (park frame, metres) before the model is hit. */
@@ -18978,7 +18987,7 @@
     if (!arm) arm = { dir: [gd[0], 0, gd[1]], len: ARM_STUB_M, stub: true };
     else arm.len += GD / 2 + 1.5;
     return { stand: { box: b, h: stand.h }, floor: floor, turn: gate.turn, gate: G0, gateDir: gd, cut: !!gate.cut,
-             gangway: gang, arm: arm, solid: ax.solid };
+             gangway: gang, arm: arm, solid: ax.solid, link: ax.solid ? 'lift' : null };
   }
   /* ON THE STATION'S OWN STAND (an orbital berth: Render.berthDressing's
    * plate, 110 m by 70 m at most, inside a kerb two and a half metres
@@ -18990,6 +18999,18 @@
    * goes down into the stand it is standing on. */
   function standFit(ax, stand) {
     var b = stand.box.slice(), P = ax.plate, GD = (global.Walk.GATE_D || 4.3) + 0.15;
+    /* A COVERED WALKWAY TO THE STATION'S WALL (2026-12-31), where the stand
+     * was measured to have one in reach (Render.berthDressing's stand.way):
+     * the lock stands against that wall, and the bay's floor is the plate
+     * and the walkway. The stand's axes are the berth's own; `sx` and `sz`
+     * only say which way round. */
+    if (ax.way) {
+      var W = ax.way, G1 = W.x - GD, sg = W.sx, tb = [-P.x, -P.z, P.x, P.z];
+      tb[sg > 0 ? 2 : 0] = sg * G1;
+      return { stand: { box: b, h: stand.h }, floor: { box: tb, h: stand.h + BAY_HEAD_M }, turn: sg * Math.PI / 2, gate: G1, gateDir: [sg, 0], gateAt: W.z,
+               cut: false, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'walkway',
+               way: { x: P.x, z: W.z, half: W.half, porch: WAY_PORCH_HALF_M, porchLen: WAY_PORCH_LEN_M, deep: W.deep } };
+    }
     var sides = [{ d: [0, -1], turn: 0, k: 1, sg: -1, half: P.z }, { d: [-1, 0], turn: -Math.PI / 2, k: 0, sg: -1, half: P.x },
                  { d: [1, 0], turn: Math.PI / 2, k: 2, sg: 1, half: P.x }, { d: [0, 1], turn: Math.PI, k: 3, sg: 1, half: P.z }];
     sides.forEach(function (sd) { sd.edge = sd.sg * b[sd.k]; sd.room = sd.half - GD; });
@@ -18998,7 +19019,7 @@
     var fl = [-P.x, -P.z, P.x, P.z];
     fl[gate.k] = gate.sg * gate.room;
     return { stand: { box: b, h: stand.h }, floor: { box: fl, h: stand.h + BAY_HEAD_M }, turn: gate.turn, gate: gate.room, gateDir: gate.d,
-             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z } };
+             cut: cut, gangway: [], arm: null, solid: true, plate: { x: P.x, z: P.z }, link: 'lift' };
   }
   /* MAY A BODY STAND HERE, in bay `k` of a deck plan? On a gangway; on
    * plating the model has within a step of the pad's level; within a pace
@@ -19009,7 +19030,14 @@
   var BAY_STEP_M = 0.45;
   function bayFloorOk(plan, k, X, Z) {
     var br = plan.bays[k], bay = br && br.bay;
-    if (!bay || !bay.solid || bay.plate) return true;      // a stand's plate is the bay's whole box
+    if (!bay || !bay.solid) return true;
+    if (bay.way) {
+      /* The plate, the walkway off it, and its wider end at the lock. */
+      var wq = global.Walk.hangarToShip(br.park, X, Z), wy = bay.way, sx = bay.gateDir[0], u = wq.x * sx, v = Math.abs(wq.z - wy.z), body = 0.3;
+      if (u <= wy.x - body) return true;
+      return v <= (u > bay.gate - wy.porchLen + body ? wy.porch : wy.half) - body;
+    }
+    if (bay.plate) return true;                            // a stand's plate is the bay's whole box
     var g = br.gangway || [];
     for (var i = 0; i < g.length; i++) if (X >= g[i][0] && X <= g[i][2] && Z >= g[i][1] && Z <= g[i][3]) return true;
     var H = plan.hangar;
@@ -19083,6 +19111,8 @@
     if (here) {
       for (var i = 0; i < plan.bays.length; i++) {
         var d = plan.bays[i].door;
+        /* Behind a lift's doors is its car (walk.js carQuads), not the bay. */
+        if (plan.bays[i].bay.link === 'lift') continue;
         if (d && d.open > 0.02) { plan._viewK = i; return { k: i, inBay: false, world: true }; }
       }
     }
@@ -19252,6 +19282,23 @@
     w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
                said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
     w.near = null;
+  }
+
+  /* WALKED INTO (2026-12-31): a berth with no walkway has a lift where its
+   * door is (walk.js carQuads), and stepping into the car is the asking. In
+   * from the berth it goes to the lobby; in from the spine, to the berth.
+   * Only where the car is drawn: the 2D painter still opens on the bay. */
+  function walkIntoLift() {
+    var w = G.walk, p = w && w.plan;
+    if (!p || !p.bays || w.ride || !stationWalkGpu()) return false;
+    for (var i = 0; i < p.bays.length; i++) {
+      var br = p.bays[i], d = br.door;
+      if (!d || d.shut || br.bay.link !== 'lift' || Math.abs(w.x - d.at) > 0.55 || w.z < d.z0 || w.z > d.z1) continue;
+      var into = br.side < 0 ? -1 : 1, fromBay = (w.x - d.at) * into > 0;
+      startBerthLift(fromBay ? br.liftItem : br.callItem);
+      return true;
+    }
+    return false;
   }
   /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
    * Astra asked for the inside of the fab and picked floating in it. It is a
@@ -33877,6 +33924,7 @@
   G.bayView = bayView;
   G.shipSection = shipSection;
   G.bayFloorOk = bayFloorOk;
+  G.walkIntoLift = walkIntoLift;
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
