@@ -63,7 +63,15 @@ places.forEach(function (q) {
     var may = 0, ph0 = Sim.routePhases(Sim.arrivalPath(p, b), r);
     Sim.legsFor(p, b).forEach(function (L) { if (/^(open|settle|admit|pad)$/.test(L.id)) may += L.dur; });
     (function each(z) { if (z) { each(z.pre); may += 2 * Sim.RIDE_SETTLE + z.wait + 0.5; each(z.post); } })(ph0);
-    if (rest > may + 1.5 || rest > 7.5) long.push(q.m + (out ? ' out ' : ' in ') + rest.toFixed(1) + ' of ' + T.toFixed(0) + ' s');
+    /* The margin over that was 1.5 s until 2027-01-01. A curtained bay's stand
+     * was then moved off its threshold into the room behind it (sim.js, "IN
+     * BY THE MIDDLE OF ITS DOORWAY"), which is two more corners on the way
+     * in, and she is 0.7 s coming to rest on the stand at the end of them.
+     * Measured over the 20 designs ridden here: 19 stand within 0.6 s of
+     * what is counted above, and the medium ring (Halden Depot, kawartha)
+     * went from 1.2 s over to 2.0. So 2.2, and the 7.5 s she may stand still
+     * in all is as it was: she is at 6.2. */
+    if (rest > may + 2.2 || rest > 7.5) long.push(q.m + (out ? ' out ' : ' in ') + rest.toFixed(1) + ' of ' + T.toFixed(0) + ' s');
     if (most > 3) stuck.push(q.m + (out ? ' out ' : ' in ') + most.toFixed(1) + ' s');
   });
   for (var i = 0; i < Gen.bayGeometry(p).berths; i++) {

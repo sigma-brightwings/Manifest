@@ -103,7 +103,14 @@ plats.forEach(function (x) {
       nearest = Math.min(nearest, r);
       if (r < pl.launchRing - 1e-6) inLaunch++;
       if (c.kind !== 'launch' && r < pl.clearRing - 1e-6) inClear++;
-      if (c.air && q.alt < ST.AIR_FLOOR_KM - 1e-9) low++;
+      /* The floor is kept over the rig's waiting ships. A shuttle on a run
+       * to the town's pad comes down through it, and only over the town:
+       * measured 2027-01-01 with the towns in (588 such craft), none below
+       * the floor outside the town's own radius, the nearest 2.6 km beyond
+       * the ring where ships wait. Until the towns merged no platform had
+       * one, and this loop never met a landing. */
+      var overTown = !!(c.run && pl.city) && Math.hypot(q.e - pl.city.x, q.n - pl.city.y) <= pl.city.r + 1e-9;
+      if (c.air && q.alt < ST.AIR_FLOOR_KM - 1e-9 && !overTown) low++;
       if (!c.air && q.alt !== 0) low++;
     }
   });
@@ -113,7 +120,7 @@ check('nothing but a launch inside the ring where ships wait', inClear === 0);
 /* Sim.waitingSpot: 0.1 km off the edge, a second ring 0.3 km past it. */
 check('that ring is outside both rings of waiting ships', reach + ST.CLEAR_OFF_KM > reach + 0.1 + 0.3 + 0.2);
 check('and a launch is outside the first of them', ST.LAUNCH_OFF_KM > 0.1 + 0.1);
-check('aircraft keep their floor, boats are at sea level', low === 0);
+check('aircraft keep their floor but to land on the town, boats are at sea level', low === 0);
 
 console.log('--- on the sea ---');
 var offSphere = 0, tilted = 0, dry = 0, banked = 0;
