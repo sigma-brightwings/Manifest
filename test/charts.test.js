@@ -287,13 +287,13 @@ if (barren) {
         half.price + ' + ' + rest.price + ' vs ' +
         Ch.value(recFor(barren.star, barren.body, 1), barren.sys, gal, barren.star));
 
-  check('a survey of another system is refused here',
+  check('a survey of a system nobody can place is refused',
         (function () {
           var G = freshG(barren, 1);
           G.surveys['elsewhere:x'] = recFor(barren.star, barren.body, 1);
           G.surveys['elsewhere:x'].star = 'nowhere';
           var r = Ch.publish(G, barren.sys, gal, 'elsewhere:x', null);
-          return !r.ok && /another system/.test(r.why);
+          return !r.ok && /place that system/.test(r.why);
         })());
   check('a key that is not a survey is refused',
         (function () {
@@ -309,11 +309,11 @@ if (barren) {
   var k3 = barren.star.id + ':' + barren.body.id;
   var r3 = Ch.publish(G3, barren.sys, gal, k3, null);
   check('a sale is booked to the Cartographers’ ledger',
-        G3.carto && G3.carto.paid === r3.price,
+        G3.carto && G3.carto.paid === Math.round(r3.price / Ch.RAISE),
         'paid ' + (G3.carto && G3.carto.paid));
   check('standing is a function of the ledger, not of the sale',
         (G3.standing.carto || 0) === Math.min(Ch.CARTO_MAX_PER_SALE,
-          Math.floor(r3.price / Ch.CARTO_PER)),
+          Math.floor(r3.price / Ch.RAISE / Ch.CARTO_PER)),
         'carto ' + (G3.standing.carto || 0) + ' for ' + r3.price + ' cr');
   check('so many small sheets are worth one big one',
         (function () {
@@ -499,7 +499,7 @@ check('an empty career is refused with a reason, not a crash',
                   ship: { credits: 0 }, standing: {}, surveys: {} };
         var sys0 = Gen.generateSystem(gal.stars[0].seed, optsFor(gal.stars[0]));
         return Ch.pick(G, sys0, gal) === null &&
-               /nothing of this system mapped/.test(Ch.why(G, sys0, gal));
+               /nothing mapped/.test(Ch.why(G, sys0, gal));
       })());
 check('publishing with no Survey module aboard does not throw',
       (function () {
@@ -512,13 +512,59 @@ check('publishing with no Survey module aboard does not throw',
         return r && !r.ok;
       })());
 
+/* ---- 11b. ANY DESK, THE OTHER INSTRUMENTS, THE FOLIO (2026-12-31) ----- */
+console.log('\n-- 11b. sold at any desk, the field and the weather, and the folio --');
+if (barren) {
+  var other = gal.stars.filter(function (s) { return s.id !== barren.star.id; })[0], otherSys = Gen.generateSystem(other.seed, optsFor(other));
+  var keepF = global.Fleet;
+  global.Fleet = { systemFor: function (st) { return st.id === barren.star.id ? barren.sys : otherSys; } };
+  var kb = barren.star.id + ':' + barren.body.id;
+  var home = freshG(barren, 1), away = freshG(barren, 1);
+  away.here = other;
+  var pHome = Ch.pick(home, barren.sys, gal), pAway = Ch.pick(away, otherSys, gal);
+  check('a sheet carried to another system is on offer there at the same price',
+        pAway && pAway.price === pHome.price && pAway.away === (barren.star.name || barren.star.id), pAway && pAway.price + ' cr');
+  var got = Ch.publish(away, otherSys, gal, kb, null);
+  check('and sells there, once', got.ok && got.price === pHome.price && !Ch.pick(away, otherSys, gal) &&
+        !Ch.publish(away, otherSys, gal, kb, null).ok);
+  var sv = global.Survey, rh = freshG(rich || barren, 1), rs = (rich || barren);
+  var aHome = sv.sell(rh, rs.sys, 0).total, ra = freshG(rs, 1), oth2 = gal.stars.filter(function (s) { return s.id !== rs.star.id; })[0];
+  global.Fleet.systemFor = function (st) { return st.id === rs.star.id ? rs.sys : otherSys; };
+  ra.here = oth2;
+  check('the Guild buys an assay anywhere, at the same price, once', aHome > 0 && sv.sell(ra, otherSys, 0).total === aHome && sv.sell(ra, otherSys, 0).total === 0, aHome + ' cr');
+  global.Fleet = keepF;
+
+  var g5 = freshG(barren, 1), r5 = g5.surveys[kb], base5 = Ch.value(r5, barren.sys, gal, barren.star);
+  r5.covM = 1; r5.covW0 = r5.covW1 = 1;
+  var with5 = Ch.value(r5, barren.sys, gal, barren.star);
+  check('a magnetic map and two seasons of weather are worth something', with5 > base5, base5 + ' -> ' + with5);
+  Ch.publish(g5, barren.sys, gal, kb, null);
+  check('and are paid for once', Ch.value(r5, barren.sys, gal, barren.star) === 0);
+  r5.covW2 = 1;
+  check('a third season is new again', Ch.value(r5, barren.sys, gal, barren.star) > 0);
+  var thin = freshG(barren, 0.1); thin.surveys[kb].covM = 1;
+  Ch.publish(thin, barren.sys, gal, kb, null);
+  check('a sheet too thin to sell is not used up by the field that sold', !(thin.surveys[kb].pubCov > 0));
+
+  var fo = freshG(barren, 1), planets = barren.sys.bodies.filter(function (b) { return b.kind === 'planet'; }), folioPaid = 0;
+  planets.forEach(function (b) { fo.surveys[barren.star.id + ':' + b.id] = recFor(barren.star, b, 1); });
+  var want = Ch.folio(fo, barren.sys, gal, barren.star).pay, before6 = 0, last = null;
+  planets.forEach(function (b, i) {
+    if (i === planets.length - 1) before6 = folioPaid;
+    last = Ch.publish(fo, barren.sys, gal, barren.star.id + ':' + b.id, null); folioPaid += last.folio || 0;
+  });
+  check('the last planet of a system pays the folio, and only the last', before6 === 0 && folioPaid === want && want > 0, planets.length + ' planets, ' + want + ' cr');
+  fo.surveys[barren.star.id + ':' + planets[0].id].pubCov = 0.5;
+  check('and never twice', !Ch.publish(fo, barren.sys, gal, barren.star.id + ':' + planets[0].id, null).folio);
+}
+
 /* ---- 12. ADDITIVE ---------------------------------------------------- */
 console.log('\n-- 12. additive: the old game is untouched --');
-check('Charts never writes to a survey record except pubCov',
+check('Charts writes nothing on a survey record but what it has published',
       (function () {
         var src = require('fs').readFileSync(__dirname + '/../src/charts.js', 'utf8');
         var writes = src.match(/rec\.[a-zA-Z0-9_]+\s*=/g) || [];
-        return writes.every(function (w) { return /rec\.pubCov\s*=/.test(w); });
+        return writes.every(function (w) { return /rec\.pub(Cov|M|W)\s*=/.test(w); });
       })(), 'so an assay is worth exactly what it was');
 check('publishing does not touch the assay’s own sold marks',
       (function () {

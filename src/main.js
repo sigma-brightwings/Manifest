@@ -416,6 +416,8 @@
     G.campaigns = {};
     G.beams = [];
     G.explosions = [];
+    G.wrecks = [];
+    G.deathView = null;
     /* EVERYTHING ELSE A CAREER CARRIES (2026-12-12 clock hunt): the fields
      * only a load used to set (save.js blank), and the state that lives on
      * a clock or in a place. A new career or an earlier save puts G.t
@@ -2045,16 +2047,77 @@
     return ', hard: ' + fmtSpeed(h.speed) + ', ' + Math.round(h.dmg) + ' hull';
   }
 
+  /* YOU SEE HER GO (2026-12-31). The respawn is immediate and stays so: the
+   * new ship, the money and the wing are all settled in the same frame they
+   * always were, and nothing about the rules waits for a picture. Only the
+   * camera is late. It stays with the wreck for a few seconds, backing off
+   * as the pieces spread, before it goes to the ship you now have. Until
+   * this, the blast was drawn half a system away from anyone looking.
+   *
+   * Warp goes back to 1x: at a hundred times, the whole of it is one frame. */
+  var DEATH_VIEW_S = 6;            // real seconds
+  function startDeathView(wreck) {
+    if (!wreck || G.walk || G.eva || G.watch) return;
+    G.deathView = { wreck: wreck, from: nowSeconds(), until: nowSeconds() + DEATH_VIEW_S };
+    G.warpIndex = 0;
+    G.keys = {};                   // whatever you were holding was hers
+  }
+  function endDeathView() {
+    if (!G.deathView) return;
+    G.deathView = null;
+    G.cam.dist = chaseDist();
+  }
+  /* Called where the camera is given its subject. True while it has one. */
+  function deathCamera() {
+    var D = G.deathView;
+    if (!D) return false;
+    var now = nowSeconds();
+    if (now >= D.until || now < D.from || (G.wrecks || []).indexOf(D.wreck) < 0) { endDeathView(); return false; }
+    G.cam.target = V.clone(D.wreck.pos);
+    G.cam.dist = D.wreck.len * (4 + 6 * (1 - Math.exp(-(now - D.from) * 0.45)));
+    return true;
+  }
+
+  /* A SHIP THAT HITS THE GROUND TOO HARD BLOWS UP ON IT (2026-12-31). She
+   * used to sit there whole, tinted red. The rules are as they were - she is
+   * landed and crashed, and B gets you another - but what lies there is what
+   * is left of her, and if you were in the seat you are put outside it, since
+   * the seat is one of the pieces. */
+  function crashedToPieces() {
+    var body = G.ship.landedOn;
+    if (!global.Wreck || !body || !(body.radius > 0)) return;
+    var up = V.norm(V.sub(G.ship.pos, Sim.bodyPosition(body, G.sys, G.t)));
+    var blast = { pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5, vel: V.clone(G.ship.vel), t: G.t };
+    var wreck = global.Wreck.from(G, G.sys, G.ship, blast, G.t, { own: true, ground: {
+      ship: G.ship, up: up, h: 0, g: Math.max(1e-5, (body.mu || 0) / (body.radius * body.radius)),
+      of: function (t) { return Sim.bodyPosition(body, G.sys, t); } } });
+    if (!wreck) return;
+    (G.explosions = G.explosions || []).push(blast);
+    HOOKS.sound('explosion');
+    if (!G.walk && G.viewMode === 'cockpit') G.viewMode = 'orbit';
+    if (G.viewMode === 'orbit') G.cam.dist = Math.max(G.cam.dist < 1 ? G.cam.dist : 0, wreck.len * 7);
+  }
+
   function playerDestroyed(cause) {
     /* A lethal dose (stellar.js) ends a career run the same way a lost hull
      * does - the ship goes to whoever towed it in, credits and reputation
      * stay - but nothing blew up, so nothing is drawn exploding. */
     var rad = cause === 'radiation';
     if (!rad) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(G.ship.pos), at: performance.now(), size: 2.5,
         vel: V.clone(G.ship.vel), t: G.t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      /* She comes apart as anybody's ship does (2026-12-31): her own hull in
+       * pieces, and the plates that go with it. Scrap only - what was in
+       * the hold is lost, as the line below says, and a salvageable hold
+       * a respawn away would have made dying a way to move cargo. */
+      if (global.Wreck) {
+        var wreck = global.Wreck.from(G, G.sys, G.ship, blast, G.t, { own: true });
+        Sim.spawnDebris(G.sys, wreck ? wreck.id : 'wreck', G.ship.pos, G.ship.vel, wreck ? wreck.len : 0.025, G.t, []);
+        startDeathView(wreck);
+      }
       HOOKS.sound('explosion');
     }
     /* A ship on your wing holds where you were lost (wing.js onLost),
@@ -2243,6 +2306,8 @@
     var why = F.mendRefusal(G.ship, f.id);
     if (why) return name + ' fault  —  ' + why;
     var left = Math.max(1, Math.round((f.loss - F.REMAIN * f.loss0) * 100));
+    var by = F.mender(G.ship, f.id), who = by && (G.ship.crew || []).filter(function (c) { return String(c.id || c.name) === by; })[0];
+    if (who && !mending) return who.name + ' is mending the ' + name.toLowerCase() + ' fault  ·  ' + left + '% to go';
     return (mending ? 'Mending ' + name.toLowerCase() + '  ·  ' + left + '% to go'
                     : 'Mend ' + name.toLowerCase() + ' fault  ·  ' + left + '% to put back') +
            '  ·  ' + mendClock(F.mendEta(G.ship, f.id));
@@ -2333,6 +2398,41 @@
         }
       }
     }
+    engineersMend(dt);
+  }
+  /* THE ENGINEERS GO AND SEE TO IT (faults.js crewWork, 2026-12-31), and say
+   * so: once when they get to it, once when it is done. If you are on that
+   * deck you see them walk to it and stand at it. */
+  function engineersMend(dt) {
+    var F = global.Faults, SS = global.ShipSystems, s = G.ship, w = G.walk;
+    if (!F.crewWork || !(s.faults && s.faults.length) || !(s.crew && s.crew.length)) { if (s) s.crewJobs = null; return; }
+    var here = global.Crew && global.Crew.present ? global.Crew.present(s) : s.crew;
+    var did = F.crewWork(s, here, dt, w && w.mend);
+    var plan = did.started.length || did.done.length ? ownPlan() : null, finished = {};
+    did.done.forEach(function (d) { finished[d.fault] = true; });
+    did.started.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (f && !finished[d.fault]) say(d.crew.name + ' has found the ' + SS.BY_ID[f.sys].name.toLowerCase() + ' fault in ' + F.where(f, plan) + ' and is on it', 5);
+    });
+    did.done.forEach(function (d) {
+      var f = F.byId(s, d.fault);
+      if (!f) return;
+      var name = SS.BY_ID[f.sys].name, pct = Math.round(SS.health(s, f.sys) * 100);
+      say(d.crew.name + ' has patched the ' + name.toLowerCase() + ' fault in ' + F.where(f, plan) + '  \u2014  ' + name.toLowerCase() + ' at ' + pct + '%', 6);
+      if (global.Journal) global.Journal.add(G, 'travel', d.crew.name + ' patched a ' + name.toLowerCase() + ' fault: ' + name.toLowerCase() + ' back to ' + pct + '%');
+    });
+    if (did.done.length) systemsChanged(null);
+    if (!s.crewJobs || !onOwnDeck(w) || !npcScene || npcScene.kind !== 'ship' || !global.Npc.approach) return;
+    npcScene.people.forEach(function (p) {
+      var c = p.crew, j = c && s.crewJobs[String(c.id || c.name)], f = j && F.byId(s, j.fault);
+      if (!f || (npcScene.deck && String(npcScene.deck) !== String(f.deck))) return;
+      /* Asked again a little before the last asking runs out, so they stay at
+       * it as long as the work does and go back to their post after. */
+      if (p._mendAt === f.id && npcClock < p._mendTill) return;
+      var into = { x0: [-1, 0], x1: [1, 0], z0: [0, -1], z1: [0, 1] }[f.wall] || [0, 1];
+      global.Npc.approach(npcScene, p, { x: f.x, z: f.z }, npcClock, 14, { x: f.x + into[0], z: f.z + into[1] });
+      p._mendAt = f.id; p._mendTill = npcClock + 12;
+    });
   }
 
   /* ---- radiation (stellar.js, 2026-12-16) ---------------------------------
@@ -3815,6 +3915,13 @@
        * gunfight that jiggles. */
       if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0) e.preventDefault();
       if (global.Sound) global.Sound.poke();
+      /* The camera is on the ship you lost, and the keys would be flying the
+       * one you cannot see: they wait, except the ones that end it. Not in
+       * the first second, when they are still the keys of the fight. */
+      if (G.deathView && !G.menu) {
+        if (!e.repeat && nowSeconds() - G.deathView.from > 1 && (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape')) endDeathView();
+        return;
+      }
 
       /* The instrument bar. Function keys first, digits as the fallback,
        * because a browser that insists F1 means "help" should cost the
@@ -4523,13 +4630,18 @@
            * J has meant "down the list" and "the star map". */
           if (flying() && !e.repeat) Combat.armSink(G, G.t, HOOKS);
           break;
-        /* N is the mining drone (rung 2), on the ground only: beside one of
-         * yours it empties the hopper into the hold, otherwise it sets one
-         * down on your claim. SHIFT+N picks a drone back up. */
+        /* N is the mining drone (rung 2). On the ground: beside one of yours
+         * it empties the hopper into the hold, otherwise it sets one down on
+         * your claim, and SHIFT+N picks a drone back up. In orbit over the
+         * claim (2026-12-31): N drops one in a pod, SHIFT+N sends the crewed
+         * pod to found an outpost (claims.js orbitDrop). */
         case 'n':
           if (!global.Claims) break;
-          var dr = e.shiftKey ? global.Claims.recover(G, G.sys, G.t) : global.Claims.act(G, G.sys, G.t);
-          say(dr.ok ? dr.text : 'Drone: ' + (dr.why || dr.text || 'nothing to do'), 5);
+          if (e.repeat) break;                    // held is one press: a drone a frame is the whole rack
+          var podKey = e.shiftKey && !G.ship.landed && !G.ship.docked;
+          var dr = podKey ? global.Claims.orbitDrop(G, G.sys, G.t, true)
+                 : e.shiftKey ? global.Claims.recover(G, G.sys, G.t) : global.Claims.act(G, G.sys, G.t);
+          say(dr.ok ? dr.text : (podKey ? 'Crewed pod: ' : 'Drone: ') + (dr.why || dr.text || 'nothing to do'), 5);
           if (dr.ok && global.Save) global.Save.store(G);
           break;
         /* O fires a decoy aft; SHIFT+O switches the ECM jammer. The
@@ -10910,7 +11022,7 @@
      * at where the ship used to be. */
     tickArrivalWatch();
     if (G.menu || G.title) {
-      if (G.followShip && G.ship) G.cam.target = V.clone(G.ship.pos);
+      if (G.followShip && G.ship && !G.deathView) G.cam.target = V.clone(G.ship.pos);
       /* And the drive is not heard through the menu (2026-12-12 clock
        * hunt): the rumble's only caller is at the end of updateWorld, which
        * this return skips, so a burn at full throttle went on rumbling at
@@ -11712,6 +11824,7 @@
       if (G.ship.landed && !G.reported) {
         G.reported = true;
         if (!G.ship.crashed) { settleLanded(); G.ship.drive = 'cold'; G.ship.spool = 0; }
+        else crashedToPieces();
         say(G.ship.crashed
           ? 'Impact with ' + G.ship.landedOn.name + ' at ' + fmtSpeed(G.ship.impactSpeed) + '   (B to respawn)'
           : Sim.onPad(G.ship, G.sys, G.t) ? 'Down on the pad at ' + Sim.onPad(G.ship, G.sys, G.t).name + groundHitNote(G.ship) + '  -  it has her. ; stands you up, U lifts her off'
@@ -11991,7 +12104,10 @@
      * the moment you need your own reaction time back. */
     /* Anything anyone has thrown out of an airlock falls on the same physics
      * as the ship that threw it, while it is close enough to matter. */
-    Sim.updateCanisters(G.sys, G.ship.pos, G.t, G.lastDtSim || 0);
+    /* While you are watching your last ship burn, near is near HER: the
+     * wreckage would otherwise be culled as half a system from the new one. */
+    Sim.updateCanisters(G.sys, G.deathView ? G.deathView.wreck.pos : G.ship.pos, G.t, G.lastDtSim || 0);
+    if (global.Wreck) global.Wreck.step(G, G.sys, G.t, G.lastDtSim || 0);
 
     /* Resolve the lock once a frame, here rather than as a side effect of
      * drawing the target page. A lock on a freighter that has since docked
@@ -12320,7 +12436,9 @@
      * the cockpit clears the focus body, so toggling tracking off after
      * that used to leave the camera chasing null — a crash that only
      * showed up once something actually pressed every key in order. */
-    if (G.followShip || !G.focus) {
+    if (deathCamera()) {
+      /* it has a subject: the ship you have just lost */
+    } else if (G.followShip || !G.focus) {
       G.cam.target = V.clone(G.ship.pos);
     } else {
       var want = Sim.bodyPosition(G.focus, G.sys, G.t);
@@ -12445,6 +12563,13 @@
     var gb = Sim.groundBasis ? Sim.groundBasis(port, G.sys, G.t) : null;
     var eye = cam && cam.eye ? cam.eye : Render.camEye(G.cam);
     return !!gb && V.dot(V.sub(eye, gb.entrance.pos), gb.up) < 0;
+  }
+  /* How high that same street stands in the frame a ground port's model is
+   * drawn on, km, for the shader: the model hangs from the frame and not
+   * from the port's own middle (stationFrame). */
+  function streetKm(port, frame) {
+    var gb = Sim.groundBasis ? Sim.groundBasis(port, G.sys, G.t) : null;
+    return gb ? V.dot(V.sub(gb.entrance.pos, frame.pos), gb.up) : null;
   }
   /* Where the eye would be, outside the port it is docked at? In orbit, off
    * the station's hull (Sim.insideStation, as cutawayFor asks); on the
@@ -14681,6 +14806,7 @@
      * toggle: Y hides the timetable, and what is left of a ship you shot is
      * not the timetable. */
     drawDebris(ctx, cam);
+    drawWrecks(ctx, cam);
     /* The relays round this system's worlds, and your com-sats. */
     if (!inside) drawRelays(ctx, cam);
     if (!inside) drawPlatforms(ctx, cam);
@@ -17913,6 +18039,20 @@
     }
   }
 
+  /* SHIPS COMING APART (wreck.js, 2026-12-31): their hulls in pieces and the
+   * fire. The pieces go in with the other meshes; the fire is a pass of its
+   * own after them, so a hull stands in front of it and a world hides it.
+   *
+   * MEASURED (node, a 25 m trader's 13 pieces and one fire at its busiest):
+   * see test/wreck.test.js, which holds the per-frame cost under a budget. */
+  function drawWrecks(ctx, cam) {
+    var Wk = global.Wreck;
+    if (!Wk) return;
+    (G.wrecks || []).forEach(function (w) {
+      if (w.sys === G.sys) Render.drawWreck(ctx, cam, w, Wk.timeOf(w, G.t, performance.now()), sunDirAt(w.pos));
+    });
+    if (!(glLive() && Wk.queue(G, cam, G.t, performance.now()))) Wk.paint2D(ctx, G, cam, G.t, performance.now());
+  }
   function drawDebris(ctx, cam) {
     var list = G.sys.canisters;
     if (!list || !list.length) return;
@@ -18894,6 +19034,7 @@
       ctx.globalCompositeOperation = 'lighter';
       for (i = 0; i < G.explosions.length; i++) {
         var ex = G.explosions[i];
+        if (ex.wreck) continue;                  // a ship's: wreck.js draws it (drawWrecks)
         /* A blast drifts with what blew up (2026-11-01). Left where it went
          * off in absolute space, a torpedo's fireball in a belt slid off the
          * screen at 13 km/s inside two frames — doctrine 3, the same fix the
@@ -26423,7 +26564,12 @@
         if (here2.length < 2 && G.ship.drones > 0) {
           cy += 12;
           ctx.fillStyle = MFD_DIM;
-          ctx.fillText(G.ship.drones + ' aboard - land, N', 318, cy);
+          ctx.fillText(G.ship.drones + ' aboard - N ' + (G.ship.landed ? 'plants' : 'drops') + ' one', 318, cy);
+        }
+        if (here2.length < 1 && G.ship.crewPods > 0 && !G.ship.landed) {
+          cy += 12;
+          ctx.fillStyle = MFD_DIM;
+          ctx.fillText('Shift+N crewed pod', 318, cy);
         }
         /* Other prospectors on the Guild's register for this world. */
         var theirs = Cl.npcOn ? Cl.npcOn(G, G.sys, key, G.t) : [];
@@ -26435,15 +26581,16 @@
         }
       }
     }
-    /* What the Guild would pay for this system's mapping, at any desk. */
-    var sale = Sv.saleable(G, G.sys, G.t), tot = 0;
+    /* What both offices would pay for everything on file, at any desk: the
+     * reason to be out here, so it is on the instrument that earns it. */
+    var sale = Sv.saleable(G, G.sys, G.t), tot = 0, sheets = 0;
     sale.forEach(function (s) { tot += s.price; });
+    if (global.Charts) global.Charts.offers(G, G.sys, G.galaxy).forEach(function (o) { sheets += o.price; });
     ctx.font = 'bold 10px ui-monospace, monospace';
-    ctx.fillStyle = tot > 0 ? '#7dffb0' : MFD_DIM;
+    ctx.fillStyle = tot + sheets > 0 ? '#7dffb0' : MFD_DIM;
     /* Short enough to end left of the claim column above it. */
-    ctx.fillText(tot > 0 ? 'Guild pays ' + tot + ' cr, ' + sale.length + ' unsold survey' +
-                           (sale.length === 1 ? '' : 's') + ', any desk'
-                         : 'nothing unsold in this system', 12, MFD_BODY_BOTTOM - 4);
+    ctx.fillText(tot + sheets > 0 ? 'ON FILE  Guild ' + tot + '  charts ' + sheets + ' cr, any desk'
+                                  : 'nothing unsold on file', 12, MFD_BODY_BOTTOM - 4);
   }
 
   /* --- TRADE: what this system is short of, and what it has too much of --
@@ -28487,8 +28634,15 @@
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
           if (Render.standsOf) Render.standsOf(b);
+          /* Looked down into from above the street, a ground port's bays
+           * are still underground, and lit by their own lamps (2027-01-01,
+           * gl.js setBayLit). With the eye under the street as well they
+           * are lit as a room already. A sea platform has no street. */
+          var street = gcut && !roomLit && !b.seaPlatform && Render.setBayLit ? streetKm(b, frame) : null;
+          if (street !== null) Render.setBayLit(street);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          if (street !== null) Render.setBayLit(null);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
@@ -29216,7 +29370,9 @@
     // below that reads better than a blob of sub-pixel triangles — the same
     // scale rule every other body in this system follows.
     var lenPx = Render.shipScreenLength(cam, G.ship);
-    if (lenPx > 4) {
+    if (global.Wreck && global.Wreck.ofCrash(G, G.ship)) {
+      /* She is in pieces (drawWrecks); there is no ship to draw over them. */
+    } else if (lenPx > 4) {
       var sunDir = sunDirAt(G.ship.pos);
       /* Her airlock state exists from the first frame, not from the first
        * time you work it: the ramp's bay and its shut doors are drawn off
@@ -29682,6 +29838,16 @@
      * the screen with the ship behind them (headless Pixel 7, 2026-12-17).
      * Nobody is flying, so nothing in them is for anyone: messages only. */
     if (G.watch) { drawOverlays(ctx, w, h); return; }
+    /* Nor while you watch your ship go: the console would be the new one's. */
+    if (G.deathView) {
+      drawOverlays(ctx, w, h);
+      ctx.save();
+      ctx.font = '12px ui-monospace, monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(190,215,240,0.75)';
+      ctx.fillText('SPACE  go on', w / 2, h - 28);
+      ctx.restore();
+      return;
+    }
     if (G.hyper) {
       if (G.viewMode !== 'cockpit') drawTransitPanel(ctx, w, h);
       drawOverlays(ctx, w, h);

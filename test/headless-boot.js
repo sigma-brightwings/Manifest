@@ -179,6 +179,7 @@ require(ROOT + '/src/landguide.js');      // likewise
 require(ROOT + '/src/reentry.js');        // likewise
 require(ROOT + '/src/descent.js');        // likewise
 require(ROOT + '/src/plasma.js');         // likewise
+require(ROOT + '/src/wreck.js');          // likewise
 require(ROOT + '/src/main.js');
 H.W = global.window; H.G = H.W.Game; H.listeners = listeners;
 H.frame = function (dt) {

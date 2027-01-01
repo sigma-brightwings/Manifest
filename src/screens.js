@@ -2666,7 +2666,7 @@
         }
       });
       /* THE MINING GUILD BUYS SURVEYS (mining rung 1). At any desk, for
-       * what you have mapped in this system that it has not already paid
+       * what you have mapped, anywhere, that it has not already paid
        * for - priced on what is there, how much you saw, the instrument,
        * and how old the reading is. Sold on the deck, like the charts. */
       var Sv = global.Survey;
@@ -2677,8 +2677,9 @@
         label: 'Sell survey data',
         enabled: docked && svTotal > 0,
         note: !docked ? 'sold on the deck'
-            : !sv.length ? 'nothing mapped here the Guild has not paid for'
-            : 'Mining Guild: ' + svTotal + ' cr for ' + sv.length + ' survey' + (sv.length === 1 ? '' : 's'),
+            : !sv.length ? 'nothing on file the Guild has not paid for'
+            : 'Mining Guild: ' + svTotal + ' cr for ' + sv.length + ' survey' + (sv.length === 1 ? '' : 's') +
+              (sv.some(function (s) { return s.away; }) ? ', other systems\u2019 too' : ''),
         fn: function () {
           var got = Sv.sell(G, G.sys, G.t);
           if (!got.total) return;
@@ -2706,7 +2707,7 @@
           enabled: !!(docked && sheet1),
           note: !docked ? 'filed on the deck'
               : !sheet1 ? Ch.why(G, G.sys, G.galaxy)
-              : sheet1.name + ' at ' + Math.round(sheet1.cov * 100) + '% - ' +
+              : sheet1.name + (sheet1.away ? ' (' + sheet1.away + ')' : '') + ' at ' + Math.round(sheet1.cov * 100) + '% - ' +
                 sheet1.price + ' cr' +
                 (sheet1.was > 0.01 ? ' for the ground they have not got' : '') +
                 (sheet1.guild > 0

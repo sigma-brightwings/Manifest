@@ -5580,6 +5580,9 @@
       for (var a = 0; a < 3; a++) {
         m.v[pick][a] += (m.v[toward][a] - m.v[pick][a]) * rng.range(0.55, 0.85);
       }
+      /* Burnt (2026-12-31). They were the box's own pale grey, and beside a
+       * ship's real plating coming apart in fire they read as paper. */
+      m.c = m.f.map(function (f, fi) { return ['#4d4f54', '#3d3a38', '#5c5f66', '#332c28'][(fi + s) % 4]; });
       out.push(m);
     }
     SHARD_MESHES = out;
@@ -6170,6 +6173,43 @@
     var mesh = pool[((index | 0) % pool.length + pool.length) % pool.length];
     if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, lengthKm, sunDir)) return;
     paintMesh(ctx, cam, frame, mesh, lengthKm, sunDir, tint);
+  }
+
+  /* A SHIP IN PIECES (wreck.js, 2026-12-31). The model she was drawn with,
+   * cut once and kept, each piece where the wreck says it is. Her paint
+   * and her plating go on it, so the pieces are hers. */
+  function wreckMesh(w) {
+    return w.own ? hullPreviewMesh((w.ship && w.ship.hullId) || 'talon', w.ship)
+                 : meshForShip({ sizeLetter: w.sizeLetter }, w.kind);
+  }
+  function drawWreck(ctx, cam, w, t, sunDir) {
+    var W = global.Wreck, cut = W && W.cut(wreckMesh(w)), drew = 0;
+    if (!cut) return 0;
+    var age = t - w.t, hot = W.heatAt(age), left = w.ground ? 1 : (w.expires - t) / (W.LIFE * 0.12);
+    var fade = left < 1 ? Math.max(0, left) : undefined;
+    if (fade === 0) return 0;
+    var pr = w.own ? paintRGB(w.ship && w.ship.paint) : null, prevS = pushShipSurface(w.ship, w.len, false);
+    for (var i = 0; i < cut.pieces.length; i++) {
+      var P = cut.pieces[i], fr = W.pieceAt(w, cut, i, t), sp = cam.project(fr.pos), rKm = P.r * w.len;
+      /* Off the screen or a speck; one whose middle is behind the eye can
+       * still be across half the window. */
+      if (V.dist(fr.pos, cam.eye) > rKm * 1.5) {
+        if (!sp) continue;
+        var rp = rKm * sp.scale;
+        if (rp < 0.7 || sp.x < -rp - 40 || sp.x > cam.w + rp + 40 || sp.y < -rp - 40 || sp.y > cam.h + rp + 40) continue;
+      }
+      drew++;
+      if (gpuWorld() && global.GLWorld.queueMesh(cam, fr, P.mesh, w.len, sunDir, 0, null, fade, pr)) {
+        if (P.rim && hot > 0.03) global.GLWorld.queueMesh(cam, fr, P.rim, w.len, sunDir, 0, null, Math.min(0.99, hot * 1.2));
+        continue;
+      }
+      PAINT_NOW = pr;
+      try { paintMesh(ctx, cam, fr, P.mesh, w.len, sunDir, w.ship && w.ship.color); }
+      finally { PAINT_NOW = null; }
+      if (P.rim && hot > 0.3) paintMesh(ctx, cam, fr, P.rim, w.len, sunDir, null);
+    }
+    popSurface(prevS);
+    return drew;
   }
 
   /* ---- one model per kind of station ------------------------------------
@@ -7363,6 +7403,12 @@
     if (global.GLWorld && global.GLWorld.setIndoors) {
       global.GLWorld.setIndoors(typeof on === 'number' && on > 0 ? on : !!on);
     }
+  }
+
+  /* See gl.js setBayLit: how high the street stands over a ground port's
+   * own middle, km, while it is looked down into; null for off. */
+  function setBayLit(z) {
+    if (global.GLWorld && global.GLWorld.setBayLit) global.GLWorld.setBayLit(z);
   }
 
   /* See gl.js setSurface (2026-11-10): a station's own surface detail for
@@ -11818,6 +11864,100 @@
     return made;
   }
 
+  /* A FACE FAR LONGER THAN THE DOOR IS THE FRAME ROUND IT (2026-12-31). A
+   * face is given to a leaf when its middle lies in the leaf's box, and the
+   * long triangle of a door frame has its middle there too. On every ring
+   * one jamb of the launch hatch, 0.71 of a radius long, went to a leaf 0.32
+   * long. Along the side of an opening that nothing slides on, the opening
+   * is as long as its leaves' own faces reach, so the hatch was cut 2.2 times
+   * as long as its doors (at 4.18 km radius, 2990 m of hole for 1350 m of
+   * door). sealLeaves then built stiles to close a hole that size, and the
+   * bay opened with slabs of roof sliding away and a gap past both ends of
+   * the doors. The skimmers' bays, the large yard's and the large Syndicate
+   * refinery's were the same, 1.9 to 3.5 times.
+   *
+   * A leaf's box is the bounds of everything in its group (glb2hulls), so a
+   * face reaching well past it is not the leaf's: it goes back to the hull.
+   * Measured over every station design, how far a face reaches past the box
+   * it is in, in the box's longest side: up to 0.25 (rounding, trim, the
+   * slats' laps), then nothing until 0.44, where the frames start.
+   *
+   * ONLY ALONG THAT SIDE. Where doors slide on both, the opening is their
+   * travel, a stray jamb makes it no bigger, and the Syndicate yards' stacked
+   * doors are told from others by what they carry (sealLeaves): cleaned as
+   * well, they grew stiles that stood in a parked ship (liftrecess.test).
+   *
+   * Stations only: a ground site's leaves are known face by face
+   * (doorFaces), so nothing strays into them. */
+  var GATE_PAST = 0.33;
+  function framesToHull(shell, out, hullF, hullC) {
+    out.forEach(function (lf) {
+      if (!lf.box || lf.field || !lf.normal || !(lf.travel > 0)) return;
+      var bm = lf.berthMid, bx = lf.box;
+      var reach = function (p, e) {
+        return Math.abs((p[0] - bm[0]) * e[0] + (p[1] - bm[1]) * e[1] + (p[2] - bm[2]) * e[2]);
+      };
+      var side = Math.max(bx.max[0] - bx.min[0], bx.max[1] - bx.min[1], bx.max[2] - bx.min[2]);
+      berthBasis(lf.normal).forEach(function (e) {
+        var slides = out.some(function (l) { return l.berthMid === bm && l.travel > 0 && Math.abs(dot3(l.axis, e)) > 0.9; });
+        if (slides) return;
+        var most = 0;
+        for (var c = 0; c < 8; c++) {
+          most = Math.max(most, reach([c & 1 ? bx.max[0] : bx.min[0], c & 2 ? bx.max[1] : bx.min[1], c & 4 ? bx.max[2] : bx.min[2]], e));
+        }
+        var f = [], col = [];
+        lf.mesh.f.forEach(function (face, i) {
+          var past = face.some(function (k) { return reach(shell.v[k], e) > most + side * GATE_PAST; });
+          (past ? hullF : f).push(face);
+          (past ? hullC : col).push(lf.mesh.c[i]);
+        });
+        lf.mesh.f = f; lf.mesh.c = col;
+      });
+    });
+  }
+
+  /* THE GROUND SITES' DOORS ARE MODELLED OPEN (2026-12-31). A station's leaf
+   * is drawn shut and slides out by its travel; a pad's, runway's or mountain
+   * site's is drawn already out, its inner edge a travel (less the lap) from
+   * the berth's centreline. Taken for shut, it stood beside its bay: with
+   * the doors "shut" casts through a small bay's opening met them in 22 of
+   * every 100, and opening them slid them on into the wall. So a leaf found
+   * out there is drawn in by its travel, and open puts it where the art has
+   * it.
+   *
+   * The heavy bays had a field panel turned into doors (fieldToDoors) that
+   * did shut. With the art's own pair closing in the same plane those would
+   * fight it, so they go. */
+  function shutSiteDoors(out) {
+    var shut = [];
+    out.forEach(function (lf) {
+      if (!lf.box || lf.field || lf.generated || !lf.berthMid || !(lf.travel > 0)) return;
+      var bm = lf.berthMid, ax = lf.axis, inner = Infinity;
+      for (var c = 0; c < 8; c++) {
+        inner = Math.min(inner, ((c & 1 ? lf.box.max[0] : lf.box.min[0]) - bm[0]) * ax[0] +
+                                ((c & 2 ? lf.box.max[1] : lf.box.min[1]) - bm[1]) * ax[1] +
+                                ((c & 4 ? lf.box.max[2] : lf.box.min[2]) - bm[2]) * ax[2]);
+      }
+      if (inner < lf.travel * 0.5) return;            // its edge is at the middle: drawn shut
+      var by = function (p) { return [p[0] - ax[0] * lf.travel, p[1] - ax[1] * lf.travel, p[2] - ax[2] * lf.travel]; };
+      var v = [], map = {}, src = lf.mesh.v;
+      var f = lf.mesh.f.map(function (face) {
+        return face.map(function (k) {
+          if (map[k] === undefined) { map[k] = v.length; v.push(by(src[k])); }
+          return map[k];
+        });
+      });
+      lf.mesh = { v: v, f: f, c: lf.mesh.c };
+      lf.box = { node: lf.box.node, min: by(lf.box.min), max: by(lf.box.max), mid: by(lf.box.mid), travel: lf.box.travel };
+      /* The lap: open, its edge stops this far out, which is the width of the
+       * bay behind it (0.061 of a radius to the pad's 0.060). The opening is
+       * cut to that and not to the travel, or the lap stands in it. */
+      lf.clear = inner;
+      shut.push(bm);
+    });
+    return out.filter(function (lf) { return !(lf.generated && shut.indexOf(lf.berthMid) >= 0); });
+  }
+
   var SLAT_EDGE = 0.00055;                 // of a radius: the boxes are written to three places, so a face on one may be half of the last out
   function onGateBox(bx, p) {
     for (var k = 0; k < 3; k++) if (p[k] < bx.min[k] - SLAT_EDGE || p[k] > bx.max[k] + SLAT_EDGE) return false;
@@ -11842,6 +11982,7 @@
     if (!boxes.length) return null;
 
     /* Each triangle to the box that contains it; ties to the nearer centre. */
+    var site = !!raw.entrances || /-site-[sml]$/.test(role);
     var owner = new Int16Array(shell.f.length);
     for (var i = 0; i < owner.length; i++) owner[i] = -1;
     for (i = 0; i < shell.f.length; i++) {
@@ -11869,6 +12010,26 @@
         if (/Slat\d+$/i.test(boxes[j].node || '') && onGateBox(boxes[j], a) && onGateBox(boxes[j], b) && onGateBox(boxes[j], c)) best = j;
       }
       owner[i] = best;
+    }
+    /* TWO DOORS IN ONE PLACE (2026-12-31). On the runway and mountain sites
+     * a heavy bay's leaf, drawn back, lies over its small neighbour's, and
+     * the boxes dealt the faces of the two out between them: a small door
+     * had a hole in it and an opening half as high again as its doors,
+     * because it had the heavy one's plates. No box can tell them apart, so
+     * the converter writes down which faces each leaf is (doorFaces). */
+    if (raw && raw.doorFaces) {
+      var mineF = {}, named = {};
+      for (j = 0; j < boxes.length; j++) {
+        var runs = raw.doorFaces[boxes[j].node];
+        if (!runs) continue;
+        named[j] = true;
+        for (var rn = 0; rn < runs.length; rn++) for (var rf = runs[rn][0]; rf < runs[rn][1]; rf++) mineF[rf] = j;
+      }
+      for (i = 0; i < shell.f.length; i++) {
+        var whose = mineF[shell.oi ? shell.oi[i] : i];
+        if (whose !== undefined) owner[i] = whose;
+        else if (named[owner[i]]) owner[i] = -1;
+      }
     }
 
     /* PARTS THAT MOVE ON THEIR OWN (2026-10-17): lift cars, and the hatch
@@ -12065,9 +12226,13 @@
         /* Kept for the bay lettering below, which has to know which leaf a
          * given corner of the doorway belongs to. */
         box: box,
-        axis: axis, travel: travel, field: field, berthMid: berth ? berth.mid : null
+        axis: axis, travel: travel, field: field, berthMid: berth ? berth.mid : null,
+        normal: berth ? berth.normal : null
       });
     }
+
+    if (!site) framesToHull(shell, out, hullF, hullC);
+    if (site) out = shutSiteDoors(out);
 
     /* The parts, as leaves of two new kinds. A CAR slides along its own
      * travel (`d`, top to bottom), driven by the arrival's `car.f` rather
@@ -12177,7 +12342,10 @@
           for (var sx = 0; sx < 2; sx++) {
             if (lf2.travel > 0 && Math.abs(dot3(lf2.axis, basis[sx])) > 0.9) {
               slid[sx] = true;
-              if (lf2.travel > half[sx]) half[sx] = lf2.travel;
+              /* Of a pair the art did not stand quite evenly, the leaf that
+               * stops nearer the middle says how wide it is. */
+              if (lf2.clear) half[sx] = half[sx] ? Math.min(half[sx], lf2.clear) : lf2.clear;
+              else if (lf2.travel > half[sx]) half[sx] = lf2.travel;
             }
           }
           var seen = {};
@@ -12186,7 +12354,12 @@
           }
           var aSum = 0, aN = 0;
           for (var vk in seen) {
-            var vv = shell.v[vk];
+            /* THE LEAF'S OWN POINTS (2026-12-31). A door made from a field
+             * panel (fieldToDoors) carries its own list, and its numbers
+             * looked up in the shell's were corners of something else: the
+             * heavy bays of the ground sites read 1.4 times as high as their
+             * doors, and stood at the wrong depth. */
+            var vv = lf2.mesh.v[vk];
             var dv3 = [vv[0] - bth.mid[0], vv[1] - bth.mid[1], vv[2] - bth.mid[2]];
             for (var rx = 0; rx < 2; rx++) {
               var off3 = Math.abs(dot3(dv3, basis[rx]));
@@ -14882,6 +15055,79 @@
         break;
       }
     }
+    /* A CURTAIN IS THE BAY'S DOORWAY, NOT THE BAY (2027-01-01). Astra, at a
+     * ring: she came to rest half inside the doorway instead of in the bay.
+     * The anchor of a curtained berth is the sheet of its force field
+     * (Sim.curtainDepth's note, where the same sheet measured as a bay 4 m
+     * deep), and its middle was taken for the middle of the room, so at
+     * every ring, cylinder, spine, skimmer, refinery and fab the stand was
+     * built on the threshold with the hull across it. The room is behind
+     * the sheet: measured straight in at the doorway's own height, 0.27 to
+     * 0.64 radii deep in every one of them, and wider than it is deep/2.
+     *
+     * TWO FIFTHS OF THE WAY IN (CURTAIN_IN): half the longest hull there is,
+     * 150 m of a Carrier's 300, would be past the door at all but the
+     * smallest stations, and the door is still what is in front of her. Then the floor there, which at the spines' and
+     * cylinders' upper doors is 0.12 to 0.27 under the sill.
+     *
+     * The yards' curtain bays are carriages (above) and the pods rolled on
+     * their side have pads built in them; neither comes this way. */
+    var onEdge = b.up && Math.abs(b.up[2]) < 0.7;
+    if (!STAND_IN[key] && b.kind === 'curtain' && !onEdge && nrm && Math.abs(nrm[2]) < 0.3) {
+      var nl = Math.sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1]), ux = -nrm[0] / nl, uy = -nrm[1] / nl;
+      var mz = (Math.max(z, b.min[2]) + b.max[2]) / 2, wall = Infinity;
+      var from = [b.mid[0], b.mid[1], mz], into = [ux, uy, 0];
+      for (var tw = 0; tw < T.length; tw += 3) {
+        if (tw % 9000 === 0) yield 0;
+        var hw = boomHit(from, into, T[tw], T[tw + 1], T[tw + 2]);
+        /* The sheet itself, and the frame it hangs in, are not the far wall. */
+        if (hw > 0.01 && hw < wall) wall = hw;
+      }
+      /* Nothing within the boom's reach is as good as its reach. */
+      var dC = Math.min(wall, BOOM_REACH) * CURTAIN_IN;
+      var qx = b.mid[0] + ux * dC, qy = b.mid[1] + uy * dC;
+      yield 0;
+      var dnC = castZ([qx, qy, mz], -1), zC = mz - dnC;
+      /* AND BESIDE ITS SIDE WALL, NOT OUT IN THE MIDDLE OF IT. The covered
+       * walkway off the stand (standWay) is built to a wall on her beam, and
+       * the middle of these rooms is 200 m from one at the smallest station:
+       * every walkway went. So she stands CURTAIN_BY from the nearer side
+       * wall, about what the doorway's own jamb was, or the further one, or
+       * in the middle where there is floor beside neither. */
+      var beside = [];
+      if (isFinite(dnC)) for (var sd = 1; sd >= -1; sd -= 2) {
+        var lat = [-uy * sd, ux * sd, 0], gap = Infinity;
+        /* The nearest of it along the whole of her stand: the rings' rooms
+         * are wedges, and their side walls come in at 31 degrees. And at
+         * the height of her back as well as her feet, for what is hung on
+         * the wall (refinery-navy-s, 10 m out of it), less CURTAIN_TRIM:
+         * a rib stands that far out of most of them, over her kerb. */
+        for (var cs = 0; cs < 10; cs++) {
+          var al = (cs % 5 - 2) / 2 * CURTAIN_ALONG, hung = cs > 4;
+          var foot = [qx + ux * al, qy + uy * al, zC + (hung ? 0.012 : 0.004)];
+          for (var tl = 0; tl < T.length; tl += 3) {
+            if (tl % 9000 === 0) yield 0;
+            var hl2 = boomHit(foot, lat, T[tl], T[tl + 1], T[tl + 2]);
+            if (hl2 > 0 && hl2 + (hung ? CURTAIN_TRIM : 0) < gap) gap = hl2 + (hung ? CURTAIN_TRIM : 0);
+          }
+        }
+        if (gap > CURTAIN_BY && gap < BOOM_REACH) beside.push({ by: gap - CURTAIN_BY, lat: lat });
+      }
+      beside.sort(function (p, q) { return Math.abs(p.by - q.by) < 0.005 ? 0 : p.by - q.by; });
+      beside.push({ by: 0, lat: [0, 0, 0] });
+      for (var bs = 0; dC > 0.02 && bs < beside.length; bs++) {
+        var wx = qx + beside[bs].lat[0] * beside[bs].by, wy = qy + beside[bs].lat[1] * beside[bs].by;
+        yield 0;
+        var dnW = castZ([wx, wy, mz], -1), zW = mz - dnW;
+        if (!isFinite(dnW) || Math.abs(zW - zC) > 0.004) continue;
+        if (!(castZ([wx, wy, zW + 1e-4], 1) >= mz - zW)) continue;
+        /* ...and the sill she comes in over (Sim.orbitalPath), and how far
+         * round her is open (Sim.berthRoom). */
+        STAND_IN[key] = [wx - b.mid[0], wy - b.mid[1], z, Math.min(dC * 0.8, CURTAIN_BY * 0.95)];
+        z = zW;
+        break;
+      }
+    }
     DECK[key] = z;
     return z;
   }
@@ -15020,6 +15266,16 @@
   /* 0.02 radii: 84 m at Waypoint Dock's size, three hull lengths - the
    * stand clear of the wall's foot and the door's lamps. */
   var STAND_IN_LEAD = 0.02;
+  /* How much of the room behind a curtain she is brought in by. */
+  var CURTAIN_IN = 0.4;
+  /* Radii from its side wall. The stand is 37 m to the outside of its kerb
+   * and a walkway is 9 to 50 m long (standWay), so this fits the stand at
+   * the smallest station (1.29 km) and gives every one from 1.5 to 2.7 km
+   * with a square side wall its walkway, where the doorway's jamb gave them
+   * from 1.8. */
+  var CURTAIN_BY = 0.032;
+  var CURTAIN_ALONG = 0.043;   // and half its length, at that same station
+  var CURTAIN_TRIM = 0.003;
   function berthStandIn(role, i) {
     var lib = libPort(role), mb = lib && lib.anchors && lib.anchors.berths;
     if (!mb || !mb.length) return null;
@@ -15519,7 +15775,12 @@
      * berths.test.js's buried threshold — which was measured against this
      * exact number — keeps meaning what it measured. */
     var BOOM_LIFT = 0.012;
-    var o = [b.mid[0], b.mid[1], deck + BOOM_LIFT];
+    /* And from her stand where that is in from the box (berthStandIn): from
+     * the middle of a high door at her floor's height it was measured in the
+     * wall under the door, and every one of those bays was refused as too
+     * tight for anyone (2027-01-01). */
+    var inBy = berthStandIn(role, k) || [0, 0];
+    var o = [b.mid[0] + inBy[0], b.mid[1] + inBy[1], deck + BOOM_LIFT];
 
     var T = boomTris(lib, o);
     var d = new Float32Array(BOOM_YAW * BOOM_PITCH);
@@ -26152,7 +26413,7 @@
     drawStationInterior: drawStationInterior,
     interiorBounds: interiorBounds,
     insideInterior: insideInterior,
-    setIndoors: setIndoors, setSurface: setSurface, surfaceSeed: surfaceSeed,
+    setIndoors: setIndoors, setBayLit: setBayLit, setSurface: setSurface, surfaceSeed: surfaceSeed,
     setCutaway: setCutaway,
     standTopKm: standTopKm,
     drawCutGreebles: drawCutGreebles,
@@ -26215,7 +26476,7 @@
      * transform the cockpit and every hull model already run on; there was
      * no reason for combat effects to grow a second copy of it. */
     localToWorld: localToWorld,
-    shardMeshes: shardMeshes, drawShardModel: drawShardModel,
+    shardMeshes: shardMeshes, drawShardModel: drawShardModel, wreckMesh: wreckMesh, drawWreck: drawWreck,
     SHARD_COUNT: SHARD_COUNT,
     /* The shield. `shellMesh` and `shieldTint` and `shellFlare` are exported
      * for the same reason boltRibbon is: they are the parts a test can hold
