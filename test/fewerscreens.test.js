@@ -544,6 +544,37 @@ console.log('--- words that ran out of their panels ---');
   ok(tag + ': the chart\'s readout stays in its panel', seen > 0 && met > 0 && over.length === 0, over.slice(0, 2).join(' | ') || seen + ' by spectroscope, ' + met + ' metal lines');
 });
 clearAll(); size(1600, 900);
+console.log('--- what the reviews found small ---');
+/* Help and the catalogue cover the page. A key pressed to read about it is
+ * not that key's order, and Esc closes the card before it leaves. */
+clearAll(); fly(); size(1600, 900); CONTRACTS = null;
+G.ship.racks = { rocktorp: { id: 'rocktorp', n: 2, batch: null } }; Combat.syncRacks(G.ship); G.torpPick = 'rocktorp';
+var shots = 0, launch1 = Combat.launchTorpedo; Combat.launchTorpedo = function () { shots++; };
+['showHelp', 'showCatalogue'].forEach(function (card) {
+  G.openShipTab('weapons'); H.frame(16); G.torpCover = false; G[card] = true;
+  key('c'); ok(card + ' over WEAPONS: C does not lift the guard', G.torpCover === false);
+  G.torpCover = true; key('Enter'); ok(card + ' over WEAPONS: Enter launches nothing', shots === 0);
+  G.torpCover = false; G[card] = false;
+  load({ grain: 5 }); G.openShipTab('status'); H.frame(16); G[card] = true;
+  key('Delete'); key('Delete', { shift: true }); ok(card + ' over the hold: Del throws nothing out', G.ship.cargo.grain === 5, String(G.ship.cargo.grain));
+  key('Escape'); ok(card + ': Esc closes the card and leaves you on the page', !G[card] && shown() === 'ship', shown());
+  G[card] = false;
+});
+Combat.launchTorpedo = launch1; G.ship.racks = rackWas; Combat.syncRacks(G.ship);
+clearAll(); G.walk = { plan: null }; G.mouseAim = false; var wk = G.walk; key('9'); var flipped = G.mouseAim; key('F9');
+ok('on your feet neither 9 nor F9 touches mouse aim', !flipped && !G.mouseAim); G.walk = null; G.mouseAim = false;
+/* A smuggler's freight is both things, and the row has to say both. */
+fly(); load({ narcotics: 5 }); G.missions = [{ id: 'c9', type: 'smuggle', cid: 'narcotics', tonnes: 5, toName: 'Farthing', pay: 900, deadline: G.t + 3 * 86400, text: 'x' }];
+G.openShipTab('status'); H.frame(16); ok('contraband on contract says both', rowOf('Narcotics').indexOf('CONTRABAND JOB') >= 0, rowOf('Narcotics').join(' | ')); G.missions = missionsWas;
+/* 1, 2 and 3 turn the slice in the science station's seat; on the pilot's
+ * screens they are FLIGHT, ORBITS and NAV, so their header does not offer them. */
+size(1900, 900); clearAll(); G.panel = 9; H.frame(16); key('g'); H.frame(16);
+ok('the pilot\'s scanner does not offer 1/2/3', shown() === 'scanner' && texts(/1\/2\/3/).length === 0, texts(/1\/2\/3/).join());
+G.showHelp = true; H.frame(16); G.showHelp = false; var HL = G.helpLines;
+ok('help says where the burn keys are, and not "next"', !HL.some(function (l) { return /MANOEUVRE NODES, next/.test(l[1]); }));
+ok('no key label on a Cockpit panels row runs into its words', HL.filter(function (l) { return /Cockpit panels/.test(l[0]); }).length === 0);
+clearAll(); size(1600, 900); load(cargoWas);
+
 ok('no frame fell back to the cockpit for want of a page', !fellBack);
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

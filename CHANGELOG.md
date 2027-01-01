@@ -83,6 +83,9 @@ before is gone.
 
 - **`Delete` and `Backspace` on the old guns and ordnance tabs threw out cargo
   you could not see.** On WEAPONS they do nothing.
+- **Keys worked through the help card and the catalogue.** With help open over
+  the torpedoes `Enter` still launched one, and over the hold `Del` still
+  threw cargo out. Neither does now, and `Esc` closes the card first.
 - **Words that ran out of their panels:** what a click does in the orbit map's
   list of bodies, and on the galaxy map the line about a star's metals and the
   one about what a spectroscope can tell.

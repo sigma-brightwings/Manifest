@@ -5079,7 +5079,8 @@
     var row = Eco.BY_ID[it.cid], Mi = global.Missions, due = Mi && Mi.bondedTonnes ? Mi.bondedTonnes(G, it.cid) : 0;
     var ln = { it: it, illegal: !!(row && row.contraband), status: 'free to sell', ink: MFD_DIM,
                free: false, worth: null, where: null };
-    if (ln.illegal) { ln.status = 'CONTRABAND'; ln.ink = '#ff8a76'; }
+    /* A smuggler's freight is both: not legal, and not yours to sell. */
+    if (ln.illegal) { ln.status = due > 0 ? 'CONTRABAND JOB' : 'CONTRABAND'; ln.ink = '#ff8a76'; }
     else if (due >= it.tonnes) { ln.status = 'CONTRACT'; ln.ink = '#ffd36b'; }
     else if (due > 0) { ln.status = due + ' t on contract'; ln.ink = '#ffd36b'; }
     else ln.free = true;
@@ -11321,12 +11322,14 @@
   }
 
   /* One instrument, three ways in, so one list (2027-01-01). [ ] is said
-   * on the two layers that answer it and 1/2/3 on the two that are cut. */
-  function scannerHints() {
+   * on the two layers that answer it and 1/2/3 on the two that are cut. The
+   * last only in the science station's seat: on the pilot's screens the
+   * number row changes screens before the scanner hears it. */
+  function scannerHints(seat) {
     var layer = scanUI().layer;
     return [['Shift+M', 'survey on/off'], ['Enter', 'field sweep'], ['R/M/B/G/I/K/W/J', 'layer'], ['wheel or + / -', 'zoom'], ['arrows', 'pan']]
       .concat(layer === 'wx' ? [['[ ]', 'forecast']] : layer === 'star' ? [['[ ]', 'next sun']] : [],
-              layer === 'grav' || layer === 'int' ? [['1/2/3', 'slice plane']] : [],
+              seat && (layer === 'grav' || layer === 'int') ? [['1/2/3', 'slice plane']] : [],
               [['O', 'globe'], ['V', 'surface'], ['S', 'style'], ['D', 'drone'], ['E', 'crewed pod'], ['Shift+B', 'boost'],
                ['⇧Y', 're-entry'], ['L', 'lines'], ['C', 'filter'], ['T', 'follow the ship']]);
   }
@@ -11348,7 +11351,7 @@
    * instruments: a map swept from the pilot's panel is the map here. */
   function drawScienceScreen(ctx, w, bottom, ship, next) {
     var top = modeFrame(ctx, w, bottom, 'SCIENCE STATION  ·  ' + ship,
-                        scannerHints().filter(function (h) { return h[0] !== 'E'; }),   // E is the way up here until a cell is pinned
+                        scannerHints(true).filter(function (h) { return h[0] !== 'E'; }),   // E is the way up here until a cell is pinned
                         'Esc stand up' + (next ? '   ·   Tab ' + next : ''));
     drawScannerBody(ctx, w, bottom, top);
     drawSurveySwitch(ctx, w, bottom);

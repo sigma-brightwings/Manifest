@@ -2970,11 +2970,11 @@
   }
   /* F9 AND 9 (2027-01-01): mouse aim on or off where you are. They opened a
    * page whose two controls were already in Options. Not in a crew
-   * station's seat or at a console, where the mouse is that console's and
-   * the line about the stick would be untrue. A held key is one press:
+   * station's seat, at a console or on your feet, where the mouse is not
+   * the stick and the line saying so would be untrue. A held key is one press:
    * repeating, it would leave the switch wherever the finger came up. */
   function mouseAimKey(e) {
-    if (e.repeat || (G.station && flying()) || G.lsConsole || rockPanelOp()) return;
+    if (e.repeat || G.walk || G.eva || (G.station && flying()) || G.lsConsole || rockPanelOp()) return;
     setMouseAim(!G.mouseAim);
   }
   function liftRows(ship, here) {
@@ -4116,21 +4116,26 @@
        * nothing there detonated the newest torpedo unseen.) */
       if (modeId() === 'ship' && global.Screens.shipTabId(G.shipTab) === 'weapons' && !G.hyper && !G.market && !G.analyser) {
         var kl = e.key.toLowerCase();
-        if (kl === 'c') {
+        /* Nor under help or the catalogue (2027-01-01). H here is pressed to
+         * read about these very keys, and trying one fired it. They are
+         * kept from the ship underneath as well. */
+        if (G.showHelp || G.showCatalogue) {
+          if ((/^[cdx]$/.test(kl) && !e.shiftKey) || e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); return; }
+        } else if (kl === 'c') {
           e.preventDefault();
           if (G.ship.docked || G.ship.landed) { say('Not from a berth or the ground', 3); return; }
           G.torpCover = !G.torpCover; G.torpGuard = null;
           say(G.torpCover ? 'Launch guard up' : 'Launch guard down', 2);
           return;
         }
-        if (e.key === 'Enter') {
+        else if (e.key === 'Enter') {
           e.preventDefault();
           Combat.launchTorpedo(G.sys, G, G.t, G.torpPick, HOOKS);
           return;
         }
         /* The command link: D disarms, X detonates, the newest torpedo
          * still out there. */
-        if ((kl === 'd' || kl === 'x') && global.Mining) {
+        else if ((kl === 'd' || kl === 'x') && global.Mining) {
           e.preventDefault();
           var fl = global.Mining.torpedoesInFlight(G.sys);
           if (!fl.length) { say('No torpedo in flight', 2); return; }
@@ -4139,7 +4144,7 @@
           else global.Mining.detonateTorpedo(G.sys, G, G.t, newest.id, HOOKS);
           return;
         }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           var tk = ['rocktorp', 'syndtorp'].filter(function (k) {
             return G.ship.racks && G.ship.racks[k] && G.ship.racks[k].n > 0;
@@ -5767,6 +5772,10 @@
      * G.yardModule, live in Screens.yardKey, in the same order, and the
      * window closes on the press after.) */
     if (key === 'escape') {
+      /* Help or the catalogue over the page is the nearer thing to leave
+       * (2027-01-01): it used to stay up over whatever came next. */
+      if (G.showCatalogue) { G.showCatalogue = false; return true; }
+      if (G.showHelp) { G.showHelp = false; return true; }
       /* The panels page goes back to the Options row that opened it
        * (2027-01-01). Held, the key's repeats would go on to close the
        * menu it has just come back to, so they are swallowed the way the
@@ -5820,6 +5829,7 @@
          * else in the interface and this is the one control that throws
          * away something you paid for. */
         if (key === 'backspace' || key === 'delete') {
+          if (G.showHelp || G.showCatalogue) return true;      // the card is over the hold
           /* Nor does it throw out what the page is not showing (2027-01-01,
            * Screens.holdRowReady): that press brings the row back. */
           var pick = held[G.invSel];
@@ -33929,7 +33939,7 @@
       ['drag  /  wheel', 'turn the view  /  zoom'],
       ['Tab / Shift+Tab', 'the next body, or the one before  ·  C back to your ship'],
       ['click', 'in the list of bodies: view one  ·  again: lock it'],
-      ['I  − =  ; \'  \\', 'plan a burn: see MANOEUVRE NODES, next'],
+      ['I  − =  ; \'  \\', 'plan a burn: see MANOEUVRE NODES, further on'],
       ['Y', 'plan a polar orbit, the one that surveys a whole world'],
       ['Shift+Y', 'aim a re-entry'],
       ['Shift+V', 'magnetic field lines  ·  Shift+I clears the node'],
@@ -34106,7 +34116,7 @@
       ['R M B G I K W J', 'layer: ore, magnetic, both, gravity, interior, climate,'],
       ['', 'weather, the star'],
       ['[ and ]', 'on weather, the forecast by the hour; on the star, the next sun'],
-      ['1 2 3', 'on gravity and interior: which way the slice is cut'],
+      ['1 2 3', 'at the science station, on gravity and interior: how the slice is cut'],
       ['wheel, + / -, Z', 'zoom  ·  arrows pan, and turn the globe'],
       ['O / V', 'globe or flat map  /  the ground under the reading'],
       ['S / L / C', 'colours  /  magnetic field lines  /  show one kind of ore'],
@@ -34216,7 +34226,7 @@
       ['', 'loops wind from blue to red: red can go at any moment'],
       ['', 'inside the dashed ring, a region is pointed at you'],
       ['[ / ]  (on STAR)', 'the next sun, where there is more than one'],
-      ['Options, Cockpit panels', 'STAR is a page any cockpit screen can show'],
+      ['', 'STAR is a page any cockpit screen can show (Options, Cockpit panels)'],
       ['Shift+3', 'BRACE — shield power: at four pips less of a storm gets in'],
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
@@ -34236,7 +34246,7 @@
       ['Ctrl + Z', 'in the notes: put back the last selection taken out'],
       ['', ''],
       ['F11', 'full screen (in the desktop build)'],
-      ['Options, Cockpit panels', 'choose what each cockpit screen shows'],
+      ['Options', 'Cockpit panels: choose what each cockpit screen shows'],
       ['B', 'respawn above your start world after a crash'],
       ['H', 'close this'],
       ['Shift+C', 'CATALOGUE — every item in the game, its icon, numbers and copy'],
