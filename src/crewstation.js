@@ -134,7 +134,7 @@
 
   /* Why the sight is dark, in words, or null when it is live. */
   function refusal(ship, G) {
-    if (!ship.turret) return { head: 'NO TURRET FITTED', why: 'This station would work one. A yard sells the mount on its F5 page, and any hull with a turret ring takes it.' };
+    if (!ship.turret) return { head: 'NO TURRET FITTED', why: 'This station would work one. A yard sells the mount (B when docked, BUY), and any hull with a turret ring takes it.' };
     if (ship.docked) return { head: 'MOUNT LOCKED', why: 'She is on the clamps, and a port does not let anybody train a gun in its bay. It unlocks when she is clear.' };
     if (ship.landed) return { head: 'MOUNT LOCKED', why: 'She is down. The mount unlocks when she lifts.' };
     if (G && G.hyper) return { head: 'MOUNT LOCKED', why: 'Nothing to shoot at in slipspace.' };

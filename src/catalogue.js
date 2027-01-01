@@ -33,8 +33,17 @@
     gun: 'weapons', turret: 'weapons',
     shield: 'defences', shroud: 'defences', ecm: 'defences',
     heatshield: 'defences', sinkrack: 'defences', decoyrack: 'defences',
-    scanner: 'sensors', analyser: 'sensors', portanalyser: 'sensors',
-    survey: 'sensors', magnet: 'sensors', gravity: 'sensors', sounder: 'sensors',
+    /* THE SENSORS ARE THREE SHELVES, NOT ONE (2027-01-01, the owner's
+     * decision of 2026-12-31). Until today every receiver was 'sensors':
+     * "what you point at a world, a ship or a market". On the yard's BUY
+     * list that put a hull scanner between a gravimeter and a sounder, and
+     * the survey ladders could not be told apart. Survey equipment reads a
+     * WORLD and has its own heading, with its families set apart (SURVEY,
+     * below); hull and combat scanners read a SHIP; the market array and
+     * the trade analyser read a MARKET. The catalogue page follows the
+     * same split, because this table is the one rule both are read from. */
+    scanner: 'shipscan', analyser: 'tradeinst', portanalyser: 'tradeinst',
+    survey: 'survey', magnet: 'survey', gravity: 'survey', sounder: 'survey',
     cruisedrive: 'drives', slipslipdrive: 'drives', slipmildrive: 'drives',
     slipbaffle: 'drives', slipanchor: 'drives',
     reactor: 'fittings', transponder: 'fittings', hab: 'fittings',
@@ -44,13 +53,89 @@
     { id: 'weapons',   label: 'WEAPONS',    note: 'what hangs on a hardpoint' },
     { id: 'defences',  label: 'DEFENCES',   note: 'shields, shrouds and what you throw behind you' },
     { id: 'drives',    label: 'DRIVES',     note: 'cruise, slipspace, and the kit that quiets them' },
-    { id: 'sensors',   label: 'SENSORS',    note: 'what you point at a world, a ship or a market' },
+    /* (2027-01-01: these three were one group, SENSORS, "what you point
+     * at a world, a ship or a market". See EQ_GROUP.) */
+    { id: 'survey',    label: 'SURVEY EQUIPMENT',  note: 'what you point at a world' },
+    { id: 'shipscan',  label: 'SHIP SCANNERS',     note: 'what you point at a ship' },
+    { id: 'tradeinst', label: 'TRADE INSTRUMENTS', note: 'what you point at a market' },
     { id: 'fittings',  label: 'FITTINGS',   note: 'power, papers, people and intakes' },
     { id: 'stores',    label: 'STORES',     note: 'spent when you use them' },
     { id: 'hulls',     label: 'HULLS',      note: 'the ships themselves' },
     { id: 'goods',     label: 'TRADE GOODS', note: 'what fills a hold, and what it is worth' },
     { id: 'modules',   label: 'STATION',    note: 'what a Crawler carries out and bolts down' }
   ];
+
+  /* ---- THE SURVEY FAMILIES (2027-01-01) ---------------------------------
+   * Survey equipment is four kinds of instrument, and three of them are a
+   * ladder of classes: the number is the item's own field (survey 1-4,
+   * gravity 1-4, sounder 1-3), the one the instruments themselves are
+   * read by, so a class printed here cannot drift from what the thing
+   * does. The magnetometer is one instrument and has no ladder, so it
+   * carries no class. The order is the owner's, 2026-12-31. */
+  var SURVEY = [
+    { kind: 'survey',  label: 'Surface and ore survey', field: 'survey' },
+    { kind: 'gravity', label: 'Gravity, for interiors', field: 'gravity' },
+    { kind: 'sounder', label: 'Atmosphere',             field: 'sounder' },
+    { kind: 'magnet',  label: 'Magnetic field',         field: null }
+  ];
+  var ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+  function groupOf(it) { return (it && EQ_GROUP[it.kind]) || 'fittings'; }
+  function familyAt(it) {
+    for (var i = 0; it && i < SURVEY.length; i++) if (SURVEY[i].kind === it.kind) return i;
+    return -1;
+  }
+  /* { family, label, n, roman } for a survey instrument; n is 0 and roman
+   * '' where the family has no ladder. null for anything else. */
+  function classOf(it) {
+    var at = familyAt(it);
+    if (at < 0) return null;
+    var f = SURVEY[at], n = f.field && num(it[f.field]) ? it[f.field] : 0;
+    return { family: f.kind, label: f.label, n: n, roman: ROMAN[n] || (n ? String(n) : '') };
+  }
+
+  /* ---- THE SHELF, AS A SHOP LAYS IT OUT (2027-01-01) ---------------------
+   * A list of things for sale, under the headings above: the yard's BUY
+   * tab calls this with the port's stock, so the shop and the catalogue
+   * page are sorted into groups by the one table and cannot disagree.
+   *
+   * `list` is anything; `itemOf(e)` gives the equipment record of an
+   * entry. Returns, in order: { head: group } for a heading, { sub: label }
+   * for a survey family's own line, and { entry: e, cls: classOf } for a
+   * thing. A heading with nothing under it is not returned. Inside a
+   * heading the entries keep the order they came in (the port's own stock
+   * order), except the survey families, which stand in SURVEY's order with
+   * their classes ascending. */
+  function shelve(list, itemOf) {
+    var by = {}, out = [];
+    (list || []).forEach(function (e, i) {
+      var it = itemOf ? itemOf(e) : e;
+      if (!it) return;
+      var g = groupOf(it);
+      (by[g] || (by[g] = [])).push({ e: e, it: it, i: i });
+    });
+    GROUPS.forEach(function (g) {
+      var rows = by[g.id];
+      if (!rows || !rows.length) return;
+      out.push({ head: g });
+      if (g.id !== 'survey') {
+        rows.forEach(function (r) { out.push({ entry: r.e, cls: null }); });
+        return;
+      }
+      rows.sort(function (a, b) {
+        var fa = familyAt(a.it), fb = familyAt(b.it);
+        if (fa !== fb) return fa - fb;
+        var ca = classOf(a.it).n, cb = classOf(b.it).n;
+        return ca !== cb ? ca - cb : a.i - b.i;
+      });
+      var last = -1;
+      rows.forEach(function (r) {
+        var f = familyAt(r.it);
+        if (f !== last) { out.push({ sub: SURVEY[f].label, family: SURVEY[f].kind }); last = f; }
+        out.push({ entry: r.e, cls: classOf(r.it) });
+      });
+    });
+    return out;
+  }
 
   /* Does the player have one, so an unlisted item may be shown? */
   /* Fitted to a hull, as the yard fits it: the slot map (`fit`, slot key
@@ -96,8 +181,9 @@
       if (it.unlisted && !owns(G, it.id)) return;
       out.push({
         id: it.id, name: it.name || it.id, price: it.price,
-        group: EQ_GROUP[it.kind] || 'fittings',
-        kind: it.kind || '', eq: it, model: 'eq_' + it.id,
+        group: groupOf(it),
+        /* cls (2027-01-01): a survey instrument's family and class. */
+        kind: it.kind || '', eq: it, model: 'eq_' + it.id, cls: classOf(it),
         slot: it.slot || '', grey: !!it.grey, unlisted: !!it.unlisted,
         prose: [it.pitch, it.blurb !== it.pitch ? it.blurb : null].filter(Boolean).join('  ')
       });
@@ -251,6 +337,9 @@
     return GROUPS.map(function (g) {
       var list = (by[g.id] || []).slice();
       list.sort(function (a, b) {
+        /* Survey equipment stands in its families' own order (2027-01-01),
+         * as the yard's shelf has it, and not by the spelling of the kind. */
+        if (g.id === 'survey' && a.kind !== b.kind) return familyAt(a) - familyAt(b);
         if (a.kind !== b.kind) return a.kind < b.kind ? -1 : 1;
         var pa = num(a.price) ? a.price : 1e12, pb = num(b.price) ? b.price : 1e12;
         if (pa !== pb) return pa - pb;
@@ -334,6 +423,7 @@
 
   var Catalogue = {
     GROUPS: GROUPS, EQ_GROUP: EQ_GROUP,
+    SURVEY: SURVEY, groupOf: groupOf, classOf: classOf, shelve: shelve,
     equipment: equipment, stores: stores, hulls: hulls, goods: goods,
     modules: modules, all: all, groups: groups, find: find, count: count,
     loreGroups: loreGroups, pageCount: pageCount,

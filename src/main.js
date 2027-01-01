@@ -494,7 +494,7 @@
       G.startedDocked = null;
     } else if (G.startedDocked) {
       say('Docked at ' + G.startedDocked.name +
-          '  —  F4 to trade or ask to launch, F5 for the yard, then U', 12);
+          '  —  F4 to trade or ask to launch, B for the yard, then U', 12);
       G.startedDocked = null;
     }
     if (G.dockedLine) G.dockedLine.text = G.message;
@@ -747,7 +747,7 @@
     var here = at && global.Start.isMiningHead(at);
     var head = here ? at : (G.sys.ports || []).filter(function (p) { return global.Start.isMiningHead(p); })[0];
     say(left.map(function (p) { return p.name; }).join(' and ') + (left.length > 1 ? ' take their kit and go' : ' takes their kit and goes') +
-        '.  ' + (here ? 'There are others in the crew hall here: F5, CREW'
+        '.  ' + (here ? 'There are others in the crew hall here: B for the yard, then CREW'
                       : head ? head.name + ' is a mining head, with people looking for work in its crew hall' : 'Any port has a crew hall') + '.', 10);
   }
 
@@ -1127,7 +1127,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = host;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     /* A lock on something in the system you just left is not a lock, it is
      * a stale id that happens to match a different body. Release it —
@@ -1275,7 +1275,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = sun;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     G.navTarget = npc ? { kind: 'ship', id: spec.id } : null;
     G.dockTarget = null;
@@ -1533,7 +1533,7 @@
     }
     Sim.refreshShip(G.ship);
     G.starMap = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.paused = false;
     G.keys = {};
     G.ship.thrust = V.zero();
@@ -1976,7 +1976,7 @@
     Sim.refreshShip(G.ship);
     G.reported = false;
     G.dockTarget = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.viewMode = 'orbit';
   }
 
@@ -3870,7 +3870,7 @@
    * is the turret's or the console's. One answer for the keys and the
    * buttons, or a side button launches from a console the keys refuse at. */
   function mountsLive() {
-    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.walk && !G.eva &&
+    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.yard && !G.walk && !G.eva &&
            !G.station && !G.lsConsole && !G.showCatalogue;
   }
 
@@ -3893,6 +3893,12 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The Esc that closed the yard's window, still held (2027-01-01, see
+       * handleYardKey). */
+      if (yardEscHeld) {
+        if (e.key === 'Escape' && e.repeat) { e.preventDefault(); return; }
+        yardEscHeld = false;
+      }
       /* The star view's keys while it has the screen (2026-12-24): all
        * of them, since the game is paused behind it. */
       if (global.StarViewer && global.StarViewer.isOpen()) {
@@ -3902,6 +3908,10 @@
       }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
+        /* A yard window left set behind the board is put away before the
+         * board's key is read (the review, 2026-12-31): 'Walk it' is one
+         * of those keys, and the walk view would draw the window. */
+        if (G.yard && !yardMayStay()) closeYard();
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
         global.Designer.key(G, e.key, e);
         return;
@@ -3981,6 +3991,9 @@
        * one - and then it is the game's key, not a hidden window's. */
       if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+      /* The yard's window the same (2026-12-31): undocked, it is gone
+       * before this key is read. */
+      if (G.yard && !yardMayStay()) closeYard();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -4016,6 +4029,22 @@
       if (global.Screens && global.Screens.editing()) {
         e.preventDefault();
         global.Screens.editKey(e);
+        return;
+      }
+
+      /* THE YARD'S WINDOW TAKES THE WHOLE KEYBOARD TOO (2026-12-31), and it
+       * is asked HERE, far above the market's branch, because of what lies
+       * between: Tab and the ORDNANCE tab's keys on the F5 page (Enter
+       * launches a torpedo there), the FLEET tab's arrows, the missile
+       * mounts (PageUp, PageDown, End, Delete and Insert by default, so
+       * paging the list would have fired one), the F-keys and the number
+       * row. Each of those tests !G.market on its own line; one branch
+       * above them all cannot miss one. Under the text field, so the order
+       * sheet's NAME can be typed. Ctrl and Cmd chords are left to the
+       * browser. */
+      if (G.yard) {
+        if (!e.ctrlKey && !e.metaKey) e.preventDefault();
+        handleYardKey(e);
         return;
       }
 
@@ -4483,6 +4512,15 @@
            * can lift off from (Sim.liftOff), and B must not throw it away. */
           if (G.ship.landed && G.ship.crashed) respawnShip();
           else if (G.ship.landed) say('On the ground — R to lift off', 3);
+          /* AND ON THE CLAMPS IT IS THE YARD (2026-12-31). No letter is
+           * unbound in the cockpit (mounts.js TAKEN lists all twenty-six),
+           * so the yard's key had to be one whose docked meaning was
+           * nothing: B's only answer in a berth was fireMissile's refusal,
+           * "Not now". It is this file's context-split key already, a
+           * docked press can never be a slip in a fight, and Shift+B still
+           * cycles the rack below. After the two landed branches, which
+           * keep their words. */
+          else if (G.ship.docked && !e.shiftKey) { if (!e.repeat) openYard(); }
           /* SHIFT CYCLES THE RACK, because a ship can carry two kinds of
            * seeker now and the choice between a certified round and a cheap
            * one belongs at the trigger rather than at the till. Same key as
@@ -4792,6 +4830,7 @@
        * the keydown did — and a free-look that latches on because the
        * release came back as the wrong Alt is a ship that has stopped
        * answering the mouse for no visible reason. */
+      if (e.key === 'Escape') yardEscHeld = false;
       if (e.key === 'Alt') { setCursorMode(false); setFreeLook(false); return; }
       if (e.code === 'ControlLeft') G.keys.crouchCtrl = false;
       if (e.key.toLowerCase() === 'c') G.keys.crouchC = false;
@@ -4977,6 +5016,21 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      /* The yard's window (2026-12-31): the pointer puts the list's cursor
+       * on the row it is over, when it moves and not while it rests, and
+       * while the window is up a move is nothing else's - not a camera
+       * drag, not the stick. G.cursor would not do: it follows the mouse
+       * only while left Alt is held. */
+      /* Not when it may not stay (the review, 2026-12-31): a window left
+       * set behind the ship designer took every pointer move here, and
+       * the designer, asked two lines below, never heard one. */
+      if (G.yard && !yardMayStay()) closeYard();
+      if (G.yard) {
+        var yr = canvas.getBoundingClientRect();
+        G.yard.px = e.clientX - yr.left; G.yard.py = e.clientY - yr.top; G.yard.moved = true;
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag in the notepad selects, and nothing else. A move with no
@@ -5084,6 +5138,13 @@
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
+      /* The yard's window (2026-12-31): the wheel is its list's or its
+       * card's, and anywhere else it is nobody's - not the camera's, which
+       * would zoom the view behind a window that has the screen. */
+      if (G.yard) {
+        if (global.Screens) global.Screens.wheelAt(e.clientX, e.clientY, e.deltaY);
+        return;
+      }
       /* The controls page turns under the wheel, a page to a notch; a
        * trackpad's many small ones are added up first. */
       if (G.showHelp) {
@@ -5662,8 +5723,10 @@
     /* The yard's item card (2026-11-09) is a window inside a screen, like
      * the trade board: Escape closes the card first and leaves you on the
      * shelf you were reading. */
-    if (key === 'escape' && G.yardItem) { G.yardItem = null; return true; }
-    if (key === 'escape' && G.yardModule) { G.yardModule = null; return true; }
+    /* (2026-12-31: the yard is a window of its own now, with its own keys.
+     * The two lines that were here, Escape for G.yardItem and then for
+     * G.yardModule, live in Screens.yardKey, in the same order, and the
+     * window closes on the press after.) */
     if (key === 'escape') { selectPanel(0); return true; }
 
     switch (modeId()) {
@@ -8489,8 +8552,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -8949,13 +9012,14 @@
     if (!port.market) { say('No registered market at ' + port.name, 3); return; }
     /* A station of yours gone dark (stations.js): her reactor is out of
      * fuel, so is her market. Fuel her from INDUSTRY at the yard desk. */
-    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (INDUSTRY tab) or pay her account up.', 6); return; }
+    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (B for the yard, INDUSTRY) or pay her account up.', 6); return; }
     /* Drop any keys the player was holding when they opened the console, or
      * a thruster stays lit behind a menu that has stopped listening to it. */
     G.keys = {};
     G.ship.thrust = V.zero();
     /* The wars on this board before the first price is read off it. */
     if (global.Warfront) global.Warfront.apply(G.galaxy, G, G.sys, G.here, G.t, true);
+    closeYard();                    // one desk at a time (2026-12-31)
     G.market = { port: port, sel: 0 };
   }
   /* War goods bought or sold at a port of an empire at war count for that
@@ -8964,6 +9028,91 @@
     if (!global.Warfront) return;
     var w = global.Warfront.word(G.galaxy, global.Warfront.supplied(G.galaxy, G, G.sys, cid, tonnes, G.t));
     if (w) say(w, 7);
+  }
+
+  /* ---- THE YARD'S WINDOW (2026-12-31) -------------------------------------
+   * The outfitter was the lower right of the F5 SHIP page. It is an overlay
+   * now, like the market: G.yard = { port, sel, ... }, a screen and not
+   * world state, so it is not saved, it is cleared on every line that
+   * clears G.market, and it is closed the moment the ship is not docked at
+   * that port (yardMayStay, asked every frame and before every key, the
+   * radio's pattern: the market has no such guard and relies on swallowing
+   * U). screens.js draws it and answers its keys; the tab is still
+   * G.yardTab.
+   *
+   * The ways in: B from the docked cockpit (case 'b'), the button on the
+   * F5 page where the panel was, and the yard and crew counters on a
+   * concourse (walkUse). Each comes through here, so each gets the same
+   * refusals, in words.
+   *
+   * A DARK PORT OPENS, ON INDUSTRY ONLY. openMarket refuses a dark station
+   * and tells the player to fuel her from INDUSTRY: refusing the window
+   * too would shut the one desk that relights her. So it opens there and
+   * says why the rest is shut (Screens.yardTabRefusal).
+   *
+   * Returns { ok, why } for the callers and the tests; the player is told
+   * by say(). */
+  var YARD_TABS = { fit: 1, buy: 1, hull: 1, crew: 1, fleet: 1, works: 1, modules: 1 };
+  function openYard(tab) {
+    function no(why, secs) { say(why, secs || 4); return { ok: false, why: why }; }
+    if (!G.ship || !G.ship.docked) return no('The yard is a port\'s — dock first, then B opens it');
+    var port = G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
+    if (!port) return no('No port on the other end of this clamp');
+    if (G.hyper) return no('Not in slipspace');
+    if (G.market) return no('The trade console is open — Esc closes it, then B for the yard');
+    if (G.analyser) return no('The trade analyser is open — Esc closes it, then B for the yard');
+    /* 'hulls' was what the concourse counter set for years; the tab's id is
+     * 'hull', and it only ever worked because the old dispatch fell through
+     * to hulls for anything it did not know (and then lit no tab). */
+    if (tab === 'hulls') tab = 'hull';
+    if (!tab || !YARD_TABS[tab]) tab = 'fit';
+    var dark = global.Screens && global.Screens.yardTabRefusal ? global.Screens.yardTabRefusal(port, tab) : null;
+    if (port.dark) {
+      tab = 'works';
+      say(dark || (port.name + ' is DARK - only her books are open, on INDUSTRY: fuel her reactor or pay her account up.'), 6);
+    }
+    /* Drop any keys the player was holding, as the market does, or a
+     * thruster stays lit behind a window that has stopped listening. */
+    G.keys = {};
+    G.ship.thrust = V.zero();
+    /* The help and the catalogue take keys before any window does. */
+    G.showHelp = false; G.showCatalogue = false;
+    /* A field left open on the page behind would keep the keyboard. */
+    if (global.Screens && global.Screens.cancelEdit) global.Screens.cancelEdit();
+    G.yardTab = tab; G.yardScroll = 0; G.yardItem = null; G.yardModule = null;
+    G.yard = { port: port, sel: 0, tab: tab };
+    return { ok: true };
+  }
+
+  function closeYard() {
+    var was = !!G.yard;
+    G.yard = null;
+    if (was && global.Screens && global.Screens.yardClosed) global.Screens.yardClosed();
+  }
+
+  function yardMayStay() {
+    /* Nor behind the ship designer (the review, 2026-12-31): the board has
+     * the whole screen and its own keys. The HULLS row that opens it puts
+     * the window away itself; this is for any other road to the board. */
+    return !!(G.yard && G.yard.port && G.ship && G.ship.docked === G.yard.port.id && !G.hyper && !G.market && !G.analyser && !G.designer);
+  }
+
+  /* Escape with no card open, and B again, close it; everything else is
+   * the window's (Screens.yardKey). */
+  /* ESC HELD DOWN CLOSES ONE THING (2027-01-01). A held key repeats. The
+   * window ignores a repeated Esc (Screens.yardKey), but the press that
+   * closes the window leaves nothing to ignore the repeats that follow,
+   * and the next one was the cockpit's: the pause menu, up behind a window
+   * the player had only meant to leave. So the press that closed the
+   * window is remembered until the key comes up, and its repeats are
+   * dropped at the head of the key handler. A fresh press (not a repeat)
+   * clears it too, in case the keyup was never heard. */
+  var yardEscHeld = false;
+  function handleYardKey(e) {
+    var key = String(e.key || '').toLowerCase();
+    var took = global.Screens && global.Screens.yardKey ? global.Screens.yardKey(e) : false;
+    if (!took && key === 'escape') { closeYard(); yardEscHeld = true; return; }
+    if (key === 'b' && !e.shiftKey && !e.repeat && !G.yardItem && !G.yardModule) closeYard();
   }
 
   function marketRows() {
@@ -9007,7 +9156,7 @@
      * So M stays as a way OUT. It is not a half-binding, it is a courtesy
      * to the hand — and the one-way version is honest about which direction
      * the design moved. */
-    if (key === 'escape' || key === 'm') { G.market = null; return; }
+    if (key === 'escape' || key === 'm') { G.market = null; closeYard(); return; }
     if (key === 'arrowdown') { m.sel = Math.min(rows.length - 1, m.sel + 1); return; }
     if (key === 'arrowup') { m.sel = Math.max(0, m.sel - 1); return; }
     if (key === 'f') { refuelFull(); return; }
@@ -9022,14 +9171,14 @@
        * 2026-12-16 takeoff work, rebuilt here. */
       var here = G.sys.byId[G.ship.docked];
       if (here && here.surface) {
-        G.market = null;
+        G.market = null; closeYard();
         /* Asking for the car asks for launch too (2026-12-20); see the
          * cockpit's U. */
         exitTransfer(here);
         return;
       }
       var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
-      G.dockTarget = null; G.dockStatus = null; G.market = null;
+      G.dockTarget = null; G.dockStatus = null; G.market = null; closeYard();
       say('Undocked from ' + left.name, 4);
       return;
     }
@@ -9076,6 +9225,7 @@
     if (!r.ok) { say(r.why, 6); return; }
     G.keys = {};
     G.ship.thrust = V.zero();
+    closeYard();                    // one desk at a time (2026-12-31)
     G.analyser = { via: r.via, portId: r.port.id, sel: 0, view: 'graph', sysSel: 0,
                    ctx: r, data: null, key: null, det: null, detKey: null,
                    cands: null, reports: {} };
@@ -11159,6 +11309,9 @@
      * you boarded her, or the jump began (radioMayStay). */
     if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+    /* And the yard's window, the moment she is off that berth by any road:
+     * her own U, a car to the pad, a jump, a load (2026-12-31). */
+    if (G.yard && !yardMayStay()) closeYard();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -22547,7 +22700,7 @@
     G.menu = { page: 'detain', sel: G.ship.credits >= cost ? 0 : 1, edit: null, note: null,
                detain: { fac: fac, name: facN, cost: cost, owed: C.bountyHere(G, port),
                          who: (officer && officer.name) || 'An officer', port: port.name } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('detain');
   }
   function detainItems() {
@@ -22579,7 +22732,7 @@
     G.menu = { page: 'crewoffer', sel: 0, edit: null, note: null };
   }
   function crewOfferCheck() {
-    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
+    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.yard || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
     crewOfferOpen();
   }
   function crewOfferItems() {
@@ -22668,7 +22821,7 @@
       } catch (e) { conc.appr = null; }
     }
     conc.seen = now;
-    if (G.talk || G.menu || G.market) return;
+    if (G.talk || G.menu || G.market || G.yard) return;
     var busy = G.message && G.messageUntil > now;
     /* DETAINED (2026-11-19). Astra: "security should detain you when
      * you're wanted, but if you don't have enough money to pay your fine
@@ -23611,8 +23764,12 @@
       say(pgs[w.adminPage].title + ':  ' + pgs[w.adminPage].text + '     (E  -  next page, ' + (w.adminPage + 1) + ' of ' + pgs.length + ')', 11);
       return;
     }
-    if (it.kind === 'yard') { G.yardTab = 'hulls'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
-    if (it.kind === 'crew') { G.yardTab = 'crew'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
+    /* The yard's counter and the crew hall's open the yard's window on
+     * their tab (2026-12-31). They used to set G.yardTab ('hulls', which
+     * was never a tab's id) and turn to the F5 SHIP page, where the yard
+     * then was. */
+    if (it.kind === 'yard') { openYard('hull'); return; }
+    if (it.kind === 'crew') { openYard('crew'); return; }
     if (it.kind === 'bar') { say('The bar is quiet — the people who drink here come next', 5); return; }
   }
 
@@ -23930,7 +24087,10 @@
     if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
                                  : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
                                  : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
-    if (G.message && performance.now() < G.messageUntil) {
+    /* Not under the yard's window (2026-12-31, the review): the window is
+     * opaque and stands on this line's place, so it says the line itself
+     * (Screens.drawYardWindow, WHAT THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
       ctx.fillStyle = 'rgba(6,16,22,0.85)';
@@ -23952,6 +24112,9 @@
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* And the yard's window, opened from the yard's counter or the crew
+     * hall's on a concourse (2026-12-31). */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* And the FTL radio's (2026-12-21). */
@@ -27128,7 +27291,10 @@
     /* Her own screen (panelShipFor): her name where your money would be,
      * and no keys, because none of them are yours to press here. */
     if (s.visitorPanel) mfdShell(ctx, 'SHIP', 'her master has the helm');
-    else mfdShell(ctx, 'SHIP', G.ship.docked ? 'F4 trade    F refuel    U undock'
+    /* Docked, the middle key was "F refuel" until 2026-12-31. F refuels
+     * only inside the trade console (handleMarketKey); in the seat it is
+     * thrust. The yard's key is one the seat does answer. */
+    else mfdShell(ctx, 'SHIP', G.ship.docked ? 'F4 trade    B yard    U undock'
                                              : 'T dock    F6 chart    Z cruise');
     var cargo = Sim.cargoMass(s);
     var y = MFD_BODY_TOP + 14;
@@ -30443,8 +30609,14 @@
       ctx.restore();
     }
 
-    /* --- transient message, sat just above the deck --- */
-    if (G.message && performance.now() < G.messageUntil) {
+    /* --- transient message, sat just above the deck ---
+     * Not under the yard's window (2026-12-31, the review). It was printed
+     * here and the window, drawn after and opaque, painted over it at
+     * every size measured: every refusal and reply the yard gave went
+     * unseen (the market is short enough to leave the line showing). The
+     * window draws it now, inside itself (Screens.drawYardWindow, WHAT
+     * THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.save();
       ctx.font = 'bold 14px ui-monospace, monospace';
       var tw = ctx.measureText(G.message).width;
@@ -30481,7 +30653,7 @@
        * than none: it teaches the wrong gesture and then the player blames
        * the ship. */
       var hint = G.viewMode === 'cockpit'
-        ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
+        ? 'H help   ·   ' + (G.ship && G.ship.docked ? 'B yard   ·   ' : '') + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
                              : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
           '   ·   wheel / = - zoom   ·   Esc menu   ·   Enter exterior   ·   '
@@ -30495,10 +30667,14 @@
 
     if (G.showCatalogue && global.Screens && global.Screens.drawCatalogue) global.Screens.drawCatalogue(ctx, w, h);
     /* The pip board and what is hurt (systems.js), under every modal. */
-    if (flying() && !G.hyper && !G.market && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
+    if (flying() && !G.hyper && !G.market && !G.yard && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
     if (G.showHelp) drawHelp(ctx, w, h);
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* The yard's window (2026-12-31). Called through global.Screens at the
+     * call, not a captured name, so textoverlap.test.js can stand round it
+     * as it stands round Screens.draw. */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h);
@@ -30538,6 +30714,19 @@
    * middle from the top. The corner is the one place a card can stay for
    * the whole of a lesson without sitting on what the lesson is about —
    * and HIDE folds it to one line when it is in the way anyway. */
+  /* WHERE THE YARD'S WINDOW MAY START (2026-12-31). With the window up the
+   * instructor's card folds to its strip across the top, as it does over
+   * the market, and in a 760 x 640 window the yard's title and purse were
+   * drawn under it: found by drawing the two together and asking the
+   * boxes. The window starts below the strip when there is one. Asked of
+   * the tutorial itself and not remembered from the last frame, so the
+   * first frame is right too; nothing is asked when no lessons are on. */
+  function yardTop() {
+    var T = global.Tutorial;
+    if (!T || !G.tutorial || G.tutMore) return 0;
+    return T.card(G, tutorialEnv()) ? 48 : 0;
+  }
+
   function drawTutorialCard(ctx, w, h) {
     var T = global.Tutorial;
     var c = T && T.card(G, tutorialEnv());
@@ -30562,7 +30751,7 @@
      * page that does not draw a title bar never inherits the last one's. */
     var titleR = G.modeTitleRight || 0;
     G.modeTitleRight = 0;
-    if ((!flying() || G.market) && !G.tutMore) {
+    if ((!flying() || G.market || G.yard) && !G.tutMore) {
       var sx = Math.min(170, Math.round(w * 0.2)), sy = 3, sh = 42;
       if (!flying() && titleR) sx = Math.max(sx, Math.min(Math.round(titleR + 14), w - 300));
       var sw = w - sx - 8;
@@ -30601,7 +30790,7 @@
       return;
     }
     /* Back in the cockpit the card is the card again. */
-    if (flying() && !G.market) G.tutMore = false;
+    if (flying() && !G.market && !G.yard) G.tutMore = false;
 
     /* A WARNING OUTRANKS A LESSON. The collision, chase and node banners
      * hang centred from y 64; the full card reaches well below that, and
@@ -30681,7 +30870,7 @@
       ctx.fillStyle = primary ? '#ffd36b' : b.warn ? '#ff8a76' : '#9fb4d0';
       ctx.fillText(b.label, bx + 9, by + 14);
       /* HIDE on a screen goes back to the strip, not to a folded card. */
-      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market)
+      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market || G.yard)
         ? function () { G.tutMore = false; } : tap(b.id), b.label.toLowerCase());
       bx -= 8;
     }
@@ -32229,7 +32418,7 @@
   function openMenu() {
     if (G.hyper) { say('Not mid-jump', 2); return; }
     G.menu = { page: 'main', sel: 0, edit: null, note: null };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('click');
   }
 
@@ -32243,7 +32432,7 @@
   function quitToTitle() {
     if (global.Save && G.ship && !G.ship.crashed) global.Save.store(G);
     G.menu = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.title = { sel: 0, edit: null, note: 'Career committed to the autosave.' };
   }
 
@@ -32456,7 +32645,7 @@
       G.menu = null;
       G.title = null;
       G.panel = 0;
-      G.market = null;
+      G.market = null; closeYard();
       say('Loaded "' + rec.label + '" — ' + fmtCredits(G.ship.credits) + ', ' +
           fmtEpoch(G.t), 6);
       G.recapShown = true;
@@ -32483,7 +32672,7 @@
     try { r = global.Recap.build(G); } catch (e) { console.error('recap failed', e); r = null; }
     if (!r || r.empty) return;
     G.menu = { page: 'recap', sel: 0, edit: null, note: null, recap: r };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
   }
 
   function drawRecapPage(ctx, w, h) {
@@ -32565,7 +32754,7 @@
   function startPickOpen() {
     G.menu = { page: 'startpick', sel: 1, edit: null, note: null,
                pick: { stage: 'difficulty', difficulty: null } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.startPickAsked = G.ship ? G.ship.docked : null;
     HOOKS.sound('click');
   }
@@ -33674,11 +33863,13 @@
       ['Arrow Left / Right', 'yaw'],
       ['Q / E', 'roll'],
       ['', ''],
-      ['COMBAT  (buy better at any shipyard — F5 while docked)', ''],
+      ['COMBAT  (buy better at any yard — B while docked)', ''],
       ['Space', 'fire group A down the nose  —  hold it'],
-      ['Shift+Space', 'fire group B  —  assign guns to it on F5, FIT'],
+      ['Shift+Space', 'fire group B  —  on F5, a click on a gun moves it between groups'],
     ].concat(mountHelp(), [
       ['B', 'fire the marked rack again  (respawns when crashed)'],
+      ['B  (docked)', 'the yard, in a window: fitting, buying, hulls, crew, fleet, industry'],
+      ['', 'in it: arrows, Enter, Tab; V shows your ship where the window is narrow'],
       ['Shift+B', 'mark the next rack'],
       ['Backspace', 'a missile hung on its rail: drop that rack, before it cooks off'],
       ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],
@@ -34145,6 +34336,8 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the yard's window (2026-12-31), for the F5 page's button. */
+      openYard: openYard, closeYard: closeYard,
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
@@ -34386,6 +34579,8 @@
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
+  G.openYard = openYard;
+  G.closeYard = closeYard;
   /* Exposed for the suite: the readout says VECTOR or HOVER or why not, and
    * a test that cannot ask the same question the HUD asks would be testing
    * its own copy of the rule. */

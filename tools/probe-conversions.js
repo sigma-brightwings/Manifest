@@ -21,9 +21,8 @@ out.push('corruption now ' + C.systemCorruption(G, G.sys));
 G.ship.credits = 400000;
 const s = G.ship;
 out.push('hold before ' + s.cargoCap + ' t, hardpoints ' + C.slotKeys(s).filter(k => /^hardpoint/.test(k)).length);
-for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'F5', code: 'F5', bubbles: true }));
-await wait(300);
-G.yardTab = 'fit';
+/* (2026-12-31: the yard is a window of its own, opened as B opens it; it was the lower half of the F5 page, set with G.panel = 4.) */
+G.openYard('fit');
 await wait(800);
 await shot('1-fit-before');
 const a = C.convert(G, port, 'open'), b = C.convert(G, port, 'hidden');

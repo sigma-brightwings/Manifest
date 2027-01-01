@@ -58,19 +58,40 @@ ok(R.ok, 'its bins fill from the hold');
 const snap = JSON.parse(JSON.stringify(global.Save.snapshot(G)));
 ok(JSON.stringify((snap.stations || [])[0].lines) === JSON.stringify(st.lines), 'and the save keeps them');
 G.t += 5 * DAY; H.frame(16);
-/* The yard's page, every row of it. */
-G.menu = null; G.panel = 0;
-const idx = function () { for (let p = 0; p < 9; p++) { G.panel = p; G.yardTab = 'works'; H.frame(16); if (/YOUR STATIONS/.test(text())) return p; } return -1; };
-const at = idx();
-ok(at >= 0, 'the yard has an industry page');
-if (at >= 0) {
-  ok(/YOUR LINE/.test(text()) && /TAKE MUNITIONS/.test(text()), 'your half of the line is on it');
-  ok(!/NaN|undefined/.test(text()), 'with nothing on it that is not a number');
+/* The yard's window (its own since 2026-12-31), every row of INDUSTRY, and
+ * worked from the keyboard: the rows carry figures that run while you look. */
+const Sc = global.Screens;
+G.menu = null; G.market = null;
+const opened = G.openYard('works'); H.frame(16); H.frame(16);
+ok(opened.ok && G.yard && G.yardTab === 'works' && /YOUR STATIONS/.test(text()), 'the yard has an industry page');
+const find = function (re) { return Sc.yardRows().findIndex(function (r) { return re.test(r.label); }); };
+ok(find(/YOUR LINE/) >= 0 && find(/TAKE MUNITIONS/) >= 0, 'your half of the line is on it');
+ok(!/NaN|undefined/.test(text()) && !Sc.yardRows().some(function (r) { return /NaN|undefined/.test(r.label + r.sub); }), 'with nothing on it that is not a number');
+const press = function (re) { G.yard.sel = find(re); H.frame(16); G.t += 600; H.frame(16); H.key('Enter'); H.frame(16); };
+delete G.ship.cargo.munitions;
+press(/TAKE MUNITIONS/);
+ok(G.ship.cargo.munitions > 0, 'and what it made comes aboard on one Enter, with the count still running');
+/* Crates at the counter, under STORES and nowhere above it. */
+G.ship.racks = {}; G.ship.missiles = 0;
+G.ship.cargo.munitions = 5; G.yardTab = 'buy'; H.frame(16); H.frame(16);
+const buy = Sc.yardRows(), crate = find(/MUNITIONS IN YOUR HOLD/);
+ok(crate >= 0, 'the counter offers to open a crate');
+const headOf = function (n) { return Sc.yardRows().slice(0, n).filter(function (r) { return r.head; }).map(function (r) { return r.label; }).join(); };
+ok(headOf(crate) === 'STORES', 'under the first heading, STORES (' + headOf(crate) + ')');
+const fill = find(/^ +FILL A RACK OF/);
+ok(fill > crate && !buy[fill].disabled, 'and a rack that is short can be filled');
+if (fill >= 0) {
+  const had = G.ship.cargo.munitions;
+  press(/^ +FILL A RACK OF/);
+  ok(G.ship.cargo.munitions < had, 'on one Enter, out of the hold');
 }
-const got = Wk.takeProduct(G, st, 'arsenal', G.t);
-ok(got.ok && G.ship.cargo.munitions > 0, 'and what it made comes aboard');
-G.ship.racks = {}; G.ship.missiles = 0; G.yardTab = 'buy'; H.frame(16);
-if (at >= 0) ok(/MUNITIONS IN YOUR HOLD/.test(text()), 'the counter offers to open a crate');
+/* Where nobody sells a missile the crates still come under the heading. */
+const soldAt = global.Combat.missileSoldAt;
+global.Combat.missileSoldAt = function () { return false; };
+G.ship.cargo.munitions = 5; H.frame(16);
+ok(headOf(find(/MUNITIONS IN YOUR HOLD/)) === 'STORES', 'also at a port that sells no missiles');
+global.Combat.missileSoldAt = soldAt;
+G.closeYard();
 
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
