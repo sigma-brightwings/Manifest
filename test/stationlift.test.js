@@ -451,5 +451,32 @@ console.log('--- the tank farms are worn and marked ---');
   check(stencils > 0 && proud === stencils, 'the stencilled numbers stand proud of the shell', proud + '/' + stencils + ' strokes');
 })();
 
+/* A GROUND PORT'S DOORS ARE LIT BY THEIR BAYS when you look down at them
+ * from above the street (2027-01-01, gl.js setBayLit): the sun lit one face
+ * and left the back of the same door black. Every leaf and its stencil is
+ * queued so lit, nothing else of the port is, and nothing stays lit after. */
+(function () {
+  let on = false, other = 0;
+  const seen = [];
+  const had = globalThis.GLWorld;
+  globalThis.GLWorld = { available: true, setBayLit: function (k) { on = k; },
+                         queueMesh: function (cam, fr, mesh) { seen.push([mesh, on]); return true; } };
+  const frame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
+  const cam = { eye: { x: 0, y: 0, z: 1 } }, sun = { x: 0, y: 0, z: 1 };
+  const id = SITES[0], faces = R.portDoors(id).leaves.reduce(function (n, l) { return n + l.mesh.f.length + (l.ink ? l.ink.f.length : 0); }, 0);
+  const lit = function () { return seen.reduce(function (n, q) { return n + (q[1] ? q[0].f.length : 0); }, 0); };
+  let plain = -1, bay = -1, left = true;
+  try {
+    R.drawStationModel(null, cam, frame, 0.5, sun, id, null, null, null);
+    plain = lit(); seen.length = 0;
+    R.setDoorsBayLit(true);
+    R.drawStationModel(null, cam, frame, 0.5, sun, id, null, null, null);
+    bay = lit(); left = on; other = seen.filter(function (q) { return !q[1]; }).length;
+  } finally { R.setDoorsBayLit(false); globalThis.GLWorld = had; }
+  check(faces > 0 && plain === 0, 'nobody asked: no door is lit by its bay', plain + ' faces');
+  check(bay === faces && other > 0 && left === false, 'looked down at, every door is lit by its bay and nothing else is',
+        bay + '/' + faces + ' faces, ' + other + ' other meshes');
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -5340,6 +5340,21 @@
    * platform's domes, render.js drawSeaDomes); 0 for everything else. */
   var sheenFlag = 0;
   GL.setSheen = function (k) { sheenFlag = k > 0 ? k : 0; };
+
+  /* LIT BY THE BAY, NOT THE SUN (2027-01-01), for the meshes queued while
+   * it is set: a ground port's doors, seen down through the cutaway from
+   * above the street. The eye is out in the daylight, so the port is lit
+   * as an outside, and a door hundreds of metres underground took the
+   * sun's direction: one face of it bright and the back of the same door
+   * 0.26 of its paint, which on dark plate is black. The bay has lamps.
+   * So most of the light is theirs and comes from no side in particular
+   * (BAY_FILL), and a little is left directional (BAY_SUN) or a door and
+   * its edges run into one flat shape. Between them a face is 0.86 to
+   * 1.03 of its paint whichever way it is turned, which is what the sun
+   * gives the side it is on (0.96), so neither side reads as the back. */
+  var BAY_FILL = 0.60, BAY_SUN = 0.25;
+  var bayLitFlag = false;
+  GL.setBayLit = function (on) { bayLitFlag = !!on; };
   /* A hull's flood lamps, for the meshes queued while it is set: 24
    * floats, six of x, y, z and reach in the MESH'S OWN UNITS (render.js
    * hullLampUniform), or null. Scaled to km at the draw, where the mesh's
@@ -5432,6 +5447,7 @@
                       * them is being looked at from within. */
                      indoors: indoorsFlag,
                      sheen: sheenFlag,
+                     bayLit: bayLitFlag,
                      lamps: lampFlag,
                      surf: surfFlag,
                      /* Relative to the eye here, in doubles, for the same
@@ -7189,8 +7205,15 @@
        * a lamp to blink on time. */
       gl.uniform1f(meshUni.uSurfT, ((typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000) % 3600);
       var fill = groundSky && groundSky.fill;
-      gl.uniform3f(meshUni.uSkyFill, fill ? fill[0] : 0, fill ? fill[1] : 0, fill ? fill[2] : 0);
-      gl.uniform1f(meshUni.uSunK, (groundSky && groundSky.over) ? groundSky.over.sunK : 1);
+      if (m.bayLit) {
+        /* Instead of the sky's light and the weather's, not on top: there
+         * is no sky down there (setBayLit). */
+        gl.uniform3f(meshUni.uSkyFill, BAY_FILL, BAY_FILL, BAY_FILL);
+        gl.uniform1f(meshUni.uSunK, BAY_SUN);
+      } else {
+        gl.uniform3f(meshUni.uSkyFill, fill ? fill[0] : 0, fill ? fill[1] : 0, fill ? fill[2] : 0);
+        gl.uniform1f(meshUni.uSunK, (groundSky && groundSky.over) ? groundSky.over.sunK : 1);
+      }
       /* m.cam: this loop has no `cam` of its own, and until the canopy
        * wells (2026-10-31) nothing queued a mesh with a box to find out. */
       if (m.box) uploadBox(meshUni, m.box, m.cam);

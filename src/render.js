@@ -7185,6 +7185,15 @@
     }
   }
 
+  /* Whether a port's doors are lit by its bays rather than the sun: see
+   * gl.js setBayLit. Said by main.js round the one port it is looking down
+   * into, and handed on by drawStationModel for the door leaves alone. */
+  var DOORS_BAY_LIT = false;
+  function setDoorsBayLit(on) { DOORS_BAY_LIT = !!on; }
+  function bayLight(on) {
+    if (DOORS_BAY_LIT && global.GLWorld && global.GLWorld.setBayLit) global.GLWorld.setBayLit(on);
+  }
+
   /* See gl.js setSurface (2026-11-10): a station's own surface detail for
    * the meshes queued while it is set. The seed is from her id, so she
    * looks the same every visit; `style` is her skin ('outlaw', 'fleet' or
@@ -14025,6 +14034,7 @@
          * built once and cached (DRESS). */
         paintStands(ctx, cam, frame, model, mine, radiusKm, sunDir, tint, doors);
       }
+      bayLight(true);
       for (var i = 0; i < d.leaves.length; i++) {
         var lf = d.leaves[i];
         /* A lift car is wherever the arrival riding it says (partState). */
@@ -14069,6 +14079,7 @@
         /* Its stencil, wherever it has slid to (doorstencil.js). */
         if (lf.ink) paintPart(ctx, cam, fr, lf.ink, radiusKm, sunDir, tint);
       }
+      bayLight(false);
       return;
     }
     var meshes = stationMeshes();
@@ -25825,7 +25836,7 @@
     drawStationInterior: drawStationInterior,
     interiorBounds: interiorBounds,
     insideInterior: insideInterior,
-    setIndoors: setIndoors, setSurface: setSurface, surfaceSeed: surfaceSeed,
+    setIndoors: setIndoors, setDoorsBayLit: setDoorsBayLit, setSurface: setSurface, surfaceSeed: surfaceSeed,
     setCutaway: setCutaway,
     standTopKm: standTopKm,
     drawCutGreebles: drawCutGreebles,

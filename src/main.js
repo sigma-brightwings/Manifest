@@ -28347,8 +28347,14 @@
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
           if (Render.standsOf) Render.standsOf(b);
+          /* Looked down into from above the street, a ground port's doors
+           * are still underground, and lit by their bays (2027-01-01, gl.js
+           * setBayLit). Under the street they are lit as a room already. */
+          var doorsLit = !!gcut && !roomLit && !b.seaPlatform && !!Render.setDoorsBayLit;
+          if (doorsLit) Render.setDoorsBayLit(true);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          if (doorsLit) Render.setDoorsBayLit(false);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).
