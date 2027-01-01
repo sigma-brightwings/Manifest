@@ -2090,7 +2090,7 @@
     say: say,
     /* A line that is money as well as news — the tender's call-out fee. */
     ledger: function (text, kind) { logTrade(text, kind); },
-    sound: function (n) { if (global.Sound) global.Sound.fx(n); },
+    sound: function (n, a) { if (global.Sound) global.Sound.fx(n, a); },
     destroyed: playerDestroyed,
     hullHit: hullHit,
     /* A system knocked down in a fight (combat.js damagePlayer): a hit
@@ -18160,7 +18160,7 @@
    * line: under 'lighter' the white adds onto the colour and the centre
    * burns out, the way an overexposed laser does on film. */
   function worldTracer(ctx, cam, origin, seg, f0, f1, col, a0, a1, wScale, opt) {
-    var rib = Render.boltRibbon(cam, origin, seg, f0, f1, wScale, opt && opt.maxW);
+    var rib = Render.boltRibbon(cam, origin, seg, f0, f1, wScale, opt && opt.maxW, opt && opt.spread);
     if (!rib) return false;
     var hw = (opt && opt.halo) || TRACER_HALO_W;
     worldTracerPass(ctx, cam, rib, col, a0, a1, hw, TRACER_HALO_A);
@@ -18190,7 +18190,7 @@
   var IMPACT_KM = 0.016;
   var SPARK_S = 0.36;             // how long a spray lasts
   var SPARK_KM = 0.030;           // how far the sparks fly
-  var SPARK_N = 7;                // sparks per strike
+  var SPARK_N_DEFAULT = 7;        // sparks per strike, unless the gun's look says
   var FX_MIN_PX = 4, FX_MAX_PX = 30;
   var BEAM_MAX_W = 6.5;           // px — a beam's body may grow to this
   var BEAM_HALO = 2.6;            // a beam's halo, as a multiple of the body
@@ -18225,8 +18225,9 @@
   /* A spray: short streaks thrown out from the strike, fastest first and
    * slowing, cooling from white to the colour as they go. `seed` fixes the
    * directions for this strike. */
-  function fxSparks(ctx, cam, p, col, seed, age, a) {
+  function fxSparks(ctx, cam, p, col, seed, age, a, count) {
     if (!(age >= 0) || age > SPARK_S || !(a > 0.004)) return;
+    var SPARK_N = count > 0 ? count : SPARK_N_DEFAULT;      // a look's own (shotlook.js)
     var u = age / SPARK_S, R = fxRadius(cam, p, SPARK_KM, SPARK_MIN_PX) * 1.6;
     var reach = Math.pow(u, 0.5), cool = 1 - u;
     ctx.lineCap = 'round';
@@ -18242,6 +18243,147 @@
       ctx.lineTo(p.x + cx * d1, p.y + cy * d1);
       ctx.stroke();
     }
+  }
+
+  /* ---- each gun's own flash, ring and shed (2026-12-31, shotlook.js) -------
+   * Astra: "make individual weapons fire unique to each type of weapon."
+   * The table of what each gun looks like is ShotLook; these are the few
+   * shapes it asks for that a plain glow is not. All screen-space, all sized
+   * off a radius the caller already clamped, all cosmetic.
+   *
+   * `u` is 0..1 through the flash's life.
+   *   glow   the 2026-11-01 flash, and what anything unnamed gets
+   *   star   a photon's: a hard cross of lens spikes - light off an optic
+   *   ring   a proton's: a ring opening off the last drift tube
+   *   burst  a pion's (and any bootleg's): sparks thrown off the housing
+   *   halo   a muon's: wide and soft, the air of the thing more than a flash */
+  function fxRing(ctx, x, y, r, col, a, w) {
+    if (!(r > 0.5) || !(a > 0.004)) return;
+    ctx.strokeStyle = hexToRgba(col, Math.min(1, a));
+    ctx.lineWidth = w || 1.4;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, K.TAU); ctx.stroke();
+  }
+  function fxMuzzle(ctx, x, y, r, col, a, shape, u, seed) {
+    if (!(a > 0.004)) return;
+    if (shape === 'halo') { fxGlow(ctx, x, y, r * 1.9, col, a * 0.7); fxGlow(ctx, x, y, r * 0.7, col, a); return; }
+    fxGlow(ctx, x, y, r, col, a);
+    if (shape === 'star') {
+      ctx.strokeStyle = hexToRgba('#ffffff', Math.min(1, a * 0.85));
+      ctx.lineWidth = 1;
+      var L = r * 2.1;
+      ctx.beginPath();
+      ctx.moveTo(x - L, y); ctx.lineTo(x + L, y);
+      ctx.moveTo(x, y - L * 0.7); ctx.lineTo(x, y + L * 0.7);
+      ctx.stroke();
+    } else if (shape === 'ring') {
+      fxRing(ctx, x, y, r * (0.5 + 1.3 * u), col, a * 0.9, 1.6);
+    } else if (shape === 'burst') {
+      ctx.lineCap = 'round';
+      for (var k = 0; k < 6; k++) {
+        var ang = hashUnit(seed + k * 5.9) * K.TAU, sp = 0.6 + 0.8 * hashUnit(seed + k * 2.3 + 0.4);
+        var d1 = r * (0.4 + 1.9 * Math.sqrt(u)) * sp, d0 = d1 * 0.62;
+        ctx.strokeStyle = k % 2 ? hexToRgba('#ffffff', Math.min(1, a)) : hexToRgba(col, Math.min(1, a));
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(ang) * d0, y + Math.sin(ang) * d0);
+        ctx.lineTo(x + Math.cos(ang) * d1, y + Math.sin(ang) * d1);
+        ctx.stroke();
+      }
+    }
+  }
+  /* A spark thrown SIDEWAYS off a shot at world point `at`, `u` of the way
+   * through its short life: what a beam that is falling apart in flight
+   * leaves behind it (a pion's, combat.js PARTICLE). */
+  var SHED_S = 0.30;
+  function fxShed(ctx, cam, at, col, seed, u, a) {
+    if (!(u >= 0) || u > 1 || !(a > 0.004)) return;
+    var p = cam.project(at);
+    if (!p) return;
+    var R = fxRadius(cam, p, 0.022, 5);
+    var ang = hashUnit(seed) * K.TAU, d1 = R * Math.sqrt(u), d0 = d1 * 0.55;
+    ctx.strokeStyle = hexToRgba(col, Math.min(1, a * (1 - u)));
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x + Math.cos(ang) * d0, p.y + Math.sin(ang) * d0);
+    ctx.lineTo(p.x + Math.cos(ang) * d1, p.y + Math.sin(ang) * d1);
+    ctx.stroke();
+  }
+  /* A BOLT OF ELECTRICITY between two screen points (2026-12-31, Astra:
+   * "arcing bolts of electricity along the length of the blast and which
+   * erupt from the surface so struck"). A jagged line: each joint is thrown
+   * sideways by a hashed amount, least at the ends so it leaves and lands
+   * where it was told to, with one short fork off a joint. Drawn twice, a
+   * wide dim pass in the gun's colour and a hairline of white on top, which
+   * is what makes it read as a discharge and not as a crack in the glass.
+   * `seed` fixes its shape; the caller changes the seed a dozen times a
+   * second, and that re-striking is the whole of the animation. */
+  var ARC_HZ = 14;                // how often an arc re-strikes
+  var ARC_JOINTS = 7;
+  var ARC_LINGER_S = 0.34;        // how long a bolt's strike goes on arcing
+  function fxArc(ctx, x0, y0, x1, y1, amp, col, seed, a) {
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+    if (!(L > 3) || !(a > 0.004)) return;
+    var nx = -dy / L, ny = dx / L, pts = [], i;
+    for (i = 0; i <= ARC_JOINTS; i++) {
+      var f = i / ARC_JOINTS, env = Math.sin(Math.PI * f);
+      var off = (hashUnit(seed + i * 3.71) - 0.5) * 2 * amp * env;
+      var along = i && i < ARC_JOINTS ? (hashUnit(seed + i * 1.93 + 0.3) - 0.5) * 0.5 / ARC_JOINTS : 0;
+      pts.push({ x: x0 + dx * (f + along) + nx * off, y: y0 + dy * (f + along) + ny * off });
+    }
+    var fk = 1 + Math.floor(hashUnit(seed + 9.9) * (ARC_JOINTS - 2));
+    var fa = hashUnit(seed + 4.4) * K.TAU, fl = amp * (0.6 + 0.8 * hashUnit(seed + 6.6));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? hexToRgba('#ffffff', Math.min(1, a)) : hexToRgba(col, Math.min(1, a * 0.55));
+      ctx.lineWidth = pass ? 1 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.moveTo(pts[fk].x, pts[fk].y);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl * 0.5 + nx * fl * 0.3, pts[fk].y + Math.sin(fa) * fl * 0.5 + ny * fl * 0.3);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl, pts[fk].y + Math.sin(fa) * fl);
+      ctx.stroke();
+    }
+  }
+  /* Arcs crawling ALONG a shot, between fractions f0 and f1 of its world
+   * run: `n` of them, each over its own short stretch, hopping to a new
+   * stretch every re-strike. */
+  function fxArcsAlong(ctx, cam, origin, seg, f0, f1, n, col, seed, nowS, a) {
+    if (!(f1 - f0 > 1e-4)) return;
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 1.77 + j * 11.3;
+      var c = f0 + (f1 - f0) * hashUnit(sd), half = (0.05 + 0.09 * hashUnit(sd + 2.2));
+      var g0 = Math.max(f0, c - half), g1 = Math.min(f1, c + half);
+      var p0 = cam.project(V.addScaled(origin, seg, g0)), p1 = cam.project(V.addScaled(origin, seg, g1));
+      if (!p0 || !p1) continue;
+      var amp = fxRadius(cam, p0, 0.028, 5);
+      fxArc(ctx, p0.x, p0.y, p1.x, p1.y, Math.min(amp, 22), col, sd, a);
+    }
+  }
+  /* And arcs ERUPTING from the face that was struck: out from the strike
+   * in every direction, the charge finding its way across the plating. */
+  function fxArcsFrom(ctx, x, y, R, n, col, seed, nowS, a) {
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 2.31 + j * 7.9;
+      var ang = hashUnit(sd) * K.TAU, len = R * (0.9 + 1.5 * hashUnit(sd + 1.1));
+      fxArc(ctx, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len, len * 0.22, col, sd, a);
+    }
+  }
+
+  /* The look a shot is drawn with. ShotLook is loaded before this file; the
+   * guard is for a page that leaves it out, which then draws every gun as
+   * the 2026-11-01 pass did. */
+  var NO_LOOK_BOLT = { w: 1.1, cross: 1, core: 0.4, coreA: 0.9, burst: 3, gap: 0.055,
+                       muzzle: { k: 1, shape: 'glow' }, impact: { k: 1, sparks: 7 } };
+  var NO_LOOK_BEAM = { w: 2.2, maxW: 6.5, halo: 2.6, core: 0.34, coreA: 0.9, flick: 0.14, hz: 83,
+                       muzzle: { k: 1.2, shape: 'glow' }, impact: { k: 1, sparks: 7 } };
+  function lookPart(beam) {
+    var SL = global.ShotLook;
+    if (SL) return SL.part(beam.look, beam.variety);
+    return beam.variety === 'beam' ? NO_LOOK_BEAM : NO_LOOK_BOLT;
   }
 
   /* The beam colours in the catalogue are '#rrggbb'; a gradient needs an
@@ -18401,6 +18543,18 @@
          * the target if there still is one, otherwise run out along the
          * CURRENT nose; fall back to the frozen point for anything that
          * never had either, which is every NPC's fire. */
+        /* A MISFIRE (combat.js fizzleFx, 2026-12-31): no run at all, only
+         * the housing throwing sparks where the bolt should have left. */
+        if (beam.variety === 'fizzle') {
+          var fa = cam.project(origin);
+          if (fa) {
+            var fu = Math.min(1, (nowS - (beam.born || nowS)) / Math.max(0.05, (beam.until - beam.born) || 0.4));
+            var fr = Math.max(fxRadius(cam, fa, MUZZLE_KM), fromSeat ? SEAT_FLASH_PX * 0.7 : 0);
+            fxMuzzle(ctx, fa.x, fa.y, fr, beam.color || '#d08a5c', (1 - fu) * 0.9, 'burst', fu,
+                     ((beam.born || 0) * 977.13) % 1000);
+          }
+          continue;
+        }
         var far = beam.to;
         if (beam.target && beam.target.pos) far = beam.target.pos;
         /* A point on a rock or a station goes where the rock goes
@@ -18474,8 +18628,14 @@
         /* How far the tracer has got. Purely cosmetic — see TRACER_CROSS.
          * A beam is drawn full length from the first frame because that is
          * what "continuous" means; the other two travel. */
+        /* WHOSE GUN IT IS (2026-12-31, shotlook.js): the particle's own
+         * packet, width, flash and strike. `LP` is the bolt or the beam half
+         * of the gun's look; everything it changes is below this line and
+         * none of it is read by anything but the canvas. */
+        var LP = lookPart(beam);
+        var cross = TRACER_CROSS * (LP.cross || 1);
         var age = nowS - (beam.born || nowS);
-        var span = Render.boltSpan(age, TRACER_CROSS);
+        var span = Render.boltSpan(age, cross, LP);
         var head = beam.variety === 'beam' ? 1 : Math.max(0.06, span.head);
         /* And it fades out over the last third of its life rather than
          * vanishing, so a burst trails off instead of blinking. */
@@ -18515,6 +18675,18 @@
          * under your feet looks like from inside. */
         var seatFlash = (beam.fromShip && fromSeat) ? SEAT_FLASH_PX : 0;
         var hitP = { x: ex, y: ey, scale: b.scale, depth: b.depth };
+        var mzK = (LP.muzzle && LP.muzzle.k) || 1, mzShape = (LP.muzzle && LP.muzzle.shape) || 'glow';
+        var imK = (LP.impact && LP.impact.k) || 1, imN = (LP.impact && LP.impact.sparks) || 0;
+        var imRing = !!(LP.impact && LP.impact.ring);
+        /* HOW SPENT IT IS, down its run: the gun's own falloff over the share
+         * of its reach this shot covered - the curve the damage used
+         * (ShotLook.dimAt). A photon arrives as bright as it left. */
+        var SLk = global.ShotLook, bFall = beam.falloff || 0, bReach = beam.reach || 0;
+        var dimEnd = SLk ? SLk.dimAt(bFall, bReach, 1) : 1;
+        /* A bootleg emitter does not give the same shot twice. */
+        var sput = LP.sputter ? 1 - LP.sputter * hashUnit(seed * 3.3 + 1.7) : 1;
+        var shedN = LP.shed || 0, sj;
+        var arcN = LP.arc || 0, imArcs = (LP.impact && LP.impact.arcs) || 0;
 
         if (beam.variety === 'beam') {
           /* A BEAM: continuous, the full length from the first frame, and
@@ -18523,23 +18695,53 @@
            * beam held on a target is a load being delivered, not a lamp. The
            * flicker is on the wall clock and hashed per shot so two beams
            * side by side do not pulse in step. */
-          var fl = 0.86 + 0.14 * Math.sin(nowS * 83 + seed * 6.1);
+          var fk = LP.flick || 0;
+          var fl = 1 - fk + fk * (0.5 + 0.5 * Math.sin(nowS * (LP.hz || 83) + seed * 6.1));
+          /* A heat lamp shimmers as well as flickers (the mining laser). */
+          if (LP.waver) fl *= 1 - LP.waver * (0.5 + 0.5 * Math.sin(nowS * 5.3 + seed));
+          fl *= sput;
           if (tiny || !worldTracer(ctx, cam, origin, seg, 0, 1, col,
-                                   fade * 0.95 * fl, fade * 0.35 * fl, dim * 2.2,
-                                   { maxW: BEAM_MAX_W, halo: BEAM_HALO, core: 0.34, coreA: 0.9 })) {
+                                   fade * 0.95 * fl, fade * 0.35 * fl * dimEnd, dim * LP.w,
+                                   { maxW: LP.maxW, halo: LP.halo, core: LP.core, coreA: LP.coreA,
+                                     spread: LP.spread })) {
             glowTracer(ctx, a.x, a.y, ex, ey, w0 * 2.0, w1 * 1.4, col,
                        fade * 0.95 * fl, fade * 0.3 * fl);
           }
+          /* A MUON BEAM carries bright knots down its length - the bunches,
+           * arriving whole. */
+          if (LP.beads && !tiny) {
+            for (sj = 0; sj < LP.beads; sj++) {
+              var bf = (nowS * 1.7 + sj / LP.beads + seed * 0.37) % 1;
+              var bp = cam.project(V.addScaled(origin, seg, bf));
+              if (bp) fxGlow(ctx, bp.x, bp.y, fxRadius(cam, bp, BOLT_HEAD_KM), col, fade * 0.8);
+            }
+          }
+          /* A PION BEAM sheds along its whole length, a fresh set of sparks
+           * eight times a second, fewer and dimmer toward the far end. */
+          if (shedN && !tiny) {
+            var sgen = Math.floor(nowS * 8), su = nowS * 8 - sgen;
+            for (sj = 0; sj < shedN; sj++) {
+              var sf = hashUnit(seed + sgen * 1.31 + sj * 5.17);
+              fxShed(ctx, cam, V.addScaled(origin, seg, sf), col, seed + sgen * 2.9 + sj * 7.7, su,
+                     fade * (SLk ? SLk.dimAt(bFall, bReach, sf) : 1));
+            }
+          }
+          /* ARCS, all the way down it, for as long as it is held. */
+          if (arcN && !tiny) fxArcsAlong(ctx, cam, origin, seg, 0.02, 1, arcN, col, seed, nowS, fade * fl);
           /* And it glows at both ends for as long as it is on: the emitter,
            * and the face it is burning. Sparks keep coming, a fresh spray
            * every SPARK_S/2, so a beam held on a rock or a hull sprays all
            * the time it is held. */
-          fxGlow(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM) * 1.2, seatFlash), col, fade * 0.75 * fl);
+          fxMuzzle(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM) * 1.2, seatFlash) * mzK, col,
+                   fade * 0.75 * fl, mzShape, (age * 5) % 1, seed + Math.floor(age * 5) * 3.1);
           if (strikes) {
-            fxGlow(ctx, ex, ey, fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX), sparkCol, fade * 0.9 * fl);
+            var imR = fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX) * imK * (0.6 + 0.4 * dimEnd);
+            fxGlow(ctx, ex, ey, imR, sparkCol, fade * 0.9 * fl);
+            if (imRing) fxRing(ctx, ex, ey, imR * (0.4 + 1.2 * ((age * 3) % 1)), sparkCol, fade * 0.6 * (1 - (age * 3) % 1));
+            if (imArcs) fxArcsFrom(ctx, ex, ey, imR, imArcs, col, seed + 41.7, nowS, fade * fl);
             var half = SPARK_S / 2, ph = age / half, gen = Math.floor(ph);
             for (var sg = gen; sg >= gen - 1 && sg >= 0; sg--) {
-              fxSparks(ctx, cam, hitP, sparkCol, seed + sg * 13.7, age - sg * half, fade);
+              fxSparks(ctx, cam, hitP, sparkCol, seed + sg * 13.7, age - sg * half, fade, imN);
             }
           }
         } else {
@@ -18553,19 +18755,50 @@
            * (Render.boltSpan), bright at the head and falling away down the
            * tail, now with a white core so it reads hot, a flash at the
            * emitter as it leaves, and a flash and a spray where it lands. */
-          var nb = beam.variety === 'intermittent' ? BURST_N : 1;
+          /* HOW MANY, AND HOW FAR APART, IS THE GUN'S (shotlook.js): a
+           * proton linac's burst is its two tubes, a photon's three quick
+           * ones. sound.js reads the same two numbers. */
+          var bu = SLk ? SLk.burst(beam.look, beam.variety)
+                       : { n: beam.variety === 'intermittent' ? BURST_N : 1, gap: BURST_GAP_S };
+          var nb = bu.n, gapS = bu.gap || BURST_GAP_S;
+          var wOpt = { core: LP.core, coreA: LP.coreA, maxW: LP.maxW, spread: LP.spread, halo: LP.halo };
           for (var k = 0; k < nb; k++) {
-            var ak = age - k * BURST_GAP_S;
+            var ak = age - k * gapS;
             if (ak < 0) continue;
-            var sk = k ? Render.boltSpan(ak, TRACER_CROSS) : span;
+            var sk = k ? Render.boltSpan(ak, cross, LP) : span;
             var hk = k ? Math.max(0.06, sk.head) : head;
+            var dTail = SLk ? SLk.dimAt(bFall, bReach, sk.tail) : 1;
+            var dHead = SLk ? SLk.dimAt(bFall, bReach, hk) : 1;
+            /* A MUON's path glows behind it for a moment: the afterglow from
+             * the muzzle to wherever the head has got to, gone in under half
+             * a second. */
+            if (LP.wake && !tiny) {
+              var wk = LP.wake * Math.max(0, 1 - ak / 0.45) * fade * sput;
+              if (wk > 0.004) worldTracer(ctx, cam, origin, seg, 0, hk, col, wk * 0.5, wk, dim * LP.w * 0.6, null);
+            }
             if (hk - sk.tail > 1e-4) {
               if (tiny || !worldTracer(ctx, cam, origin, seg, sk.tail, hk,
-                                       col, fade * 0.05, fade * 1.0, dim * 1.1,
-                                       { core: 0.4, coreA: 0.9 })) {
+                                       col, fade * 0.05 * dTail * sput, fade * 1.0 * dHead * sput, dim * LP.w,
+                                       wOpt)) {
                 glowTracer(ctx, a.x + dx * sk.tail, a.y + dy * sk.tail,
                            a.x + dx * hk, a.y + dy * hk, w0 * 0.6, w0 * 1.0, col,
                            fade * 0.05, fade * 1.0);
+              }
+            }
+            /* And ARCS ride it: on the streak itself and a little way back
+             * down the path it has just charged. */
+            if (arcN && !tiny && hk < 1) {
+              fxArcsAlong(ctx, cam, origin, seg, Math.max(0, sk.tail - 0.12), hk, arcN, col,
+                          seed + k * 23.9, nowS, fade * dHead * sput);
+            }
+            /* A PION bolt sheds on the way: each spark leaves the path where
+             * the head passed it and flies off sideways. */
+            if (shedN && !tiny) {
+              for (sj = 0; sj < shedN; sj++) {
+                var pf = 0.08 + 0.9 * hashUnit(seed + k * 9.1 + sj * 4.7);
+                if (pf > hk) continue;
+                fxShed(ctx, cam, V.addScaled(origin, seg, pf), col, seed + k * 3.3 + sj * 6.1,
+                       (ak - pf * cross) / SHED_S, fade * (SLk ? SLk.dimAt(bFall, bReach, pf) : 1));
               }
             }
             /* THE HEAD, as a ball of light. Measured from the seat: the gun
@@ -18577,19 +18810,34 @@
              * that: a glow at the head sized off its own depth. */
             if (hk < 1) {
               var hp = cam.project(V.addScaled(origin, seg, hk));
-              if (hp) fxGlow(ctx, hp.x, hp.y, fxRadius(cam, hp, BOLT_HEAD_KM), col, fade * dim * 0.9);
+              if (hp) fxGlow(ctx, hp.x, hp.y, fxRadius(cam, hp, BOLT_HEAD_KM) * Math.max(0.7, Math.min(1.8, LP.w)),
+                             col, fade * dim * 0.9 * dHead * sput);
             }
-            if (ak < MUZZLE_FLASH_S) {
-              fxGlow(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM), seatFlash),
-                     col, (1 - ak / MUZZLE_FLASH_S) * dim);
+            /* The flash at the emitter, in the gun's own shape. A ring or a
+             * spray needs a moment longer than a glow to be seen opening. */
+            var mzS = mzShape === 'glow' ? MUZZLE_FLASH_S : MUZZLE_FLASH_S * 1.9;
+            if (ak < mzS) {
+              fxMuzzle(ctx, a.x, a.y, Math.max(fxRadius(cam, a, MUZZLE_KM), seatFlash) * mzK,
+                       col, (1 - ak / mzS) * dim * sput, mzShape, ak / mzS, seed + k * 17.3);
             }
-            var since = ak - TRACER_CROSS;          // since this bolt arrived
+            var since = ak - cross;                 // since this bolt arrived
             if (strikes && since >= 0) {
+              /* What lands is what is left of it: a spent pion's strike is
+               * smaller than one that arrived whole. */
+              var bR = fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX) * imK * (0.6 + 0.4 * dimEnd);
               if (since < IMPACT_FLASH_S) {
-                fxGlow(ctx, ex, ey, fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX), sparkCol,
-                       1 - since / IMPACT_FLASH_S);
+                fxGlow(ctx, ex, ey, bR, sparkCol, 1 - since / IMPACT_FLASH_S);
               }
-              fxSparks(ctx, cam, hitP, sparkCol, seed + k * 31.3, since, 1);
+              if (imRing && since < IMPACT_FLASH_S * 2) {
+                var ru = since / (IMPACT_FLASH_S * 2);
+                fxRing(ctx, ex, ey, bR * (0.5 + 1.6 * ru), sparkCol, (1 - ru) * 0.8);
+              }
+              fxSparks(ctx, cam, hitP, sparkCol, seed + k * 31.3, since, 1, imN);
+              /* The charge that was left, crawling out across what it hit
+               * for a third of a second after the bolt has gone. */
+              if (imArcs && since < ARC_LINGER_S) {
+                fxArcsFrom(ctx, ex, ey, bR, imArcs, col, seed + k * 19.1, nowS, 1 - since / ARC_LINGER_S);
+              }
             }
           }
         }
@@ -19276,6 +19524,20 @@
                said: it.lift === 'hub' ? 'The berth lifts  -  the cargo hall is through the door' : br.label };
     w.near = null;
   }
+  /* A SEA PLATFORM'S PAD SHUTTLE (walk.js seaLayout, 2026-12-29): the stop
+   * in the hub rides you to your ramp, the one in your dome to the hub.
+   * The berth lift's ride exactly - dark as the doors shut, out at the
+   * other end - and a little longer the further out your pad is, so the
+   * large pads feel further than the close ones without anybody waiting
+   * on a black screen: 2.4 s plus a second for every 80 m of tube. */
+  function startPadShuttle(it) {
+    var w = G.walk;
+    if (!w || w.ride || !it.arrive) return;
+    w.ride = { kind: 'berthlift', t: 0, dur: BERTH_LIFT_S + (it.run || 0) / 80, to: it.arrive, moved: false,
+               said: it.lift === 'pad' ? 'Pad shuttle  -  your ship' : 'Pad shuttle  -  the hub' };
+    w.near = null;
+  }
+
   /* WALKED INTO (2026-12-31): a berth with no walkway has a lift where its
    * door is (walk.js carQuads), and stepping into the car is the asking. In
    * from the berth it goes to the lobby; in from the spine, to the berth.
@@ -19398,7 +19660,8 @@
   function seaWalkSpec(port) {
     if (!port || !port.seaPlatform || !Gen.seaLayout) return null;
     var L = Gen.seaLayout(), mine = currentBerth();
-    return { tube: L.tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
+    /* The tube is YOUR pad's: they are three lengths (Gen.SEA_TUBE_KM). */
+    return { tube: Gen.seaPad(mine).tube * 1000, dome: Gen.seaPad(mine).dome * 1000, mine: mine,
              open: !!(Sim.seaDomeFits && !Sim.seaDomeFits(G.ship, mine)),   // too big for it to shut over her
              pads: L.pads.map(function (p) { return { k: p.k, large: p.large, mine: p.k === mine }; }) };
   }
@@ -23144,6 +23407,8 @@
     if (it.kind === 'airless') { say('An L berth is open to space  —  its door is for the tube to a ship that is docked in it', 5); return; }
     /* A station's berth lift: the panel in a bay, or a bay's in the lobby. */
     if (it.kind === 'berthlift') { startBerthLift(it); return; }
+    /* A sea platform's pad shuttle: to your ship, or back to the hub. */
+    if (it.kind === 'padshuttle') { startPadShuttle(it); return; }
     /* A design's own lift, stair or ladder (stationplans.js walkAll). */
     if (it.kind === 'deckway') { if (!held) rideDeckway(it); return; }
     /* A microchip fab's, up to the fabs and back down (startFabLift). */
@@ -28230,6 +28495,11 @@
             Render.drawSeaDomes(ctx, cam, frame, sun, b.color, seaDomes(b));
           }
           if (seaCut) Render.setCutaway(null);
+          /* And the boats and aircraft that work round it (seatraffic.js,
+           * 2026-12-29). After the cut is cleared: they are out on the
+           * water, not part of the rig a tube's keyhole is cut through.
+           * Sim time, as the tenders are - on rails through the world. */
+          if (b.seaPlatform && Render.drawSeaTraffic) Render.drawSeaTraffic(ctx, cam, b, G.sys, sun, G.t);
           if (b.surface && !b.seaPlatform && !indoors && Render.drawPortCity) {
             Render.drawPortCity(ctx, cam, frame, b, b.radius, sun, model, b.color);
           }

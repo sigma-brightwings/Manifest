@@ -302,7 +302,7 @@
        * in Aelost, 21 km in Oruun, against a 30 km gun. */
       var pos1 = posOf(sys, p, t + 1);
       (G.beams = G.beams || []).push(cb.shotFx(Vv.clone(pos), Vv.clone(best.pos), best.you ? s : best.spec.live,
-        GUN.color, GUN.variety, now, false, { t: t, fromVel: pos1 ? Vv.sub(pos1, pos) : null }));
+        GUN.color, GUN.variety, now, false, { t: t, fromVel: pos1 ? Vv.sub(pos1, pos) : null, look: 'lance' }));
     }
     if (best.you) {
       if (hooks && hooks.say && !(st.warnedAt && t - st.warnedAt < 120)) {
