@@ -68,6 +68,14 @@
    * core     the white core's width fraction, coreA its alpha
    * wake     alpha of the afterglow left along the path behind the head
    * shed     sparks thrown sideways off the bolt in flight
+   * arc      bolts of electricity crawling along the shot (and, as
+   *          impact.arcs, erupting from the face it strikes). Astra,
+   *          2026-12-31: "take one of the more violet/white ones and add
+   *          arcing bolts of electricity along the length of the blast and
+   *          which erupt from the surface so struck". The pion and kaon
+   *          tier is the violet one, and it is the right one: charged
+   *          pions decaying in flight are a beam shedding charge the whole
+   *          way, and dumping what is left into whatever it hits.
    * burst    bolts in one INTERMITTENT shot, gap the seconds between them
    * muzzle   k: flash size multiple; shape: glow | star | ring | burst | halo
    * impact   k: flash size multiple; sparks: how many; ring: a shock ring
@@ -102,11 +110,11 @@
     pion: {
       voice: 'pion',
       bolt: { w: 1.7, maxW: 5.2, halo: 2.4, len: 0.08, disp: 0.30, cross: 1.25,
-              core: 0.25, coreA: 0.8, shed: 5, burst: 3, gap: 0.075,
-              muzzle: { k: 1.6, shape: 'burst' }, impact: { k: 1.5, sparks: 12 } },
+              core: 0.25, coreA: 0.8, shed: 3, arc: 2, burst: 3, gap: 0.075,
+              muzzle: { k: 1.6, shape: 'burst' }, impact: { k: 1.5, sparks: 12, arcs: 5 } },
       beam: { w: 2.6, maxW: 8.0, halo: 3.2, core: 0.22, coreA: 0.8, flick: 0.35, hz: 83,
-              shed: 4,
-              muzzle: { k: 1.6, shape: 'burst' }, impact: { k: 1.5, sparks: 12 } }
+              shed: 2, arc: 4,
+              muzzle: { k: 1.6, shape: 'burst' }, impact: { k: 1.5, sparks: 12, arcs: 6 } }
     },
     muon: {
       voice: 'muon',

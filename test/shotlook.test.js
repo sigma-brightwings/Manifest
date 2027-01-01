@@ -69,6 +69,10 @@ var ph = SL.part('photon', 'pulse'), pr = SL.part('proton', 'pulse'),
 check('a photon bolt does not stretch; a proton bolt stretches most', ph.disp === 0 && pr.disp > pi.disp && pi.disp > mu.disp);
 check('only the proton spreads', pr.spread > 1 && !ph.spread && !pi.spread && !mu.spread);
 check('only the pion sheds, only the muon leaves a wake', pi.shed > 0 && !ph.shed && !pr.shed && !mu.shed && mu.wake > 0 && !pi.wake);
+check('only the pion arcs, along the shot and from the strike, bolt and beam alike',
+      pi.arc > 0 && pi.impact.arcs > 0 && SL.part('pion', 'beam').arc > 0 && SL.part('pion', 'beam').impact.arcs > 0 &&
+      !ph.arc && !pr.arc && !mu.arc && !ph.impact.arcs && !pr.impact.arcs && !mu.impact.arcs &&
+      SL.part('grey-pion', 'pulse').arc > 0);
 var shapes = [ph, pr, pi, mu].map(function (p) { return p.muzzle.shape; });
 check('four muzzle flashes', shapes.filter(function (x, i) { return shapes.indexOf(x) === i; }).length === 4, shapes.join());
 

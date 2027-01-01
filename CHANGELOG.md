@@ -54,6 +54,11 @@ drawn from the same physics its numbers come from.
   intermittent linac fires two bolts, its two tubes.
 - **Pion and kaon:** fat and ragged, throwing sparks sideways all the way
   and dimmer by the far end. A low rough thump.
+- **And it arcs** (Astra: "add arcing bolts of electricity along the
+  length of the blast and which erupt from the surface so struck"). Bolts
+  of electricity crawl along every pion and kaon shot, re-striking a dozen
+  times a second, and erupt across whatever it hits: for a third of a
+  second after a bolt lands, and for as long as a beam is held on.
 - **Muon:** tight and long, its path glowing behind it for a moment, a
   ring where it lands. A deep thrum with a high ping over it.
 - **How spent a shot looks is how spent it is.** A tracer dims down its

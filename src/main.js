@@ -18303,6 +18303,70 @@
     ctx.lineTo(p.x + Math.cos(ang) * d1, p.y + Math.sin(ang) * d1);
     ctx.stroke();
   }
+  /* A BOLT OF ELECTRICITY between two screen points (2026-12-31, Astra:
+   * "arcing bolts of electricity along the length of the blast and which
+   * erupt from the surface so struck"). A jagged line: each joint is thrown
+   * sideways by a hashed amount, least at the ends so it leaves and lands
+   * where it was told to, with one short fork off a joint. Drawn twice, a
+   * wide dim pass in the gun's colour and a hairline of white on top, which
+   * is what makes it read as a discharge and not as a crack in the glass.
+   * `seed` fixes its shape; the caller changes the seed a dozen times a
+   * second, and that re-striking is the whole of the animation. */
+  var ARC_HZ = 14;                // how often an arc re-strikes
+  var ARC_JOINTS = 7;
+  var ARC_LINGER_S = 0.34;        // how long a bolt's strike goes on arcing
+  function fxArc(ctx, x0, y0, x1, y1, amp, col, seed, a) {
+    var dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+    if (!(L > 3) || !(a > 0.004)) return;
+    var nx = -dy / L, ny = dx / L, pts = [], i;
+    for (i = 0; i <= ARC_JOINTS; i++) {
+      var f = i / ARC_JOINTS, env = Math.sin(Math.PI * f);
+      var off = (hashUnit(seed + i * 3.71) - 0.5) * 2 * amp * env;
+      var along = i && i < ARC_JOINTS ? (hashUnit(seed + i * 1.93 + 0.3) - 0.5) * 0.5 / ARC_JOINTS : 0;
+      pts.push({ x: x0 + dx * (f + along) + nx * off, y: y0 + dy * (f + along) + ny * off });
+    }
+    var fk = 1 + Math.floor(hashUnit(seed + 9.9) * (ARC_JOINTS - 2));
+    var fa = hashUnit(seed + 4.4) * K.TAU, fl = amp * (0.6 + 0.8 * hashUnit(seed + 6.6));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var pass = 0; pass < 2; pass++) {
+      ctx.strokeStyle = pass ? hexToRgba('#ffffff', Math.min(1, a)) : hexToRgba(col, Math.min(1, a * 0.55));
+      ctx.lineWidth = pass ? 1 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.moveTo(pts[fk].x, pts[fk].y);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl * 0.5 + nx * fl * 0.3, pts[fk].y + Math.sin(fa) * fl * 0.5 + ny * fl * 0.3);
+      ctx.lineTo(pts[fk].x + Math.cos(fa) * fl, pts[fk].y + Math.sin(fa) * fl);
+      ctx.stroke();
+    }
+  }
+  /* Arcs crawling ALONG a shot, between fractions f0 and f1 of its world
+   * run: `n` of them, each over its own short stretch, hopping to a new
+   * stretch every re-strike. */
+  function fxArcsAlong(ctx, cam, origin, seg, f0, f1, n, col, seed, nowS, a) {
+    if (!(f1 - f0 > 1e-4)) return;
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 1.77 + j * 11.3;
+      var c = f0 + (f1 - f0) * hashUnit(sd), half = (0.05 + 0.09 * hashUnit(sd + 2.2));
+      var g0 = Math.max(f0, c - half), g1 = Math.min(f1, c + half);
+      var p0 = cam.project(V.addScaled(origin, seg, g0)), p1 = cam.project(V.addScaled(origin, seg, g1));
+      if (!p0 || !p1) continue;
+      var amp = fxRadius(cam, p0, 0.028, 5);
+      fxArc(ctx, p0.x, p0.y, p1.x, p1.y, Math.min(amp, 22), col, sd, a);
+    }
+  }
+  /* And arcs ERUPTING from the face that was struck: out from the strike
+   * in every direction, the charge finding its way across the plating. */
+  function fxArcsFrom(ctx, x, y, R, n, col, seed, nowS, a) {
+    var gen = Math.floor(nowS * ARC_HZ);
+    for (var j = 0; j < n; j++) {
+      var sd = seed + gen * 2.31 + j * 7.9;
+      var ang = hashUnit(sd) * K.TAU, len = R * (0.9 + 1.5 * hashUnit(sd + 1.1));
+      fxArc(ctx, x, y, x + Math.cos(ang) * len, y + Math.sin(ang) * len, len * 0.22, col, sd, a);
+    }
+  }
+
   /* The look a shot is drawn with. ShotLook is loaded before this file; the
    * guard is for a page that leaves it out, which then draws every gun as
    * the 2026-11-01 pass did. */
@@ -18616,6 +18680,7 @@
         /* A bootleg emitter does not give the same shot twice. */
         var sput = LP.sputter ? 1 - LP.sputter * hashUnit(seed * 3.3 + 1.7) : 1;
         var shedN = LP.shed || 0, sj;
+        var arcN = LP.arc || 0, imArcs = (LP.impact && LP.impact.arcs) || 0;
 
         if (beam.variety === 'beam') {
           /* A BEAM: continuous, the full length from the first frame, and
@@ -18655,6 +18720,8 @@
                      fade * (SLk ? SLk.dimAt(bFall, bReach, sf) : 1));
             }
           }
+          /* ARCS, all the way down it, for as long as it is held. */
+          if (arcN && !tiny) fxArcsAlong(ctx, cam, origin, seg, 0.02, 1, arcN, col, seed, nowS, fade * fl);
           /* And it glows at both ends for as long as it is on: the emitter,
            * and the face it is burning. Sparks keep coming, a fresh spray
            * every SPARK_S/2, so a beam held on a rock or a hull sprays all
@@ -18665,6 +18732,7 @@
             var imR = fxRadius(cam, b, IMPACT_KM, IMPACT_MIN_PX) * imK * (0.6 + 0.4 * dimEnd);
             fxGlow(ctx, ex, ey, imR, sparkCol, fade * 0.9 * fl);
             if (imRing) fxRing(ctx, ex, ey, imR * (0.4 + 1.2 * ((age * 3) % 1)), sparkCol, fade * 0.6 * (1 - (age * 3) % 1));
+            if (imArcs) fxArcsFrom(ctx, ex, ey, imR, imArcs, col, seed + 41.7, nowS, fade * fl);
             var half = SPARK_S / 2, ph = age / half, gen = Math.floor(ph);
             for (var sg = gen; sg >= gen - 1 && sg >= 0; sg--) {
               fxSparks(ctx, cam, hitP, sparkCol, seed + sg * 13.7, age - sg * half, fade, imN);
@@ -18711,6 +18779,12 @@
                            fade * 0.05, fade * 1.0);
               }
             }
+            /* And ARCS ride it: on the streak itself and a little way back
+             * down the path it has just charged. */
+            if (arcN && !tiny && hk < 1) {
+              fxArcsAlong(ctx, cam, origin, seg, Math.max(0, sk.tail - 0.12), hk, arcN, col,
+                          seed + k * 23.9, nowS, fade * dHead * sput);
+            }
             /* A PION bolt sheds on the way: each spark leaves the path where
              * the head passed it and flies off sideways. */
             if (shedN && !tiny) {
@@ -18753,6 +18827,11 @@
                 fxRing(ctx, ex, ey, bR * (0.5 + 1.6 * ru), sparkCol, (1 - ru) * 0.8);
               }
               fxSparks(ctx, cam, hitP, sparkCol, seed + k * 31.3, since, 1, imN);
+              /* The charge that was left, crawling out across what it hit
+               * for a third of a second after the bolt has gone. */
+              if (imArcs && since < ARC_LINGER_S) {
+                fxArcsFrom(ctx, ex, ey, bR, imArcs, col, seed + k * 19.1, nowS, 1 - since / ARC_LINGER_S);
+              }
             }
           }
         }
