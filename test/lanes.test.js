@@ -66,6 +66,9 @@ Object.keys(lib).forEach(function (id) {
     /* The index entry has the car's box and axis; the built library its deck. */
     var mv = (m.movers || []).filter(function (q) { return q.node === node; })[0];
     var mvB = ((lm && lm.movers) || []).filter(function (q) { return q.node === node; })[0];
+    /* A bay door's own platform is built and not in the art's index
+     * (Render.bayHoists, 2027-01-01): its box is the built one. */
+    if (!mv && mvB && mvB.bay !== undefined) mv = mvB;
     if (!mv) { unseated.push(tag + ' rides ' + node + ', which the model does not have'); continue; }
     var deck = mvB && typeof mvB.deck === 'number' ? mvB.deck : mv.max[2];
     var ax = mv ? mv.axis : [0, 0, 1];
