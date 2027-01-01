@@ -18,7 +18,8 @@ const rich = ports.filter(p => !C.fleetPort(p) && C.effectiveDev(G, p) >= 0.65 &
 if (C.effectiveDev(G, port) < 0.65 && rich && rich !== port) { G.ship.docked = rich.id; port = rich; out.push('moved to ' + rich.name + ', dev ' + C.effectiveDev(G, rich).toFixed(2)); }
 G.ship.credits = 50000;
 ['starling', 'goshawk', 'osprey', 'hawk'].forEach(k => out.push(k + ' on the shelf: ' + C.missileSoldAt(G, port, C.MISSILES[k])));
-G.panel = 4; G.yardTab = 'buy';
+/* (2026-12-31: the yard is a window of its own, opened as B opens it; it was the lower half of the F5 page, set with G.panel = 4.) */
+G.openYard('buy');
 /* Consumables are drawn first on BUY, so the seekers are at the top. */
 for (const sc of [0]) {
   G.yardScroll = sc;

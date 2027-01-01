@@ -20451,7 +20451,7 @@
      * belongs.
      *
      * 88 degrees rather than 90, and that is not fussiness about the
-     * bearing: the PANELS tab splits forward screens from aft ones on
+     * bearing: the COCKPIT PANELS page splits forward screens from aft ones on
      * `abs(bearing) < PI/2`, and a mount sitting exactly on the beam falls
      * through to the back row and draws itself behind the seat in the
      * layout. Two degrees inside the line puts it where the eye expects
@@ -21268,13 +21268,50 @@
     top.w = side.w = d.l * s; top.h = d.w * s; side.h = d.h * s;
     return { s: s, stacked: st, top: top, side: side };
   }
+  /* AND FROM AHEAD (2027-01-01). The yard's window shows the ship you are
+   * in from her side, above and ahead (the owner's decision of 2026-12-31), by
+   * this drawing and not a second one. So a third view may be asked for,
+   * her beam across and her height up, at the same scale as the other two.
+   * Three arrangements are tried and the one that draws her largest is
+   * used: all three in a column (a tall box), her plan over her side and
+   * her front beside the side (the card's box), or all three in a row (a
+   * strip). */
+  function profileLayout3(d, w, h) {
+    var gap = 8, pad = 2, W = w - pad * 2, Hh = h - pad * 2;
+    var col = Math.min(W / Math.max(d.l, d.w), (Hh - 2 * gap) / (d.w + 2 * d.h));
+    var two = Math.min((W - gap) / (d.l + d.w), (Hh - gap) / (d.w + d.h));
+    var row = Math.min((W - 2 * gap) / (2 * d.l + d.w), Hh / Math.max(d.w, d.h));
+    var s = Math.max(col, two, row), top, side, front;
+    if (s === row) {
+      var x0 = (w - (2 * d.l + d.w) * s - 2 * gap) / 2;
+      top = { x: x0, y: (h - d.w * s) / 2 };
+      side = { x: x0 + d.l * s + gap, y: (h - d.h * s) / 2 };
+      front = { x: side.x + d.l * s + gap, y: side.y };
+    } else if (s === two) {
+      var x1 = (w - (d.l + d.w) * s - gap) / 2, y1 = (h - (d.w + d.h) * s - gap) / 2;
+      top = { x: x1, y: y1 };
+      side = { x: x1, y: y1 + d.w * s + gap };
+      front = { x: x1 + d.l * s + gap, y: side.y };
+    } else {
+      var y2 = (h - (d.w + 2 * d.h) * s - 2 * gap) / 2;
+      top = { x: (w - d.l * s) / 2, y: y2 };
+      side = { x: top.x, y: y2 + d.w * s + gap };
+      front = { x: (w - d.w * s) / 2, y: side.y + d.h * s + gap };
+    }
+    top.w = side.w = d.l * s; top.h = d.w * s; side.h = front.h = d.h * s; front.w = d.w * s;
+    return { s: s, stacked: s !== row, top: top, side: side, front: front };
+  }
   function paintProfile(ctx, mesh, d, lay, tint) {
     var k = d.k * lay.s;
-    [{ at: lay.top, up: 0, near: 1 }, { at: lay.side, up: 1, near: 0 }].forEach(function (V2) {
+    var views = [{ at: lay.top, up: 0, near: 1 }, { at: lay.side, up: 1, near: 0 }];
+    /* From ahead: her beam across the page, so the near axis is her length. */
+    if (lay.front) views.push({ at: lay.front, up: 1, near: 2, across: 0 });
+    views.forEach(function (V2) {
       /* From above, her starboard side is toward the foot of the page; from
        * her starboard side, her nose is to the right: so both have +z right. */
+      var ax = V2.across === undefined ? 2 : V2.across;
       var pts = mesh.v.map(function (q) {
-        return [V2.at.x + (q[2] - d.lo[2]) * k,
+        return [V2.at.x + (q[ax] - d.lo[ax]) * k,
                 V2.up ? V2.at.y + (d.hi[1] - q[1]) * k : V2.at.y + (q[0] - d.lo[0]) * k];
       });
       var order = mesh.f.map(function (f, i) {
@@ -21313,15 +21350,27 @@
   }
   var PROFILE_CACHE = {}, PROFILE_KEPT = [];
   var PROFILE_MAX = 32;                    // stills kept: a window being dragged asks for one at every width
-  function drawHullProfile(ctx, x, y, w, h, hullId, paint) {
+  /* opts (2027-01-01): { front } asks for the third view, from ahead;
+   * { ship } draws THAT ship - the guns on her hardpoints, a Crawler's
+   * livery - where the sale card draws the class with its stock guns. Her
+   * size is still her class's (hullDims), so a barrel that reaches past
+   * her own nose is drawn past the edge of her view by that much and no
+   * further than the box. */
+  var PROFILE_MESH_ID = 0;
+  function drawHullProfile(ctx, x, y, w, h, hullId, paint, opts) {
     if (!(w > 40) || !(h > 24)) return false;
-    var mesh = hullPreviewMesh(hullId), d = hullDims(hullId);
+    var own = opts && opts.ship ? opts.ship : null;
+    var mesh = own ? hullPreviewMesh(hullId, own) : hullPreviewMesh(hullId), d = hullDims(hullId);
     if (!mesh || !mesh.f || !mesh.f.length || !d) return false;
     w = Math.floor(w); h = Math.floor(h);
-    var lay = profileLayout(d, w, h), doc = global.document, rgb = paintRGB(paint);
+    var three = !!(opts && opts.front);
+    var lay = three ? profileLayout3(d, w, h) : profileLayout(d, w, h), doc = global.document, rgb = paintRGB(paint);
     var tf = ctx.getTransform ? ctx.getTransform() : null;
     var sc = tf ? Math.max(1, Math.min(3, Math.hypot(tf.a, tf.b) || 1)) : 1;
-    var key = [hullId, w, h, sc, JSON.stringify(rgb)].join('|');
+    /* One still per MODEL, not per hull id: the same loadout is the same
+     * mesh object (hullPreviewMesh), so the object is the key. */
+    if (own && !mesh._profileId) Object.defineProperty(mesh, '_profileId', { value: ++PROFILE_MESH_ID, enumerable: false });
+    var key = [hullId, w, h, sc, JSON.stringify(rgb), three ? 3 : 2, own ? mesh._profileId : 0].join('|');
     var cv = PROFILE_CACHE[key];
     if (!cv) {
       var c2 = null;

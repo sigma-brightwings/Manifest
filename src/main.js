@@ -494,7 +494,7 @@
       G.startedDocked = null;
     } else if (G.startedDocked) {
       say('Docked at ' + G.startedDocked.name +
-          '  —  F4 to trade or ask to launch, F5 for the yard, then U', 12);
+          '  —  F4 to trade or ask to launch, B for the yard, then U', 12);
       G.startedDocked = null;
     }
     if (G.dockedLine) G.dockedLine.text = G.message;
@@ -744,7 +744,7 @@
     var here = at && global.Start.isMiningHead(at);
     var head = here ? at : (G.sys.ports || []).filter(function (p) { return global.Start.isMiningHead(p); })[0];
     say(left.map(function (p) { return p.name; }).join(' and ') + (left.length > 1 ? ' take their kit and go' : ' takes their kit and goes') +
-        '.  ' + (here ? 'There are others in the crew hall here: F5, CREW'
+        '.  ' + (here ? 'There are others in the crew hall here: B for the yard, then CREW'
                       : head ? head.name + ' is a mining head, with people looking for work in its crew hall' : 'Any port has a crew hall') + '.', 10);
   }
 
@@ -1124,7 +1124,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = host;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     /* A lock on something in the system you just left is not a lock, it is
      * a stale id that happens to match a different body. Release it —
@@ -1272,7 +1272,7 @@
     G.impactForecast = null;
     G.impactForecastStale = 0;
     G.lastMassiveBody = sun;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.contact = null;
     G.navTarget = npc ? { kind: 'ship', id: spec.id } : null;
     G.dockTarget = null;
@@ -1530,7 +1530,7 @@
     }
     Sim.refreshShip(G.ship);
     G.starMap = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.paused = false;
     G.keys = {};
     G.ship.thrust = V.zero();
@@ -1973,7 +1973,7 @@
     Sim.refreshShip(G.ship);
     G.reported = false;
     G.dockTarget = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.viewMode = 'orbit';
   }
 
@@ -2941,9 +2941,41 @@
   }
   /* A console that opens one of your F5 SHIP tabs. */
   function openShipTab(tab) {
-    G.shipTab = tab;
+    /* (2027-01-01, fewer screens: 'panels' was a tab here and is a page of
+     * its own now; 'guns' and 'ordnance' are both WEAPONS. What still asks
+     * for the old names gets the new places.) */
+    if (tab === 'panels') { openPanelsPage(); return; }
+    G.shipTab = global.Screens.shipTabId(tab);
+    dropPanelGuard();
     var i = modeIndex('ship');
     if (i >= 0) selectPanel(i);
+  }
+  /* THE COCKPIT PANELS PAGE (2027-01-01), which was F5's PANELS tab. It is
+   * set once and seldom again, so it is off the bar and opened from
+   * Options; `from` is where Esc goes back to (modeKey). */
+  function openPanelsPage(from) {
+    selectPanel(modeIndex('panels'));
+    G.panelsFrom = from || null;
+  }
+  /* THE GUARD LIFTED ON THE WEAPONS TAB FALLS SHUT WHEN YOU LEAVE IT
+   * (2027-01-01). It was dropped only by drawing another F5 tab, so Esc to
+   * the cockpit left the cover up and the next visit one press from a
+   * launch. A guard a mount key lifted has torpGuard and its own clock
+   * (combat.js stepTorpGuard), and is left to it. Asked on every way out
+   * and once a frame, because G.panel is also set by hand in places. */
+  function dropPanelGuard() {
+    if (!G.torpCover || G.torpGuard) return;
+    if (modeId() === 'ship' && global.Screens.shipTabId(G.shipTab) === 'weapons') return;
+    G.torpCover = false;
+  }
+  /* F9 AND 9 (2027-01-01): mouse aim on or off where you are. They opened a
+   * page whose two controls were already in Options. Not in a crew
+   * station's seat, at a console or on your feet, where the mouse is not
+   * the stick and the line saying so would be untrue. A held key is one press:
+   * repeating, it would leave the switch wherever the finger came up. */
+  function mouseAimKey(e) {
+    if (e.repeat || G.walk || G.eva || (G.station && flying()) || G.lsConsole || rockPanelOp()) return;
+    setMouseAim(!G.mouseAim);
   }
   function liftRows(ship, here) {
     var SD = global.ShipDeck;
@@ -3867,7 +3899,7 @@
    * is the turret's or the console's. One answer for the keys and the
    * buttons, or a side button launches from a console the keys refuse at. */
   function mountsLive() {
-    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.walk && !G.eva &&
+    return !!global.Mounts && flying() && !G.showHelp && !G.hyper && !G.market && !G.analyser && !G.yard && !G.walk && !G.eva &&
            !G.station && !G.lsConsole && !G.showCatalogue;
   }
 
@@ -3890,6 +3922,12 @@
 
   function bindInput() {
     window.addEventListener('keydown', function (e) {
+      /* The Esc that closed the yard's window, or went back to Options from
+       * the panels page, still held (2027-01-01, see handleYardKey). */
+      if (escHeld) {
+        if (e.key === 'Escape' && e.repeat) { e.preventDefault(); return; }
+        escHeld = false;
+      }
       /* The star view's keys while it has the screen (2026-12-24): all
        * of them, since the game is paused behind it. */
       if (global.StarViewer && global.StarViewer.isOpen()) {
@@ -3899,6 +3937,10 @@
       }
       /* The designer's keys while it has the screen (2026-12-19). */
       if (G.designer && !G.walk && global.Designer) {
+        /* A yard window left set behind the board is put away before the
+         * board's key is read (the review, 2026-12-31): 'Walk it' is one
+         * of those keys, and the walk view would draw the window. */
+        if (G.yard && !yardMayStay()) closeYard();
         if (e.key === 'Tab' || e.key === ' ' || e.key.indexOf('Arrow') === 0 || e.key === 'Backspace') e.preventDefault();
         global.Designer.key(G, e.key, e);
         return;
@@ -3978,6 +4020,9 @@
        * one - and then it is the game's key, not a hidden window's. */
       if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+      /* The yard's window the same (2026-12-31): undocked, it is gone
+       * before this key is read. */
+      if (G.yard && !yardMayStay()) closeYard();
       if (radioHeld && e.repeat && e.key.toLowerCase() === radioHeld) { e.preventDefault(); return; }
       if (!e.repeat) radioHeld = null;
       if (G.radio && !G.hyper && global.Radio) {
@@ -4016,6 +4061,22 @@
         return;
       }
 
+      /* THE YARD'S WINDOW TAKES THE WHOLE KEYBOARD TOO (2026-12-31), and it
+       * is asked HERE, far above the market's branch, because of what lies
+       * between: Tab and the WEAPONS tab's keys on the F5 page (Enter
+       * launches a torpedo there), the FLEET tab's arrows, the missile
+       * mounts (PageUp, PageDown, End, Delete and Insert by default, so
+       * paging the list would have fired one), the F-keys and the number
+       * row. Each of those tests !G.market on its own line; one branch
+       * above them all cannot miss one. Under the text field, so the order
+       * sheet's NAME can be typed. Ctrl and Cmd chords are left to the
+       * browser. */
+      if (G.yard) {
+        if (!e.ctrlKey && !e.metaKey) e.preventDefault();
+        handleYardKey(e);
+        return;
+      }
+
       /* IN CONVERSATION (dialogue.js): the number keys are your replies,
        * not the instrument pages, and Esc ends it rather than opening the
        * menu. Everything else — walking off included — works as usual. */
@@ -4024,17 +4085,14 @@
         if (e.key === 'Escape') { e.preventDefault(); closeTalk(); return; }
       }
 
-      /* Tab, on the F5 SHIP screen, flips between the STATUS & INVENTORY
-       * layout and the GUNS board — the guns page's only home now that it
-       * has left the deck MFD cycle. Handled here, above the mode dispatch,
-       * so it beats Tab's other meanings; everywhere else Tab falls through
-       * to them unchanged. */
+      /* Tab, on the F5 SHIP screen, steps along its tabs, and Shift+Tab
+       * back (2027-01-01). Handled here, above the mode dispatch, so it
+       * beats Tab's other meanings; everywhere else Tab falls through to
+       * them unchanged. The order is Screens.SHIP_TABS and nowhere else. */
       if (e.key === 'Tab' && !G.hyper && !G.market && !G.analyser && modeId() === 'ship') {
         e.preventDefault();
-        /* FLEET last (2026-12-12): every ship you own, read-only. */
-        var st = ['status', 'guns', 'ordnance', 'panels', 'notes', 'survey', 'fleet', 'decks'];
-        var si = st.indexOf(G.shipTab);
-        G.shipTab = st[(si < 0 ? 0 : si + 1) % st.length];
+        G.shipTab = global.Screens.nextShipTab(G.shipTab, e.shiftKey ? -1 : 1).id;
+        dropPanelGuard();
         return;
       }
 
@@ -4052,24 +4110,32 @@
 
       /* THE ORDNANCE PANEL'S KEYS (rock torpedoes): C lifts or drops the
        * launch guard, Enter launches with it up, up/down picks the charge.
-       * Only on that tab - nowhere else does C or Enter touch a torpedo. */
-      if (modeId() === 'ship' && G.shipTab === 'ordnance' && !G.hyper && !G.market) {
+       * Only on that tab - nowhere else does C or Enter touch a torpedo.
+       * (2027-01-01: the tab is WEAPONS, with the guns board beside it.
+       * And not under the trade analyser, which covers it: an X meant for
+       * nothing there detonated the newest torpedo unseen.) */
+      if (modeId() === 'ship' && global.Screens.shipTabId(G.shipTab) === 'weapons' && !G.hyper && !G.market && !G.analyser) {
         var kl = e.key.toLowerCase();
-        if (kl === 'c') {
+        /* Nor under help or the catalogue (2027-01-01). H here is pressed to
+         * read about these very keys, and trying one fired it. They are
+         * kept from the ship underneath as well. */
+        if (G.showHelp || G.showCatalogue) {
+          if ((/^[cdx]$/.test(kl) && !e.shiftKey) || e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); return; }
+        } else if (kl === 'c') {
           e.preventDefault();
           if (G.ship.docked || G.ship.landed) { say('Not from a berth or the ground', 3); return; }
           G.torpCover = !G.torpCover; G.torpGuard = null;
           say(G.torpCover ? 'Launch guard up' : 'Launch guard down', 2);
           return;
         }
-        if (e.key === 'Enter') {
+        else if (e.key === 'Enter') {
           e.preventDefault();
           Combat.launchTorpedo(G.sys, G, G.t, G.torpPick, HOOKS);
           return;
         }
         /* The command link: D disarms, X detonates, the newest torpedo
          * still out there. */
-        if ((kl === 'd' || kl === 'x') && global.Mining) {
+        else if ((kl === 'd' || kl === 'x') && global.Mining) {
           e.preventDefault();
           var fl = global.Mining.torpedoesInFlight(G.sys);
           if (!fl.length) { say('No torpedo in flight', 2); return; }
@@ -4078,7 +4144,7 @@
           else global.Mining.detonateTorpedo(G.sys, G, G.t, newest.id, HOOKS);
           return;
         }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
           var tk = ['rocktorp', 'syndtorp'].filter(function (k) {
             return G.ship.racks && G.ship.racks[k] && G.ship.racks[k].n > 0;
@@ -4134,14 +4200,17 @@
         if (!G.hyper && !G.market && !G.analyser) {
           var fkIdx = parseInt(fk[1], 10) - 1;
           /* Shift+F2 is the manoeuvre planner, parked beside the orbit map
-           * it belongs with after F10 went to the manifest. Same shift-splits-
-           * a-key idea as G, T and / elsewhere in this file. */
+           * it belongs with. Same shift-splits-a-key idea as G, T and /
+           * elsewhere in this file. */
           if (fkIdx === 1 && e.shiftKey) selectPanel(modeIndex('node'));
           else if (fkIdx === 2 && e.shiftKey) selectPanel(modeIndex('scanner'));
           /* F1 twice: already flying, so the second press flips between the
            * cockpit and the exterior chase camera. One key, both ways of
            * looking at your own ship. */
           else if (fkIdx === 0 && flying()) { if (!G.station) toggleView(); }     // in a station's seat the view is the console's
+          /* The two keys that lost their screens (2027-01-01). */
+          else if (fkIdx === 8) mouseAimKey(e);
+          else if (fkIdx === 9) openShipTab('status');
           else selectPanel(fkIdx);
         }
         return;
@@ -4163,11 +4232,13 @@
       /* So does a crew station, while you are in its seat (2026-12-24). */
       if (G.station && !G.hyper && flying()) { handleStationKey(e); return; }
       if (rockPanelOp()) { rockPanelKey(e); return; }
-      /* The number row mirrors the function keys. 0 is the tenth mode
-       * because it sits where a 10 key would if keyboards had one. */
+      /* The number row mirrors the function keys. 0 is F10 because it sits
+       * where a 10 key would if keyboards had one. */
       if (!G.hyper && !G.market && !G.analyser && /^[0-9]$/.test(e.key)) {
         var numIdx = e.key === '0' ? 9 : parseInt(e.key, 10) - 1;
         if (numIdx === 0 && flying()) toggleView();
+        else if (numIdx === 8) mouseAimKey(e);
+        else if (numIdx === 9) openShipTab('status');
         else selectPanel(numIdx);
         return;
       }
@@ -4411,7 +4482,7 @@
         case 'h':
           if (e.shiftKey) { Combat.hushWitness(G.sys, G, G.t, HOOKS); break; }
           G.showHelp = !G.showHelp;
-          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; }
+          if (G.showHelp) { G.showCatalogue = false; G.helpPage = 0; G.helpAt = helpFor(); }
           break;
         /* Escape means "out of this" everywhere, and it already meant it on
          * every mode screen (modeKey sends you back to flight). In flight
@@ -4480,6 +4551,15 @@
            * can lift off from (Sim.liftOff), and B must not throw it away. */
           if (G.ship.landed && G.ship.crashed) respawnShip();
           else if (G.ship.landed) say('On the ground — R to lift off', 3);
+          /* AND ON THE CLAMPS IT IS THE YARD (2026-12-31). No letter is
+           * unbound in the cockpit (mounts.js TAKEN lists all twenty-six),
+           * so the yard's key had to be one whose docked meaning was
+           * nothing: B's only answer in a berth was fireMissile's refusal,
+           * "Not now". It is this file's context-split key already, a
+           * docked press can never be a slip in a fight, and Shift+B still
+           * cycles the rack below. After the two landed branches, which
+           * keep their words. */
+          else if (G.ship.docked && !e.shiftKey) { if (!e.repeat) openYard(); }
           /* SHIFT CYCLES THE RACK, because a ship can carry two kinds of
            * seeker now and the choice between a certified round and a cheap
            * one belongs at the trigger rather than at the till. Same key as
@@ -4694,7 +4774,7 @@
          * flight keyboard as \\ alone and found clumsy in play (Astra,
          * 2026-09-18): the burn is planned against the orbit, so the keys
          * belong on the screen that draws the orbit. See modeKey('system'). */
-        /* Backspace no longer throws waste out: F5 and F10 both carry EJECT
+        /* Backspace no longer throws waste out: F5 carries EJECT
          * buttons on every cargo line, and waste is the one thing you
          * jettison deliberately rather than in a hurry. (It drops a hung
          * rack, above.) */
@@ -4789,6 +4869,7 @@
        * the keydown did — and a free-look that latches on because the
        * release came back as the wrong Alt is a ship that has stopped
        * answering the mouse for no visible reason. */
+      if (e.key === 'Escape') escHeld = false;
       if (e.key === 'Alt') { setCursorMode(false); setFreeLook(false); return; }
       if (e.code === 'ControlLeft') G.keys.crouchCtrl = false;
       if (e.key.toLowerCase() === 'c') G.keys.crouchC = false;
@@ -4974,6 +5055,21 @@
       /* Where the pointer is, for anything drawn that lights up under it
        * (the talk panel's replies, 2026-10-29). */
       G.mouseAt = { x: e.clientX, y: e.clientY };
+      /* The yard's window (2026-12-31): the pointer puts the list's cursor
+       * on the row it is over, when it moves and not while it rests, and
+       * while the window is up a move is nothing else's - not a camera
+       * drag, not the stick. G.cursor would not do: it follows the mouse
+       * only while left Alt is held. */
+      /* Not when it may not stay (the review, 2026-12-31): a window left
+       * set behind the ship designer took every pointer move here, and
+       * the designer, asked two lines below, never heard one. */
+      if (G.yard && !yardMayStay()) closeYard();
+      if (G.yard) {
+        var yr = canvas.getBoundingClientRect();
+        G.yard.px = e.clientX - yr.left; G.yard.py = e.clientY - yr.top; G.yard.moved = true;
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('move', e); return; }
       if (G.designer && !G.walk && global.Designer) { designerMouse('move', e); return; }
       /* A drag in the notepad selects, and nothing else. A move with no
@@ -5081,6 +5177,13 @@
       if (G.designer && !G.walk && global.Designer) { designerMouse('wheel', e); return; }
       if (global.StarViewer && global.StarViewer.isOpen()) { svMouse('wheel', e); return; }
       if (menuOpen()) return;
+      /* The yard's window (2026-12-31): the wheel is its list's or its
+       * card's, and anywhere else it is nobody's - not the camera's, which
+       * would zoom the view behind a window that has the screen. */
+      if (G.yard) {
+        if (global.Screens) global.Screens.wheelAt(e.clientX, e.clientY, e.deltaY);
+        return;
+      }
       /* The controls page turns under the wheel, a page to a notch; a
        * trackpad's many small ones are added up first. */
       if (G.showHelp) {
@@ -5376,8 +5479,9 @@
     { key: 'F6',  label: 'GALAXY',   id: 'galaxy',     icon: 'galaxy' },
     { key: 'F7',  label: 'MISSIONS', id: 'missions',   icon: 'missions' },
     { key: 'F8',  label: 'JUMP',     id: 'jump',       icon: 'jump' },
-    { key: 'F9',  label: 'AIM',      id: 'aim',        icon: 'aim' },
-    { key: 'F10', label: 'MANIFEST', id: 'manifest',   icon: 'manifest' },
+    /* (F9 was AIM and F10 MANIFEST until 2027-01-01. The keys keep their
+     * use and have no page: see mouseAimKey and openShipTab. Everything
+     * after this line moved up by two, so ask modeIndex, not a number.) */
     /* Off the bar and off the function keys, and it lost that slot on its
      * merits: the burn controls — I to place, ± to adjust, \ to execute —
      * were global keys that worked from the cockpit, so this screen was only
@@ -5394,11 +5498,13 @@
     /* The planetary scanner (2026-11-10): the survey and the magnetometer
      * as a flattened map of the world, full screen. Hidden like the node
      * planner; the SURVEY page says where to find it. */
-    { key: 'Shift+F3', label: 'SCANNER', id: 'scanner', icon: 'star', hidden: true }
+    { key: 'Shift+F3', label: 'SCANNER', id: 'scanner', icon: 'star', hidden: true },
+    /* Which page each cockpit screen shows (2027-01-01), from Options. */
+    { key: 'Options', label: 'PANELS', id: 'panels', hidden: true }
   ];
-  /* The ten that get a slot on the bar and a function key. Anything past
+  /* The eight that get a slot on the bar and a function key. Anything past
    * them is reachable, but by its own binding. */
-  var BAR_MODES = 10;
+  var BAR_MODES = 8;
 
   function modeIndex(id) {
     for (var mi = 0; mi < MODES.length; mi++) if (MODES[mi].id === id) return mi;
@@ -5571,6 +5677,8 @@
      * is how you get a ship that has stopped answering its controls. */
     if (global.Screens && global.Screens.editing()) global.Screens.cancelEdit();
     G.panel = i;
+    if (MODES[i].id !== 'panels') G.panelsFrom = null;
+    dropPanelGuard();
     /* Two modes are really the same screen the rest of the game already
      * had, so entering them opens it rather than drawing a second copy. */
     if (MODES[i].id === 'galaxy' && !G.starMap) {
@@ -5659,9 +5767,24 @@
     /* The yard's item card (2026-11-09) is a window inside a screen, like
      * the trade board: Escape closes the card first and leaves you on the
      * shelf you were reading. */
-    if (key === 'escape' && G.yardItem) { G.yardItem = null; return true; }
-    if (key === 'escape' && G.yardModule) { G.yardModule = null; return true; }
-    if (key === 'escape') { selectPanel(0); return true; }
+    /* (2026-12-31: the yard is a window of its own now, with its own keys.
+     * The two lines that were here, Escape for G.yardItem and then for
+     * G.yardModule, live in Screens.yardKey, in the same order, and the
+     * window closes on the press after.) */
+    if (key === 'escape') {
+      /* Help or the catalogue over the page is the nearer thing to leave
+       * (2027-01-01): it used to stay up over whatever came next. */
+      if (G.showCatalogue) { G.showCatalogue = false; return true; }
+      if (G.showHelp) { G.showHelp = false; return true; }
+      /* The panels page goes back to the Options row that opened it
+       * (2027-01-01). Held, the key's repeats would go on to close the
+       * menu it has just come back to, so they are swallowed the way the
+       * yard window's are. */
+      var toOptions = modeId() === 'panels' && G.panelsFrom === 'options';
+      selectPanel(0);
+      if (toOptions) { G.menu = { page: 'options', sel: optionIndex('Cockpit panels'), edit: null, note: null }; escHeld = true; }
+      return true;
+    }
 
     switch (modeId()) {
       case 'galaxy':
@@ -5694,6 +5817,11 @@
           if (key === 'backspace' || key === 'delete') return true;
           return false;
         }
+        /* THE WEAPONS TAB (2027-01-01). Its own keys are read above, with
+         * the torpedo panel's. Delete and Backspace reached the hold from
+         * here on both of the tabs it replaces, and threw out a tonne of
+         * cargo that was not on the screen; here they do nothing. */
+        if (global.Screens.shipTabId(G.shipTab) === 'weapons') return key === 'backspace' || key === 'delete';
         var held = heldCargo();
         if (key === 'arrowdown') { G.invSel = Math.min(held.length - 1, G.invSel + 1); return true; }
         if (key === 'arrowup') { G.invSel = Math.max(0, G.invSel - 1); return true; }
@@ -5701,7 +5829,12 @@
          * else in the interface and this is the one control that throws
          * away something you paid for. */
         if (key === 'backspace' || key === 'delete') {
-          if (held[G.invSel]) jettison(held[G.invSel].cid, e.shiftKey ? Infinity : 1);
+          if (G.showHelp || G.showCatalogue) return true;      // the card is over the hold
+          /* Nor does it throw out what the page is not showing (2027-01-01,
+           * Screens.holdRowReady): that press brings the row back. */
+          var pick = held[G.invSel];
+          if (pick && global.Screens.holdRowReady(pick.cid, e.repeat)) jettison(pick.cid, e.shiftKey ? Infinity : 1);
+          else if (pick && !e.repeat) say(pick.name + ' was off the page. Press again to eject it', 4);
           return true;
         }
         /* ENTER on the hydrogen row: the hold's hydrogen into the jump tank
@@ -5752,8 +5885,18 @@
          * comms list because the cabinet answers on the comms channel and
          * is addressed to whoever is adjacent to it — the model's own
          * `channel: 'comms', addressedTo: 'adjacent'`. It shadows nothing:
-         * the list is driven by the arrows and Enter. */
-        if (key === 'h') { forceSelectedPanel(contacts[G.commsSel]); return true; }
+         * the list is driven by the arrows and Enter.
+         *
+         * It did shadow something: H is help, and the line under this page's
+         * title has always said so. So it forces only where forcing makes
+         * sense, beside the cabinet of a port that has not cleared you,
+         * where the header says it does; anywhere else it is help, which
+         * has the rule in its COMMS part (2027-01-01). Shift+H, silencing a
+         * witness, is no longer taken here either. */
+        if (key === 'h' && !e.shiftKey && !G.showHelp) {
+          var cab = contacts[G.commsSel];
+          if (cab && cab.kind === 'station' && canForcePanel(cab.obj)) { forceSelectedPanel(cab); return true; }
+        }
         /* The log scrolls on its own keys — the arrows already belong to the
            channel list, and stealing them would make the two panes fight. */
         if (key === '[') {
@@ -5781,11 +5924,10 @@
         }
         return false;
 
-      case 'aim':
-        if (key === 'enter') { setMouseAim(!G.mouseAim); return true; }
-        if (key === '-' || key === '_') { G.aimSens = Math.max(0.25, G.aimSens - 0.25); return true; }
-        if (key === '=' || key === '+') { G.aimSens = Math.min(3, G.aimSens + 0.25); return true; }
-        return false;
+      /* The page is worked with the mouse. Enter is the key that opened it
+       * from Options, and let through it flips the view behind. */
+      case 'panels':
+        return key === 'enter';
 
       /* The manoeuvre planner's own keyboard, which used to be six bindings
        * on the flight controls. Same keys, same meanings, same cluster on
@@ -5853,7 +5995,9 @@
     /* Dropping out of it must let go of the triggers, or the guns keep
      * firing on a button the mode no longer reads. */
     if (!G.mouseAim) releaseTriggers();
-    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick, 1 and 2 are the fire groups, 3, 4 and 5 the missile mounts'
+    /* (Shorter since 2027-01-01: the old line was wider than a 900 px
+     * window, and it is now all the answer F9 gives.) */
+    say(G.mouseAim ? 'Mouse aim ON — the mouse is the stick. Buttons 1 and 2 fire the guns, 3 to 5 the missiles'
                    : 'Mouse aim off — drag turns your head, Space and B shoot', 4);
   }
 
@@ -8486,8 +8630,8 @@
   }
   function walkLookWanted() {
     if (G.freeLook && G.viewMode === 'cockpit' && !G.walk && flying() && !menuOpen() &&
-        !(G.cursor && G.cursor.active) && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
-    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
+        !(G.cursor && G.cursor.active) && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel) return true;     // held right-Alt free look, in the seat
+    return !!((G.walk || G.eva) && flying() && !menuOpen() && !(G.cursor && G.cursor.active) && !G.talk && !G.analyser && !G.yard && !G.lsConsole && !G.radio && !G.liftPanel && !G.rockOutpostPanel && (!G.station || gunSight()));
   }
   /* `ask` only from inside an input event; every frame only ever lets go. */
   function syncPointerLock(ask) {
@@ -8946,12 +9090,98 @@
     if (!port.market) { say('No registered market at ' + port.name, 3); return; }
     /* A station of yours gone dark (stations.js): her reactor is out of
      * fuel, so is her market. Fuel her from INDUSTRY at the yard desk. */
-    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (INDUSTRY tab) or pay her account up.', 6); return; }
+    if (port.dark) { say(port.name + ' is DARK - no power, no market. Fuel her reactor (B for the yard, INDUSTRY) or pay her account up.', 6); return; }
     /* Drop any keys the player was holding when they opened the console, or
      * a thruster stays lit behind a menu that has stopped listening to it. */
     G.keys = {};
     G.ship.thrust = V.zero();
+    closeYard();                    // one desk at a time (2026-12-31)
     G.market = { port: port, sel: 0 };
+  }
+
+  /* ---- THE YARD'S WINDOW (2026-12-31) -------------------------------------
+   * The outfitter was the lower right of the F5 SHIP page. It is an overlay
+   * now, like the market: G.yard = { port, sel, ... }, a screen and not
+   * world state, so it is not saved, it is cleared on every line that
+   * clears G.market, and it is closed the moment the ship is not docked at
+   * that port (yardMayStay, asked every frame and before every key, the
+   * radio's pattern: the market has no such guard and relies on swallowing
+   * U). screens.js draws it and answers its keys; the tab is still
+   * G.yardTab.
+   *
+   * The ways in: B from the docked cockpit (case 'b'), the button on the
+   * F5 page where the panel was, and the yard and crew counters on a
+   * concourse (walkUse). Each comes through here, so each gets the same
+   * refusals, in words.
+   *
+   * A DARK PORT OPENS, ON INDUSTRY ONLY. openMarket refuses a dark station
+   * and tells the player to fuel her from INDUSTRY: refusing the window
+   * too would shut the one desk that relights her. So it opens there and
+   * says why the rest is shut (Screens.yardTabRefusal).
+   *
+   * Returns { ok, why } for the callers and the tests; the player is told
+   * by say(). */
+  var YARD_TABS = { fit: 1, buy: 1, hull: 1, crew: 1, fleet: 1, works: 1, modules: 1 };
+  function openYard(tab) {
+    function no(why, secs) { say(why, secs || 4); return { ok: false, why: why }; }
+    if (!G.ship || !G.ship.docked) return no('The yard is a port\'s — dock first, then B opens it');
+    var port = G.sys && G.sys.byId ? G.sys.byId[G.ship.docked] : null;
+    if (!port) return no('No port on the other end of this clamp');
+    if (G.hyper) return no('Not in slipspace');
+    if (G.market) return no('The trade console is open — Esc closes it, then B for the yard');
+    if (G.analyser) return no('The trade analyser is open — Esc closes it, then B for the yard');
+    /* 'hulls' was what the concourse counter set for years; the tab's id is
+     * 'hull', and it only ever worked because the old dispatch fell through
+     * to hulls for anything it did not know (and then lit no tab). */
+    if (tab === 'hulls') tab = 'hull';
+    if (!tab || !YARD_TABS[tab]) tab = 'fit';
+    var dark = global.Screens && global.Screens.yardTabRefusal ? global.Screens.yardTabRefusal(port, tab) : null;
+    if (port.dark) {
+      tab = 'works';
+      say(dark || (port.name + ' is DARK - only her books are open, on INDUSTRY: fuel her reactor or pay her account up.'), 6);
+    }
+    /* Drop any keys the player was holding, as the market does, or a
+     * thruster stays lit behind a window that has stopped listening. */
+    G.keys = {};
+    G.ship.thrust = V.zero();
+    /* The help and the catalogue take keys before any window does. */
+    G.showHelp = false; G.showCatalogue = false;
+    /* A field left open on the page behind would keep the keyboard. */
+    if (global.Screens && global.Screens.cancelEdit) global.Screens.cancelEdit();
+    G.yardTab = tab; G.yardScroll = 0; G.yardItem = null; G.yardModule = null;
+    G.yard = { port: port, sel: 0, tab: tab };
+    return { ok: true };
+  }
+
+  function closeYard() {
+    var was = !!G.yard;
+    G.yard = null;
+    if (was && global.Screens && global.Screens.yardClosed) global.Screens.yardClosed();
+  }
+
+  function yardMayStay() {
+    /* Nor behind the ship designer (the review, 2026-12-31): the board has
+     * the whole screen and its own keys. The HULLS row that opens it puts
+     * the window away itself; this is for any other road to the board. */
+    return !!(G.yard && G.yard.port && G.ship && G.ship.docked === G.yard.port.id && !G.hyper && !G.market && !G.analyser && !G.designer);
+  }
+
+  /* Escape with no card open, and B again, close it; everything else is
+   * the window's (Screens.yardKey). */
+  /* ESC HELD DOWN CLOSES ONE THING (2027-01-01). A held key repeats. The
+   * window ignores a repeated Esc (Screens.yardKey), but the press that
+   * closes the window leaves nothing to ignore the repeats that follow,
+   * and the next one was the cockpit's: the pause menu, up behind a window
+   * the player had only meant to leave. So the press that closed the
+   * window is remembered until the key comes up, and its repeats are
+   * dropped at the head of the key handler. A fresh press (not a repeat)
+   * clears it too, in case the keyup was never heard. */
+  var escHeld = false;
+  function handleYardKey(e) {
+    var key = String(e.key || '').toLowerCase();
+    var took = global.Screens && global.Screens.yardKey ? global.Screens.yardKey(e) : false;
+    if (!took && key === 'escape') { closeYard(); escHeld = true; return; }
+    if (key === 'b' && !e.shiftKey && !e.repeat && !G.yardItem && !G.yardModule) closeYard();
   }
 
   function marketRows() {
@@ -8995,7 +9225,7 @@
      * So M stays as a way OUT. It is not a half-binding, it is a courtesy
      * to the hand — and the one-way version is honest about which direction
      * the design moved. */
-    if (key === 'escape' || key === 'm') { G.market = null; return; }
+    if (key === 'escape' || key === 'm') { G.market = null; closeYard(); return; }
     if (key === 'arrowdown') { m.sel = Math.min(rows.length - 1, m.sel + 1); return; }
     if (key === 'arrowup') { m.sel = Math.max(0, m.sel - 1); return; }
     if (key === 'f') { refuelFull(); return; }
@@ -9010,14 +9240,14 @@
        * 2026-12-16 takeoff work, rebuilt here. */
       var here = G.sys.byId[G.ship.docked];
       if (here && here.surface) {
-        G.market = null;
+        G.market = null; closeYard();
         /* Asking for the car asks for launch too (2026-12-20); see the
          * cockpit's U. */
         exitTransfer(here);
         return;
       }
       var left = Sim.undockShip(G.ship, G.sys, G.t, 0.003);
-      G.dockTarget = null; G.dockStatus = null; G.market = null;
+      G.dockTarget = null; G.dockStatus = null; G.market = null; closeYard();
       say('Undocked from ' + left.name, 4);
       return;
     }
@@ -9064,6 +9294,7 @@
     if (!r.ok) { say(r.why, 6); return; }
     G.keys = {};
     G.ship.thrust = V.zero();
+    closeYard();                    // one desk at a time (2026-12-31)
     G.analyser = { via: r.via, portId: r.port.id, sel: 0, view: 'graph', sysSel: 0,
                    ctx: r, data: null, key: null, det: null, detKey: null,
                    cands: null, reports: {} };
@@ -11007,6 +11238,7 @@
      * tracks the ship so the view behind the overlay is not left pointing
      * at where the ship used to be. */
     tickArrivalWatch();
+    dropPanelGuard();
     if (G.menu || G.title) {
       if (G.followShip && G.ship && !G.deathView) G.cam.target = V.clone(G.ship.pos);
       /* And the drive is not heard through the menu (2026-12-12 clock
@@ -11145,6 +11377,9 @@
      * you boarded her, or the jump began (radioMayStay). */
     if (G.radio && !radioMayStay()) closeRadio();
     if (G.station && !stationMayStay()) closeStation();
+    /* And the yard's window, the moment she is off that berth by any road:
+     * her own U, a car to the pad, a jump, a load (2026-12-31). */
+    if (G.yard && !yardMayStay()) closeYard();
     /* (The airlock's step is above the walker now: 2026-12-12.) */
     updateTalk();
     /* In the seat, the bridge door slides shut behind you. */
@@ -22532,7 +22767,7 @@
     G.menu = { page: 'detain', sel: G.ship.credits >= cost ? 0 : 1, edit: null, note: null,
                detain: { fac: fac, name: facN, cost: cost, owed: C.bountyHere(G, port),
                          who: (officer && officer.name) || 'An officer', port: port.name } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('detain');
   }
   function detainItems() {
@@ -22564,7 +22799,7 @@
     G.menu = { page: 'crewoffer', sel: 0, edit: null, note: null };
   }
   function crewOfferCheck() {
-    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
+    if (!G.crewOffer || !G.crewOffer.trial || G.crewOffer.asked || G.menu || G.title || G.market || G.yard || G.hyper || G.walk || G.showCatalogue || G.showHelp) return;
     crewOfferOpen();
   }
   function crewOfferItems() {
@@ -22653,7 +22888,7 @@
       } catch (e) { conc.appr = null; }
     }
     conc.seen = now;
-    if (G.talk || G.menu || G.market) return;
+    if (G.talk || G.menu || G.market || G.yard) return;
     var busy = G.message && G.messageUntil > now;
     /* DETAINED (2026-11-19). Astra: "security should detain you when
      * you're wanted, but if you don't have enough money to pay your fine
@@ -23596,8 +23831,12 @@
       say(pgs[w.adminPage].title + ':  ' + pgs[w.adminPage].text + '     (E  -  next page, ' + (w.adminPage + 1) + ' of ' + pgs.length + ')', 11);
       return;
     }
-    if (it.kind === 'yard') { G.yardTab = 'hulls'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
-    if (it.kind === 'crew') { G.yardTab = 'crew'; selectPanel(idx('ship') >= 0 ? idx('ship') : 4); return; }
+    /* The yard's counter and the crew hall's open the yard's window on
+     * their tab (2026-12-31). They used to set G.yardTab ('hulls', which
+     * was never a tab's id) and turn to the F5 SHIP page, where the yard
+     * then was. */
+    if (it.kind === 'yard') { openYard('hull'); return; }
+    if (it.kind === 'crew') { openYard('crew'); return; }
     if (it.kind === 'bar') { say('The bar is quiet — the people who drink here come next', 5); return; }
   }
 
@@ -23915,7 +24154,10 @@
     if (!G.station) ctx.fillText(G.walk.ride && G.walk.ride.kind === 'fablift' ? 'WASD walk  ·  R suit jets  ·  mouse or arrows to look  ·  Esc menu'
                                  : G.walk.plan.float ? 'WASD, Space and Ctrl push off  ·  R and F suit jets  ·  Shift harder  ·  X take hold and stop  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu'
                                  : 'WASD walk  ·  Shift run  ·  Ctrl or C crouch  ·  R suit jets  ·  mouse or arrows to look  ·  E use  ·  hold Alt for the pointer  ·  Esc menu', w / 2, h - FBAR_H - 10);
-    if (G.message && performance.now() < G.messageUntil) {
+    /* Not under the yard's window (2026-12-31, the review): the window is
+     * opaque and stands on this line's place, so it says the line itself
+     * (Screens.drawYardWindow, WHAT THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.font = 'bold 14px ui-monospace, monospace';
       var mw = ctx.measureText(G.message).width;
       ctx.fillStyle = 'rgba(6,16,22,0.85)';
@@ -23937,6 +24179,9 @@
     /* The trade terminal's screen, over the deck: the walk view returns
      * before drawConsole is ever reached, so on foot this is its place. */
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* And the yard's window, opened from the yard's counter or the crew
+     * hall's on a concourse (2026-12-31). */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     /* And the life support console's, for the same reason. */
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     /* And the FTL radio's (2026-12-21). */
@@ -24632,6 +24877,9 @@
 
     // Soft-key strip: what the keys do RIGHT NOW, which is the part of a
     // Frontier cockpit that made it usable without a manual.
+    // null (2027-01-01): a page on a full screen whose header has said
+    // them, so there is no strip and not an empty one.
+    if (softkeys === null) return;
     ctx.fillStyle = '#08161d';
     ctx.fillRect(4, MFD_H - 24, MFD_W - 8, 20);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
@@ -24802,9 +25050,14 @@
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
     ctx.textAlign = 'right';
-    ctx.fillText(clipText(
-      'I node · Y polar orbit · ⇧Y re-entry · \\ fly it · ⇧V field lines · drag to turn · wheel to zoom · Tab walks the bodies · C back to the ship · Esc to the cockpit',
-      Math.max(0, Math.floor(hintRoom / 6.16))), w - 14, 18);
+    /* Most needed first and whole, as every header's are (2027-01-01,
+     * Screens.fitHints). Esc and H stand early: this page has no second
+     * line to say them on. */
+    ctx.fillText(global.Screens.fitHints(ctx, [
+      ['drag', 'turns'], ['wheel', 'zooms'], ['Esc', 'cockpit'], ['H', 'help'], ['I', 'node'], ['\\', 'fly it'], ['− =', 'adjust'],
+      ['Tab', 'next body'], ['C', 'back to the ship'], ['Y', 'polar orbit'], ['⇧Y', 're-entry'], ['⇧V', 'field lines'],
+      ["; '", 'snap'], ['⇧I', 'clear']
+    ], hintRoom, ' · '), w - 14, 18);
     ctx.textAlign = 'left';
     ctx.restore();
 
@@ -24827,18 +25080,22 @@
     drawFieldSwitch(ctx, 10 + infoW + 8, w - listW - 18, 34);
     var lx = w - listW - 10, ly = 34;
     var list = G.sys.bodies;
-    var maxRows = Math.floor((bottom - ly - 30) / 15);
+    /* The heading is two lines (2027-01-01): on one, what a click does ran
+     * out of the box and under the edge of the window. */
+    var headH = 43;
+    var maxRows = Math.floor((bottom - ly - headH) / 15);
     ctx.save();
     ctx.fillStyle = 'rgba(4,10,14,0.82)';
-    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + 30);
+    ctx.fillRect(lx, ly, listW, Math.min(list.length, maxRows) * 15 + headH);
     ctx.strokeStyle = 'rgba(74,151,176,0.5)';
-    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + 29);
+    ctx.strokeRect(lx + 0.5, ly + 0.5, listW - 1, Math.min(list.length, maxRows) * 15 + headH - 1);
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = '#5d8fa4';
-    ctx.fillText('BODIES  ·  click to view, again to lock', lx + 8, ly + 15);
+    ctx.fillText('BODIES', lx + 8, ly + 15);
+    ctx.fillText(global.Screens.fitText(ctx, 'click views · again locks', listW - 16), lx + 8, ly + 28);
     ctx.font = 'bold 12px ui-monospace, monospace';
     for (var i = 0; i < Math.min(list.length, maxRows); i++) {
-      var b = list[i], yy = ly + 30 + i * 15;
+      var b = list[i], yy = ly + headH + i * 15;
       var focused = G.focus === b;
       var locked = G.navTarget && G.navTarget.kind === 'body' && G.navTarget.id === b.id;
       ctx.fillStyle = bodyDotColor(b.kind);
@@ -24879,7 +25136,7 @@
     ctx.fillStyle = 'rgba(125,255,207,0.55)';
     var text = G.cockpitChrome === 2
       ? 'canopy only  ·  K for the instrument band'
-      : 'instruments on the console  ·  K for the band  ·  F5 → PANELS to reassign';
+      : 'instruments on the console  ·  K for the band  ·  Options → Cockpit panels to reassign';
     if (consoleScreensShown()) {
       /* Not across the screens: see consoleScreensShown. */
       ctx.textAlign = 'left';
@@ -25231,7 +25488,7 @@
     { id: 'survey',  title: 'SURVEY',  draw: function (ctx) { drawSurveyPage(ctx); } },
     { id: 'relay',   title: 'RELAY',   draw: function (ctx) { drawRelayPage(ctx); } },
     /* The star's field (fieldview.js, 2026-12-21): the scanner's STAR
-     * layer, small enough to fly beside. Assigned on F5 PANELS like any
+     * layer, small enough to fly beside. Assigned on the COCKPIT PANELS page like any
      * other; added after the rest so no panel anyone has set moves. */
     { id: 'star',    title: 'STAR',    draw: function (ctx) { drawStarPage(ctx); } },
     { id: 'blank',   title: 'OFF',     draw: null }
@@ -25266,8 +25523,9 @@
    * you fly by should not be one stray click from becoming a different
    * screen.
    *
-   * So the assignment lives on the PANELS tab of F5, laid out in the shape
-   * the console actually has, and the cockpit itself is read-only. */
+   * So the assignment lives on a page of its own, laid out in the shape the
+   * console actually has, and the cockpit itself is read-only. (A tab of F5
+   * until 2027-01-01; now COCKPIT PANELS, from Options.) */
   function setDashPage(id, pageId) {
     dashPageFor(id);                       // ensures G.dashPages exists
     if (!DASH_PAGE_BY_ID[pageId]) return false;
@@ -25402,7 +25660,7 @@
       var page = dashPageFor(p.id, p.role);
 
       /* NO CLICK TARGET. The panels are read-only in the cockpit now —
-       * see setDashPage for why, and F5 → PANELS for where it moved to.
+       * see setDashPage for why, and the COCKPIT PANELS page for where it moved to.
        * `panelHots` stays as the list drawConsole replays, because the
        * console still has to clear it; it is simply always empty. */
 
@@ -25472,14 +25730,13 @@
   }
 
   /* ---- the icon bar -----------------------------------------------------
-   * Ten slots, drawn rather than written: an icon says which screen at a
+   * A slot for each screen on the bar, drawn rather than written: an icon says which screen at a
    * glance, the key and the word underneath say which key gets you there.
    * Every slot is clickable, because a bar of labelled buttons that you can
    * only reach from the keyboard is a keyboard shortcut wearing a costume. */
   function drawIconBar(ctx, w, y) {
-    /* Ten slots, not MODES.length: the manoeuvre planner lives past the end
-     * of the bar on its own binding, and an eleventh button would squeeze
-     * the other ten to say so. */
+    /* BAR_MODES, not MODES.length: the manoeuvre planner and the other
+     * hidden pages live past the end of the bar on their own bindings. */
     var n = BAR_MODES;
     var slotW = Math.min(132, (w - 12) / n);
     var x0 = (w - slotW * n) / 2;
@@ -25576,19 +25833,6 @@
         ctx.moveTo(cx - r * 0.85, cy); ctx.lineTo(cx + r * 0.85, cy);
         ctx.stroke();
         break;
-      case 'manifest':                      // a clipboard with ruled lines
-        ctx.rect(cx - r * 0.7, cy - r * 0.9, r * 1.4, r * 1.8);
-        ctx.stroke();
-        ctx.beginPath();                    // the clip at the top
-        ctx.rect(cx - r * 0.26, cy - r * 1.06, r * 0.52, r * 0.28);
-        ctx.stroke();
-        for (var ml = 0; ml < 3; ml++) {
-          var my = cy - r * 0.3 + ml * r * 0.45;
-          ctx.beginPath();
-          ctx.moveTo(cx - r * 0.42, my); ctx.lineTo(cx + r * 0.42, my);
-          ctx.stroke();
-        }
-        break;
       case 'galaxy':                        // scattered stars
         ctx.arc(cx, cy, r * 0.95, 0, K.TAU);
         ctx.stroke();
@@ -25617,16 +25861,6 @@
         ctx.lineTo(cx + r * 0.5, cy - r * 0.15);
         ctx.lineTo(cx, cy - r * 0.15);
         ctx.closePath();
-        ctx.stroke();
-        break;
-      case 'aim':                           // a reticle
-        ctx.arc(cx, cy, r * 0.6, 0, K.TAU);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - r, cy); ctx.lineTo(cx - r * 0.3, cy);
-        ctx.moveTo(cx + r * 0.3, cy); ctx.lineTo(cx + r, cy);
-        ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy - r * 0.3);
-        ctx.moveTo(cx, cy + r * 0.3); ctx.lineTo(cx, cy + r);
         ctx.stroke();
         break;
       case 'node':                          // an orbit with a burn mark
@@ -25913,8 +26147,12 @@
   }
 
   /* --- AUTO: cruise and auto-dock ---------------------------------------- */
-  function drawAutoPage(ctx) {
-    mfdShell(ctx, 'AUTOPILOT', 'Z cruise    T then T again: dock or orbit    any burn cancels');
+  function drawAutoPage(ctx, xf) {
+    /* On F3 the header has Z and T T (2027-01-01); the strip keeps the one
+     * thing it does not say. */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'AUTOPILOT', onScreen ? 'any burn cancels'
+                                        : 'Z cruise    T then T again: dock or orbit    any burn cancels');
     var y = MFD_BODY_TOP + 16;
     var nav = navTargetState();
 
@@ -25928,7 +26166,7 @@
       if (nav) mfdRow(ctx, y + 96, 'range', fmtDist(nav.range));
       ctx.font = 'bold 11px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
-      ctx.fillText(', and . set speed   ·   Z disengages', 10, MFD_BODY_BOTTOM - 2);
+      ctx.fillText(', and . set speed' + (onScreen ? '' : '   ·   Z disengages'), 10, MFD_BODY_BOTTOM - 2);
       return;
     }
 
@@ -25976,16 +26214,16 @@
     /* Packed to end at y + 110 = 150, inside MFD_BODY_BOTTOM. At the old
      * spacing the last line sat at 159, through the soft-key strip
      * (2026-10-19, found under "panels overlap"). */
-    ctx.fillText('Z    engage cruise drive — crosses a', 10, y + 20);
-    ctx.fillText('     whole system in minutes', 10, y + 33);
+    ctx.fillText(onScreen ? 'The cruise drive crosses a whole system' : 'Z    engage cruise drive — crosses a', 10, y + 20);
+    ctx.fillText(onScreen ? 'in minutes.' : '     whole system in minutes', 10, y + 33);
     /* T is the one autopilot key: a station on the lock is a dock, a
      * planet or moon is an orbit (orbitKey). Both cruise the long leg. */
-    ctx.fillText('T T  dock with a station, or orbit a', 10, y + 50);
-    ctx.fillText('     planet or moon (cruises the leg)', 10, y + 63);
+    ctx.fillText(onScreen ? 'Docking with a station, or orbiting a' : 'T T  dock with a station, or orbit a', 10, y + 50);
+    ctx.fillText(onScreen ? 'planet or moon, cruises the long leg.' : '     planet or moon (cruises the leg)', 10, y + 63);
     ctx.fillText('Shift+T  match orbit    Shift+L  follow', 10, y + 79);
     ctx.fillStyle = nav ? MFD_INK : '#ff8a76';
     ctx.fillText(nav ? ('locked: ' + clipText(nav.name, 26))
-                     : 'no lock — [ ] to pick a destination', 10, y + 95);
+                     : onScreen ? 'no lock' : 'no lock — [ ] to pick a destination', 10, y + 95);
 
     var lock = cruiseLock();
     ctx.fillStyle = lock.can ? '#7dffb0' : '#ffb86b';
@@ -25998,21 +26236,32 @@
    * the cost. The last of those is the point: a plan that reads 4.2 km/s is
    * not obviously impossible, but one that reads "11.4 t of 12 t" is, and
    * the ship carries only so much reaction mass. */
-  function drawNodePage(ctx) {
+  function drawNodePage(ctx, xf) {
     /* The hint names the SCREEN, not the keys, because this page can also be
      * pinned to a console panel in the cockpit — and the node keys only
      * answer on the planner now. A readout on the dashboard telling you to
      * press I, while I does nothing where you are sitting, is the greyed-out
      * button problem with the label still lit. */
-    mfdShell(ctx, 'MANOEUVRE', (modeId() === 'system' || modeId() === 'node')
-      ? 'I place/axis  − = adjust  ; \' snap  \\ fly  Y polar  ⇧I clear'
-      : 'F2 orbit map to plan');
+    /* (2027-01-01: and on the planner, or the orbit map, the header over it
+     * says them, so there the page has no strip and, with no node up, only
+     * what the header has no room for.) */
+    var onScreen = !!(xf && xf.screen);
+    mfdShell(ctx, 'MANOEUVRE', onScreen ? null : 'F2 orbit map to plan');
     var y = MFD_BODY_TOP + 14;
 
     if (!G.node) {
       mfdRow(ctx, y, 'plan', 'NONE', MFD_DIM);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
+      if (onScreen) {
+        ctx.fillText('A node goes at the next apoapsis. Placing again', 10, y + 26);
+        ctx.fillText('steps the axis: pro / nor / rad / time.', 10, y + 40);
+        ctx.fillText('Adjusting: shift fine, ctrl coarse.', 10, y + 58);
+        ctx.fillText('Snapping goes to periapsis or apoapsis.', 10, y + 76);
+        ctx.fillStyle = MFD_HOT;
+        ctx.fillText('On the orbit map LEFT ALT drags the handles.', 10, y + 98);
+        return;
+      }
       ctx.fillText('I    place a node at the next apoapsis', 10, y + 26);
       ctx.fillText('I    again cycles pro / nor / rad / time', 10, y + 40);
       ctx.fillText('− =  adjust  (shift fine, ctrl coarse)', 10, y + 54);
@@ -26780,7 +27029,9 @@
   function drawWorldCard(ctx, nav, xf) {
     var body = nav.obj;
     var tab = G.lockTab === 'system' ? 'system' : 'world';
-    mfdShell(ctx, 'NAV', 'M world / system    [ ] cycle    L release');
+    /* The 3D view's card passes an xf too, and keeps its keys: only a tile
+     * on a full screen is under a header that has them (2027-01-01). */
+    mfdShell(ctx, 'NAV', xf && xf.screen ? null : 'M world / system    [ ] cycle    L release');
 
     /* The tabs, in the title bar's right end. */
     var tabs = [['world', 'WORLD', 300], ['system', 'SYSTEM', 378]];
@@ -26990,15 +27241,16 @@
       drawWorldCard(ctx, nav, xf);
       return;
     }
+    var onScreen = !!(xf && xf.screen);          // F3's header has them (2027-01-01)
     mfdShell(ctx, isShip ? 'TARGET' : 'NAV',
-             nav ? '[ ] cycle    L release    T clamp / auto-dock'
+             onScreen ? null : nav ? '[ ] cycle    L release    T clamp / auto-dock'
                  : '[ ] to lock something');
     if (!nav) {
       ctx.font = 'bold 13px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
       ctx.fillText('NO LOCK', 10, MFD_BODY_TOP + 24);
       ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillText('[ and ] step through everything', 10, MFD_BODY_TOP + 44);
+      ctx.fillText(onScreen ? 'Cycling steps through everything' : '[ and ] step through everything', 10, MFD_BODY_TOP + 44);
       ctx.fillText('in the system, nearest first.', 10, MFD_BODY_TOP + 58);
       return;
     }
@@ -27108,12 +27360,17 @@
   }
 
   /* --- SHIP: the two tanks, the hold, and the money ---------------------- */
-  function drawShipPage(ctx) {
+  function drawShipPage(ctx, xf) {
     var s = G.ship;
     /* Her own screen (panelShipFor): her name where your money would be,
      * and no keys, because none of them are yours to press here. */
     if (s.visitorPanel) mfdShell(ctx, 'SHIP', 'her master has the helm');
-    else mfdShell(ctx, 'SHIP', G.ship.docked ? 'F4 trade    F refuel    U undock'
+    /* Docked, the middle key was "F refuel" until 2026-12-31. F refuels
+     * only inside the trade console (handleMarketKey); in the seat it is
+     * thrust. The yard's key is one the seat does answer. */
+    /* Docked on F5 the three are in the header (2027-01-01). In flight
+     * they are not, so the strip stays. */
+    else mfdShell(ctx, 'SHIP', G.ship.docked && xf && xf.screen ? null : G.ship.docked ? 'F4 trade    B yard    U undock'
                                              : 'T dock    F6 chart    Z cruise');
     var cargo = Sim.cargoMass(s);
     var y = MFD_BODY_TOP + 14;
@@ -27221,6 +27478,13 @@
       if (t < (cools[guns[i].key] || 0)) busy++;
     }
     return { n: guns.length, busy: busy };
+  }
+
+  /* The sink in a few words: this page and F5's WEAPONS tab both say it. */
+  function sinkText(t) {
+    if (G.sink && G.sink.live) return 'SINK LIVE  ' + Math.round(G.sink.held) + '/' + Combat.SINK.capacity;
+    if (t < (G.sinkCoolUntil || 0)) return 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
+    return Combat.sinkRackSize(G.ship) ? (G.ship.sinks || 0) + ' sinks [J]' : 'no sink rack';
   }
 
   function drawGunsPage(ctx) {
@@ -27353,12 +27617,7 @@
      * the same line rather than a page away. */
     var heat = s.heat || 0, lim = Sim.HEAT_LIMIT;
     var hf = heat / lim;
-    var sink = G.sink && G.sink.live ? G.sink : null;
-    var sinkTxt;
-    if (sink) sinkTxt = 'SINK LIVE  ' + Math.round(sink.held) + '/' + Combat.SINK.capacity;
-    else if (t < (G.sinkCoolUntil || 0)) sinkTxt = 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
-    else if (Combat.sinkRackSize(s)) sinkTxt = (s.sinks || 0) + ' sinks [J]';
-    else sinkTxt = 'no sink rack';
+    var sink = G.sink && G.sink.live ? G.sink : null, sinkTxt = sinkText(t);
 
     mfdLabelled(ctx, MFD_BODY_BOTTOM - 11, 'hull heat  ' + Math.round(heat) + ' / ' + lim,
                 sinkTxt, sink ? MFD_HOT : MFD_DIM);
@@ -30428,8 +30687,14 @@
       ctx.restore();
     }
 
-    /* --- transient message, sat just above the deck --- */
-    if (G.message && performance.now() < G.messageUntil) {
+    /* --- transient message, sat just above the deck ---
+     * Not under the yard's window (2026-12-31, the review). It was printed
+     * here and the window, drawn after and opaque, painted over it at
+     * every size measured: every refusal and reply the yard gave went
+     * unseen (the market is short enough to leave the line showing). The
+     * window draws it now, inside itself (Screens.drawYardWindow, WHAT
+     * THE YARD SAYS). */
+    if (G.message && performance.now() < G.messageUntil && !(G.yard && yardMayStay())) {
       ctx.save();
       ctx.font = 'bold 14px ui-monospace, monospace';
       var tw = ctx.measureText(G.message).width;
@@ -30466,7 +30731,7 @@
        * than none: it teaches the wrong gesture and then the player blames
        * the ship. */
       var hint = G.viewMode === 'cockpit'
-        ? 'H help   ·   ' + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
+        ? 'H help   ·   ' + (G.ship && G.ship.docked ? 'B yard   ·   ' : '') + (G.freeLook ? 'FREE LOOK — release right Alt to fly'
                              : G.mouseAim ? 'mouse aims · R-Alt looks · 1/2 fire · 3/4/5 missiles'
                                           : 'drag to look') +
           '   ·   wheel / = - zoom   ·   Esc menu   ·   Enter exterior   ·   '
@@ -30480,10 +30745,14 @@
 
     if (G.showCatalogue && global.Screens && global.Screens.drawCatalogue) global.Screens.drawCatalogue(ctx, w, h);
     /* The pip board and what is hurt (systems.js), under every modal. */
-    if (flying() && !G.hyper && !G.market && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
+    if (flying() && !G.hyper && !G.market && !G.yard && !G.showHelp && !G.showCatalogue) drawSystemsHud(ctx, w, h, top);
     if (G.showHelp) drawHelp(ctx, w, h);
     if (G.market) drawMarket(ctx, w, h);
     if (G.analyser) drawAnalyser(ctx, w, h);
+    /* The yard's window (2026-12-31). Called through global.Screens at the
+     * call, not a captured name, so textoverlap.test.js can stand round it
+     * as it stands round Screens.draw. */
+    if (G.yard && yardMayStay() && global.Screens.drawYardWindow) global.Screens.drawYardWindow(ctx, w, h, h - FBAR_H, yardTop());
     if (G.lsConsole) drawLsConsole(ctx, w, h);
     if (G.radio) drawRadio(ctx, w, h);
     drawRockPanel(ctx, w, h);
@@ -30523,6 +30792,19 @@
    * middle from the top. The corner is the one place a card can stay for
    * the whole of a lesson without sitting on what the lesson is about —
    * and HIDE folds it to one line when it is in the way anyway. */
+  /* WHERE THE YARD'S WINDOW MAY START (2026-12-31). With the window up the
+   * instructor's card folds to its strip across the top, as it does over
+   * the market, and in a 760 x 640 window the yard's title and purse were
+   * drawn under it: found by drawing the two together and asking the
+   * boxes. The window starts below the strip when there is one. Asked of
+   * the tutorial itself and not remembered from the last frame, so the
+   * first frame is right too; nothing is asked when no lessons are on. */
+  function yardTop() {
+    var T = global.Tutorial;
+    if (!T || !G.tutorial || G.tutMore) return 0;
+    return T.card(G, tutorialEnv()) ? 48 : 0;
+  }
+
   function drawTutorialCard(ctx, w, h) {
     var T = global.Tutorial;
     var c = T && T.card(G, tutorialEnv());
@@ -30547,7 +30829,7 @@
      * page that does not draw a title bar never inherits the last one's. */
     var titleR = G.modeTitleRight || 0;
     G.modeTitleRight = 0;
-    if ((!flying() || G.market) && !G.tutMore) {
+    if ((!flying() || G.market || G.yard) && !G.tutMore) {
       var sx = Math.min(170, Math.round(w * 0.2)), sy = 3, sh = 42;
       if (!flying() && titleR) sx = Math.max(sx, Math.min(Math.round(titleR + 14), w - 300));
       var sw = w - sx - 8;
@@ -30586,7 +30868,7 @@
       return;
     }
     /* Back in the cockpit the card is the card again. */
-    if (flying() && !G.market) G.tutMore = false;
+    if (flying() && !G.market && !G.yard) G.tutMore = false;
 
     /* A WARNING OUTRANKS A LESSON. The collision, chase and node banners
      * hang centred from y 64; the full card reaches well below that, and
@@ -30666,7 +30948,7 @@
       ctx.fillStyle = primary ? '#ffd36b' : b.warn ? '#ff8a76' : '#9fb4d0';
       ctx.fillText(b.label, bx + 9, by + 14);
       /* HIDE on a screen goes back to the strip, not to a folded card. */
-      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market)
+      hot(bx, by, bw, 20, b.id === 'hide' && (!flying() || G.market || G.yard)
         ? function () { G.tutMore = false; } : tap(b.id), b.label.toLowerCase());
       bx -= 8;
     }
@@ -32198,7 +32480,7 @@
   function openMenu() {
     if (G.hyper) { say('Not mid-jump', 2); return; }
     G.menu = { page: 'main', sel: 0, edit: null, note: null };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     HOOKS.sound('click');
   }
 
@@ -32212,7 +32494,7 @@
   function quitToTitle() {
     if (global.Save && G.ship && !G.ship.crashed) global.Save.store(G);
     G.menu = null;
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.title = { sel: 0, edit: null, note: 'Career committed to the autosave.' };
   }
 
@@ -32485,7 +32767,7 @@
       G.menu = null;
       G.title = null;
       G.panel = 0;
-      G.market = null;
+      G.market = null; closeYard();
       say('Loaded "' + rec.label + '" — ' + fmtCredits(G.ship.credits) + ', ' +
           fmtEpoch(G.t), 6);
       G.recapShown = true;
@@ -32512,7 +32794,7 @@
     try { r = global.Recap.build(G); } catch (e) { console.error('recap failed', e); r = null; }
     if (!r || r.empty) return;
     G.menu = { page: 'recap', sel: 0, edit: null, note: null, recap: r };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
   }
 
   function drawRecapPage(ctx, w, h) {
@@ -32594,7 +32876,7 @@
   function startPickOpen() {
     G.menu = { page: 'startpick', sel: 1, edit: null, note: null,
                pick: { stage: 'difficulty', difficulty: null } };
-    G.market = null; G.analyser = null;
+    G.market = null; G.analyser = null; closeYard();
     G.startPickAsked = G.ship ? G.ship.docked : null;
     HOOKS.sound('click');
   }
@@ -32795,6 +33077,12 @@
           G.cockpitChrome = i;
           G.showCockpitFrame = G.cockpitChrome !== 2;
         } },
+      /* Which page each cockpit screen shows (2027-01-01): F5's PANELS tab
+       * until then. Not from the title card, where there is no cockpit to
+       * set yet and the page would open behind the card. */
+      (G.menu && G.menu.fromTitle) ? null :
+      { kind: 'action', label: 'Cockpit panels', key: '',
+        run: function () { G.menu = null; openPanelsPage('options'); } },
       { kind: 'choice', label: 'Glass glow', key: '',
         options: ['Auto — ' + (integratedGpu() ? 'off on this chip' : 'on'), 'On', 'Off — faster'],
         get: function () { return G.glassGlow || 0; },
@@ -32813,9 +33101,12 @@
         options: ['Ship — nose and strafe', 'Orbital — prograde and radial'],
         get: function () { return G.flightMode === 'orbital' ? 1 : 0; },
         set: function (i) { G.flightMode = i ? 'orbital' : 'ship'; } },
-      { kind: 'toggle', label: 'Mouse aim', key: 'F9',
-        get: function () { return G.mouseAim; },
-        set: function (v) { G.mouseAim = !!v; } },
+      /* A choice and not a toggle (2027-01-01), so that the row can say what
+       * each way does: the page that used to say it is gone. */
+      { kind: 'choice', label: 'Mouse aim', key: 'F9',
+        options: ['Off — the mouse turns your head', 'On — the mouse points the nose'],
+        get: function () { return G.mouseAim ? 1 : 0; },
+        set: function (i) { G.mouseAim = !!i; if (!G.mouseAim) releaseTriggers(); } },
       { kind: 'range', label: 'Aim sensitivity', key: '',
         get: function () { return G.aimSens; },
         set: function (v) { G.aimSens = Math.max(0.25, Math.min(3, v)); },
@@ -32830,10 +33121,16 @@
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
-        run: function () { G.showHelp = true; G.helpPage = 0; G.showCatalogue = false; G.menu = null; } },
+        run: function () { G.showHelp = true; G.helpPage = 0; G.helpAt = null; G.showCatalogue = false; G.menu = null; } },
       { kind: 'action', label: 'Catalogue', key: 'Shift+C',
         run: function () { G.showCatalogue = true; G.showHelp = false; G.menu = null; } }
-    ]);
+    ]).filter(Boolean);
+  }
+  /* A row by its name, for the pages that come back to it. */
+  function optionIndex(label) {
+    var rows = optionRows();
+    for (var i = 0; i < rows.length; i++) if (rows[i].label === label) return i;
+    return firstOption();
   }
 
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
@@ -33327,8 +33624,7 @@
   }
   function backToOptions(m) {
     m.page = 'options'; m.capture = 0; m.note = null;
-    var rows = optionRows();
-    for (var i = 0; i < rows.length; i++) if (rows[i].label === 'Missile mount keys') m.sel = i;
+    m.sel = optionIndex('Missile mount keys');
   }
   function pickMountRow(m, i) {
     m.sel = i;
@@ -33389,14 +33685,14 @@
                         'settings follow you, not the career — they are not in the save',
                         rows.length + 1);
     /* THE LIST FITS THE WINDOW (2026-12-29). It was drawn at 26 px a row
-     * whatever the height, and with thirty rows that is more than a browser
-     * tab on a laptop has: the last ones, the keys page and the mount keys
-     * among them, were below the edge of the screen, where the arrows still
-     * walked and nobody could see. So the rows close up a little first, and
-     * past that the list moves with the cursor. */
-    var room = box.y + box.h - 60 - box.top, step = 26;
-    if ((rows.length - 1) * step > room) step = 23;
-    var fit = Math.max(3, Math.floor(room / step) + 1), from = 0;
+     * whatever the height, and the last rows, the keys page and the mount
+     * keys among them, ran over the key line and off the bottom of a browser
+     * tab on a laptop, where the arrows still walked and nobody could see.
+     * So the rows close up as far as they can still be read, and past that
+     * the list moves with the cursor. */
+    var room = box.y + box.h - 60 - box.top;
+    var pitch = Math.max(17, Math.min(26, room / (rows.length - 1)));
+    var fit = Math.max(3, Math.floor(room / pitch + 1e-6) + 1), from = 0;
     if (rows.length > fit) {
       from = Math.max(0, Math.min(rows.length - fit, m.from || 0));
       if (m.sel - 1 < from) from = Math.max(0, m.sel - 1);
@@ -33404,7 +33700,7 @@
     }
     m.from = from;
     for (var i = from; i < Math.min(rows.length, from + fit); i++) {
-      var y = box.top + (i - from) * step;
+      var y = box.top + (i - from) * pitch;
       var r = rows[i];
       if (r.kind === 'head') {
         ctx.save();
@@ -33421,7 +33717,7 @@
                 : '›';
         var label = r.label + (r.key ? '   [' + r.key + ']' : '');
         menuRow(ctx, box, i, y, label, val, i === m.sel,
-                function () { m.sel = i; nudgeOption(r, 0); });
+                function () { m.sel = i; nudgeOption(r, 0); }, false, Math.min(0, pitch - 26));
       })(i, r, y);
     }
     ctx.save();
@@ -33661,8 +33957,23 @@
     return out;
   }
 
-  function drawHelp(ctx, w, h) {
-    var lines = [
+  /* The part of help that is about the screen you are on (2027-01-01), by
+   * its heading up to the first double space, or null for the first page.
+   * H sets G.helpAt to it and the next draw turns to its page. */
+  function helpFor() {
+    var id = modeId();
+    if (id === 'ship') {
+      return { status: 'THE HOLD', weapons: 'WEAPONS', fleet: 'FLEET', survey: 'THE SCANNER',
+               notes: 'NOTES', decks: 'DECKS' }[global.Screens.shipTabId(G.shipTab)] || 'THE HOLD';
+    }
+    if (id === 'node' && G.reentryUI.open) return 'RE-ENTRY TARGETING';
+    return { system: 'THE ORBIT MAP', navigation: 'NAVIGATION', comms: 'COMMS', galaxy: 'THE GALAXY MAP',
+             missions: 'MISSIONS', jump: 'SLIPSPACE', scanner: 'THE SCANNER', node: 'MANOEUVRE NODES',
+             panels: 'COCKPIT PANELS' }[id] || null;
+  }
+
+  function helpLines() {
+    return [
       ['GAME', ''],
       ['Esc', 'pause menu — save, load, options, quit to the main menu'],
       ['', 'and the main menu has Quit, which closes the window'],
@@ -33688,22 +33999,28 @@
       ['F2', 'Orbit map — the system from outside, orbit lines on, like at boot'],
       ['F3', 'Local navigation — contacts, the lock, the scope, the autopilot'],
       ['F4', 'Comms — everyone in range you could talk to'],
-      ['F5', 'Ship status and inventory — with a jettison control per cargo'],
+      ['F5', 'Your ship: her cargo, weapons, fleet, survey, notes and decks'],
+      ['', 'Tab steps along its tabs, Shift+Tab back'],
       ['F6', 'Galaxy map and course plotter'],
-      ['', 'on it: wheel or + / - zoom, drag pans, C centres on you,'],
-      ['', 'Shift+C on the selection; an edge arrow points to it off-chart'],
       ['F7', 'Mission status'],
       ['F8', 'Jump to hyperspace — engages the course F6 laid in'],
-      ['F9', 'Keyboard / mouse aim'],
-      ['F10', 'Manoeuvre planning'],
-      ['1…0', 'the same ten screens, for keyboards that argue about F-keys'],
+      ['F9', 'mouse aim on / off, where you are: on, the mouse points the nose;'],
+      ['', 'off, it turns your head. Its sensitivity is in Options'],
+      ['F10', 'F5 on its first tab: your ship and her cargo'],
+      ['Shift+F2 / Shift+F3', 'Manoeuvre planning  /  the planetary scanner'],
+      ['1…0', 'the same as F1 to F10, for keyboards that argue about F-keys'],
       ['Esc', 'back to the cockpit from any screen'],
+      ['H', 'this, open at the part about the screen you are on'],
       ['click', 'the icon bar and everything on a screen is clickable'],
       ['', ''],
-      ['NAVIGATION', ''],
+      ['NAVIGATION  (F3, and in the cockpit)', ''],
       ['[ and ]', 'step the lock through everything in the system'],
       ['L', 'release the lock'],
+      ['M', 'the locked world\'s card: WORLD, or the SYSTEM it is in'],
       ['T', 'assign the docking clamp to a locked station'],
+      ['T T', 'again: fly there and dock, or orbit a locked planet or moon'],
+      ['Z', 'cruise drive on / off  ·  , and . set its speed while it is on'],
+      ['', 'any burn of your own takes the ship back from the autopilot'],
       ['I', 'intercept assist on the lock: it flies to the pip and matches'],
       ['', 'speed; any stick input takes over (YOU), I again hands back (AUTO)'],
       ['Shift+I', 'stand the intercept assist down'],
@@ -33711,6 +34028,24 @@
       ['F6', 'slipspace chart'],
       ['Y', 'trade analyser (fitted): this port\'s month, or the locked port\'s'],
       ['', 'no fitting? the concourse has a public terminal — E at it'],
+      ['', ''],
+      ['THE ORBIT MAP  (F2)', ''],
+      ['drag  /  wheel', 'turn the view  /  zoom'],
+      ['Tab / Shift+Tab', 'the next body, or the one before  ·  C back to your ship'],
+      ['click', 'in the list of bodies: view one  ·  again: lock it'],
+      ['I  − =  ; \'  \\', 'plan a burn: see MANOEUVRE NODES, further on'],
+      ['Y', 'plan a polar orbit, the one that surveys a whole world'],
+      ['Shift+Y', 'aim a re-entry'],
+      ['Shift+V', 'magnetic field lines  ·  Shift+I clears the node'],
+      ['Esc / H', 'back to the cockpit  /  help'],
+      ['', ''],
+      ['COMMS  (F4)', ''],
+      ['↑ ↓', 'pick a channel  ·  a * marks the police'],
+      ['Enter', 'hail it, or take the answer picked'],
+      ['Y', 'pay the fine you were just quoted'],
+      ['[ and ]', 'scroll the message log'],
+      ['H', 'beside the control cabinet of a ground port that has not'],
+      ['', 'cleared you: force its panel. Anywhere else H is this help'],
       ['', ''],
       ['SLIPSPACE WAKES  (red where a ship left, blue where one arrived)', ''],
       ['', 'they hang outside the last planet, each on the bearing of'],
@@ -33741,11 +34076,13 @@
       ['Arrow Left / Right', 'yaw'],
       ['Q / E', 'roll'],
       ['', ''],
-      ['COMBAT  (buy better at any shipyard — F5 while docked)', ''],
+      ['COMBAT  (buy better at any yard — B while docked)', ''],
       ['Space', 'fire group A down the nose  —  hold it'],
-      ['Shift+Space', 'fire group B  —  assign guns to it on F5, FIT'],
+      ['Shift+Space', 'fire group B  —  on F5, a click on a gun moves it between groups'],
     ].concat(mountHelp(), [
       ['B', 'fire the marked rack again  (respawns when crashed)'],
+      ['B  (docked)', 'the yard, in a window: fitting, buying, hulls, crew, fleet, industry'],
+      ['', 'in it: arrows, Enter, Tab; V shows your ship where the window is narrow'],
       ['Shift+B', 'mark the next rack'],
       ['Backspace', 'a missile hung on its rail: drop that rack, before it cooks off'],
       ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],
@@ -33833,8 +34170,9 @@
       ['Home / End', 'buy as many as fit  /  sell the lot'],
       ['F', 'fill the tank at the local hydrogen price'],
       ['', ''],
-      ['THE HOLD  (F5)', ''],
-      ['↑ ↓', 'pick a cargo'],
+      ['THE HOLD  (F5, SHIP & CARGO)', ''],
+      ['F4 / B / U', 'docked: trade  /  the yard  /  undock'],
+      ['↑ ↓', 'pick a cargo  ·  Enter on hydrogen puts it in the jump tank'],
       ['Del', 'eject one tonne  ·  Shift+Del ejects the lot'],
       ['', 'radioactive waste goes the same way, and forfeits the fee'],
       ['', 'what you eject becomes a canister on your old trajectory —'],
@@ -33842,6 +34180,62 @@
       ['', 'it leaves 50 m astern and will not come back aboard until it'],
       ['', 'has drifted clear, so ejecting cargo is a decision you keep'],
       ['', 'fitted equipment is listed but has no eject control'],
+      ['click', 'a fitted gun: its other fire group  ·  the top rows: rename'],
+      ['', ''],
+      ['WEAPONS  (F5)', ''],
+      ['click', 'a gun: put it on the other trigger'],
+      ['↑ ↓', 'pick a mining charge'],
+      ['C', 'lift the launch guard, or drop it. Leaving the tab drops it'],
+      ['Enter', 'launch, with the guard up'],
+      ['D / X', 'disarm  /  detonate the last torpedo you launched'],
+      ['', ''],
+      ['FLEET  (F5)', ''],
+      ['↑ ↓', 'pick a ship of yours'],
+      ['Enter', 'follow me  ·  Backspace tells her to hold where she is'],
+      ['← →', 'the formation they fly  ·  Shift+↑ ↓ how far off they keep'],
+      ['→ or Enter', 'at a fleet console: to her orders; Enter gives one, ← goes back'],
+      ['', ''],
+      ['NOTES  (F5)', ''],
+      ['Enter / E', 'write  /  export them to a file'],
+      ['↑ ↓', 'scroll the log, PgUp and PgDn five at a time'],
+      ['', 'writing: Esc stops, Shift+arrows or a drag selects, Ctrl+A all,'],
+      ['', 'Ctrl+C copies, Ctrl+Z undoes: see TYPING'],
+      ['', ''],
+      ['DECKS  (F5)', ''],
+      ['↑ ↓', 'pick a deck, or click it  ·  the dot is where you are'],
+      ['', ''],
+      ['THE SCANNER  (Shift+F3, SURVEY on F5, the science station)', ''],
+      ['Shift+M', 'survey instruments on / off'],
+      ['Enter', 'field sweep: listen for powered sources in the system'],
+      ['R M B G I K W J', 'layer: ore, magnetic, both, gravity, interior, climate,'],
+      ['', 'weather, the star'],
+      ['[ and ]', 'on weather, the forecast by the hour; on the star, the next sun'],
+      ['1 2 3', 'at the science station, on gravity and interior: how the slice is cut'],
+      ['wheel, + / -, Z', 'zoom  ·  arrows pan, and turn the globe'],
+      ['O / V', 'globe or flat map  /  the ground under the reading'],
+      ['S / L / C', 'colours  /  magnetic field lines  /  show one kind of ore'],
+      ['T', 'the map: fixed, tracking your ship, or following her'],
+      ['click', 'pin a cell, for these:'],
+      ['D', 'a drone to the pinned cell on the next pass; Shift+D drops it now'],
+      ['E', 'a crewed pod to it, the same way'],
+      ['Shift+Y', 'aim a re-entry at it'],
+      ['Shift+B', 'survey power boost: off, half, all'],
+      ['', ''],
+      ['MISSIONS  (F7)', ''],
+      ['click', 'ACCEPT on a docked port\'s board signs for the work'],
+      ['', ''],
+      ['COCKPIT PANELS  (from Options)', ''],
+      ['click', 'a cockpit screen, then the page it should show'],
+      ['', 'Esc goes back to Options'],
+      ['', ''],
+      ['THE YARD  (B while docked)', ''],
+      ['↑ ↓ PgUp PgDn', 'move down the list  ·  Home and End its ends'],
+      ['Enter', 'press the row you chose  ·  on one you did not, it says which'],
+      ['← → or Tab', 'the next tab  ·  Shift+Tab back'],
+      ['V', 'your ship or the row\'s picture, in a narrow window'],
+      ['Esc or B', 'close a card, then the window'],
+      ['', 'paying off a bounty and bribing the harbourmaster are the last'],
+      ['', 'rows of each tab, under DOCKSIDE'],
       ['', ''],
       ['SALVAGE  (needs a cargo scoop fitted — any yard, 1,400 cr)', ''],
       ['', 'a destroyed ship comes apart, and some of the pieces carry'],
@@ -33851,12 +34245,13 @@
       ['', 'on the radar: amber cross is worth taking, grey dot is scrap'],
       ['', 'wreckage clears after about a minute and a half, or when you leave'],
       ['', ''],
-      ['MANOEUVRE NODES  (on the F2 orbit map: plan a burn, see the orbit, fly it)', ''],
+      ['MANOEUVRE NODES  (on the F2 orbit map, or Shift+F2: plan a burn, see the orbit, fly it)', ''],
       ['I', 'place a node at the next apoapsis  ·  again cycles pro/nor/rad/time'],
-      ['Shift + I', 'delete the node'],
+      ['Shift+I', 'delete the node'],
       ['− / =', 'adjust the selected axis   (Shift fine, Ctrl coarse)'],
       [';  /  \'', 'snap the node to the next periapsis / apoapsis'],
       ['\\', 'fly it — the autopilot aligns, waits, burns, and hands back'],
+      ['Y', 'plan a polar orbit  ·  Shift+Y aims a re-entry'],
       ['hold Left Alt', 'the mouse becomes a cursor: drag the coloured handles'],
       ['', 'the burn is planned as an impulse and flown for real, so the'],
       ['', 'engine lights at T minus half the burn time, not at the node'],
@@ -33864,15 +34259,26 @@
       ['RE-ENTRY TARGETING  (Shift+Y on the F2 map, the node planner or the survey map)', ''],
       ['click  /  Enter', 'pick a place on the map  /  type its X and Y  ·  or a port off the list'],
       ['Y', 'plan the burn that brings her down there  ·  \\ flies it'],
+      ['Shift+Y', 'back to the node planner'],
       ['B', 'braking on / off  ·  on, the autopilot slows her and stops 5 km over it'],
       ['', 'the page then shows where she really comes down, and how far off'],
       ['', 'with braking off it is a fall with nobody flying: slow her down before the air, or'],
       ['', 'the heat can take her  ·  slowing brings her down short, so aim again'],
       ['', ''],
-      ['SLIPSPACE', ''],
+      ['THE GALAXY MAP  (F6)', ''],
+      ['↑ ↓ or a click', 'pick a star  ·  PgUp and PgDn ten at a time, Home the nearest'],
+      ['Enter', 'lay in the course  ·  F8 engages it'],
+      ['wheel or + / −', 'zoom'],
+      ['drag', 'turns the map  ·  shift-drag or a right-drag pans it'],
+      ['C', 'centres on you, Shift+C on the selection; an edge arrow'],
+      ['', 'points to it off-chart'],
+      ['L / K', 'level the map  /  stretch its height, Shift+K less'],
+      ['V', 'view the selected star  ·  Shift+V your own'],
+      ['', ''],
+      ['SLIPSPACE  (F6, then F8)', ''],
       ['F6', 'open the star chart'],
       ['↑ ↓ / Enter', 'pick a destination  /  lay in the course'],
-      ['F8', 'engage the drive on the course you laid in'],
+      ['F8', 'the jump page  ·  Enter on it engages the course you laid in'],
       ['', 'range comes out of the same tank — a full hold shortens your reach'],
       ['', 'days pass in transit, and the markets move while you are gone'],
       ['', ''],
@@ -33914,7 +34320,7 @@
       ['', 'loops wind from blue to red: red can go at any moment'],
       ['', 'inside the dashed ring, a region is pointed at you'],
       ['[ / ]  (on STAR)', 'the next sun, where there is more than one'],
-      ['F5, PANELS', 'STAR is a page any cockpit screen can show'],
+      ['', 'STAR is a page any cockpit screen can show (Options, Cockpit panels)'],
       ['Shift+3', 'BRACE — shield power: at four pips less of a storm gets in'],
       ['', 'and less of its wind pushes you (Shift+5 balances)'],
       ['turn nose to the star', 'a storm\'s wind pushes a quarter as hard as beam-on;'],
@@ -33940,7 +34346,7 @@
         ? 'if Esc drops it, any key or click goes back'
         : 'F11 again, or hold Esc')]
     ] : [], [
-      ['click a panel', 'change what that screen shows'],
+      ['Options', 'Cockpit panels: choose what each cockpit screen shows'],
       ['B', 'respawn above your start world after a crash'],
       ['H', 'close this'],
       ['Shift+C', 'CATALOGUE — every item in the game, its icon, numbers and copy'],
@@ -33953,7 +34359,12 @@
       ['', 'the star map is F6; a new career is Esc, quit to menu'],
       ['', 'manoeuvre nodes — place, nudge, snap, burn — are on the F2 orbit map']
     ]);
-    /* PAGES (2026-12-24). It was two columns split at the middle of the list,
+  }
+
+  function drawHelp(ctx, w, h) {
+    var lines = G.helpLines = helpLines();
+    /* PAGES (2026-12-24; and H opens it at the page about the screen you are
+     * on, 2027-01-01, helpFor). It was two columns split at the middle of the list,
      * with a note that "a controls list you have to scroll is a controls
      * list nobody reads" - and then the list went on growing, and every row
      * past the foot of the card was skipped without a word. At 1080 lines
@@ -33975,6 +34386,12 @@
     var columns = helpColumns(lines, rowsPer);
     var pages = Math.ceil(columns.length / colsPer);
     G.helpPages = pages;
+    if (G.helpAt) {
+      for (var hc = 0; hc < columns.length; hc++) {
+        if (columns[hc].some(function (l) { return !l[1] && l[0].split('  ')[0] === G.helpAt; })) { G.helpPage = Math.floor(hc / colsPer); break; }
+      }
+      G.helpAt = null;
+    }
     var page = Math.max(0, Math.min(pages - 1, G.helpPage || 0));
     G.helpPage = page;
     var show = columns.slice(page * colsPer, (page + 1) * colsPer), tall = 0;
@@ -34219,6 +34636,8 @@
       /* The trade console, handed over because the way IN to it is now the
        * docked port's own comms channel rather than a letter key. */
       openMarket: openMarket,
+      /* And the yard's window (2026-12-31), for the F5 page's button. */
+      openYard: openYard, closeYard: closeYard,
       /* And the field sweep, for the same reason (2026-12-20): it is run
        * from the scanner now, not from Q. */
       startFieldSweep: startFieldSweep,
@@ -34230,7 +34649,8 @@
       wakesNow: wakesNow, bestWakeRead: bestWakeRead, wakeReadLine: wakeReadLine,
       /* The console's page assignment, handed over whole: the list of pages
        * there are, what each mount is showing, and the one way to change
-       * it. The PANELS tab is the only writer. */
+       * it. The COCKPIT PANELS page is the only writer. */
+      canForcePanel: canForcePanel,
       dash: { pages: DASH_PAGES, pageFor: dashPageFor, set: setDashPage },
       doJump: doJump, complyWithDemand: complyWithDemand,
       /* The comms panel's buttons and its keyboard have to be the SAME
@@ -34242,14 +34662,16 @@
        * keys, for the same reason. */
       shipDealTrade: shipDealTrade,
       scopeBody: scopeBody, rows: rows, panel: panel,
-      bodyDotColor: bodyDotColor, setMouseAim: setMouseAim,
+      bodyDotColor: bodyDotColor,
       fmtDist: fmtDist, fmtSpeed: fmtSpeed, fmtTime: fmtTime,
       fmtEpoch: fmtEpoch, fmtCredits: fmtCredits, fmtLy: fmtLy,
       clipText: clipText,
+      /* For the guns board on F5, drawn there for the page (2027-01-01). */
+      gunSideMark: gunSideMark, gunGroupState: gunGroupState, sinkText: sinkText,
       pages: {
         system: drawSystemPage, chart: drawChartPage, orbit: drawOrbitPage,
         target: drawTargetPage, auto: drawAutoPage, node: drawNodePage,
-        ship: drawShipPage, guns: drawGunsPage,
+        ship: drawShipPage,
         engine: drawEnginePage, weapons: drawWeaponsPage
       },
       RADAR_RANGE: RADAR_RANGE,
@@ -34396,6 +34818,7 @@
   G.exitTransfer = exitTransfer;
   /* For test/autores.test.js: the Options page's rows, as the page builds them. */
   G.optionRows = optionRows;
+  G.dashPageList = function () { return DASH_PAGES; };   // for test/fewerscreens.test.js
   /* For shieldbrakeplay.test.js: coming out of the corridor without flying
    * a whole jump each time, and reading the brake she is on. */
   G.startArrival = startArrival;
@@ -34461,6 +34884,9 @@
   G.berthRoster = berthRoster;
   G.syncBerths = syncBerths;
   G.openAnalyser = openAnalyser;
+  G.openYard = openYard;
+  G.openShipTab = openShipTab;     // the F5 tabs by name, and 'panels' for the page that was one
+  G.closeYard = closeYard;
   /* Exposed for the suite: the readout says VECTOR or HOVER or why not, and
    * a test that cannot ask the same question the HUD asks would be testing
    * its own copy of the rule. */
@@ -34506,7 +34932,7 @@
   /* The panel pages, by id, so a playtest can paint one full size into its
    * own canvas and LOOK at it. Tests boot against a stubbed canvas and are
    * blind to layout; this is the handle for the eyes. Read-only - the
-   * assignment still goes through F5 -> PANELS. */
+   * assignment still goes through the COCKPIT PANELS page. */
   G.dashPage = function (id) { return DASH_PAGE_BY_ID[id] || null; };
   /* The link buoy's mesh for a state ('up', 'down', 'gone'), for the same
    * reason as the pages above: read-only, the handle for a test and for the

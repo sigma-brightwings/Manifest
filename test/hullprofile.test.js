@@ -63,6 +63,39 @@ check('and stays inside her box', !out.length, out.join(', '));
 check('both views are at one scale', !off.length, off.join(', '));
 check('and never lie over one another', !small.length, small.join(', '));
 check('a box too small to read draws nothing', R.drawHullProfile(pen(), 0, 0, 30, 20, 'talon', null) === false);
+
+/* THREE VIEWS (2027-01-01): the yard's window shows the ship you are in
+ * from her side, from above and from ahead, by this same drawing. The
+ * boxes are the side card's and the strip's. */
+console.log('--- and from ahead, for the ship you are in ---');
+var out3 = [], off3 = [], over3 = [], none3 = [], wrong3 = [];
+hulls.forEach(function (id) {
+  var d = R.hullDims(id);
+  [[292, 200], [700, 96], [292, 150]].forEach(function (b) {
+    var p = pen(), lay = R.drawHullProfile(p, 1000, 500, b[0], b[1], id, null, { front: true });
+    if (!lay || !lay.front || !p.fills) { none3.push(id + ' in ' + b.join('x')); return; }
+    if (p.pts.some(function (q) { return !(q[0] >= 999.5 && q[0] <= 1000.5 + b[0] && q[1] >= 499.5 && q[1] <= 500.5 + b[1]); })) out3.push(id + ' in ' + b.join('x'));
+    var vs = [lay.top, lay.side, lay.front];
+    if (Math.abs(lay.top.w / d.l - lay.s) > 1e-6 || Math.abs(lay.side.h / d.h - lay.s) > 1e-6 ||
+        Math.abs(lay.front.w / d.w - lay.s) > 1e-6 || Math.abs(lay.front.h / d.h - lay.s) > 1e-6) off3.push(id);
+    for (var i = 0; i < 3; i++) for (var j = i + 1; j < 3; j++) {
+      var a = vs[i], c = vs[j];
+      if (Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x) > 1e-6 && Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y) > 1e-6) over3.push(id + ' in ' + b.join('x'));
+    }
+    if (Math.abs(lay.front.w - d.w * lay.s) > 1e-6) wrong3.push(id);
+  });
+});
+check('every hull draws with a third view, from ahead', !none3.length, none3.slice(0, 4).join(', '));
+check('all three inside her box', !out3.length, out3.slice(0, 4).join(', '));
+check('all three at one scale: from ahead she is her beam wide and her height high', !off3.length && !wrong3.length, off3.concat(wrong3).slice(0, 4).join(', '));
+check('and none lies over another', !over3.length, over3.slice(0, 4).join(', '));
+check('asked for without it, the drawing is the two views it always was', !R.drawHullProfile(pen(), 0, 0, 200, 98, 'talon', null).front);
+/* A ship wears the guns she has: the drawing is of HER, not of her class. */
+var armed = { hullId: 'talon', fit: { hardpoint0: 'phpulse' } }, bare = { hullId: 'talon', fit: {} };
+var pa = pen(), pb = pen();
+R.drawHullProfile(pa, 0, 0, 292, 200, 'talon', null, { front: true, ship: armed });
+R.drawHullProfile(pb, 0, 0, 292, 200, 'talon', null, { front: true, ship: bare });
+check('given the ship, she is drawn with what is on her hardpoints', pa.fills > 0 && pb.fills > 0 && pa.fills !== pb.fills, pa.fills + ' faces armed, ' + pb.fills + ' bare');
 /* Nose to the right: the Talon's engines are at her tail, so they fall in
  * the left half of the drawing. */
 var tm = R.hullPreviewMesh('talon'), td = R.hullDims('talon');

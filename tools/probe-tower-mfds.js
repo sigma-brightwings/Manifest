@@ -1,5 +1,6 @@
 /* probe-tower-mfds.js — for tools/electron-probe.cjs: the bridge deck's
- * station screens on a Capital, and their F5 → PANELS layout (2026-10-25).
+ * station screens on a Capital, and their COCKPIT PANELS layout (2026-10-25; a
+ * tab of F5 until 2027-01-01).
  *
  *     node tools/electron-probe.cjs tools/probe-tower-mfds.js "Claude outputs\tower-mfds"
  */
@@ -33,10 +34,9 @@ await wait(1500);
 await shot('mfd-2-deck');
 notes.push('stations ' + sts.map(s => s.role + '@' + s.side + ',' + s.z.toFixed(1)).join(' '));
 notes.push('pages ' + JSON.stringify(G.dashPages));
-/* The F5 tab, bridge-deck view. */
+/* The COCKPIT PANELS page, bridge-deck view. */
 G.walk = null; await wait(300);
-G.shipTab = 'panels'; G.panelsView = 'deck';
-await key('F5');
+G.openShipTab('panels'); G.panelsView = 'deck';
 await wait(1000);
 await shot('mfd-3-f5-deck');
 notes.push('panel=' + G.panel + ' view=' + G.panelsView + ' pick=' + G.panelPick);

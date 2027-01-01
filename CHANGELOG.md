@@ -40,6 +40,226 @@ before they update.
 
 ## Unreleased
 
+### Changed (2027-01-01, fewer screens)
+
+There were ten screens along the bar and eight tabs on `F5`. Some were
+settings that Options already had, and two listed the same hold. There are
+eight and six now, with what you use most nearest, and nothing you could do
+before is gone.
+
+- **The bar is `F1` to `F8`:** FLIGHT, ORBITS, NAV, COMMS, SHIP, GALAXY,
+  MISSIONS, JUMP, on the keys they had.
+- **`F9` switches mouse aim on and off** where you are, and says which. It
+  used to open a page with that switch on it. Sensitivity is in Options.
+- **`F10` opens `F5` on its first tab,** where the cargo manifest is now.
+- **`F5` has six tabs:** SHIP & CARGO, WEAPONS, FLEET, SURVEY, NOTES, DECKS.
+  `Tab` steps along them and `Shift`+`Tab` goes back.
+- **SHIP & CARGO says what the manifest said:** what is on contract, what is
+  contraband, what each cargo is worth here (or the best price in the system
+  and where), your contracts and their time left, and the totals. A hold
+  longer than the window scrolls. `Del` on a cargo that has scrolled off the page
+  brings it back first, and a second press throws it out.
+- **WEAPONS is the guns and the torpedoes on one tab,** with the torpedo keys
+  and their launch guard. It shows every hardpoint; a click moves a gun to
+  the other fire group.
+- **Choosing what the cockpit screens show is in Options,** under Cockpit
+  panels. `Esc` goes back to Options.
+- **Each screen says its keys once, along the top,** the ones you need most
+  first. In a narrow window the last ones are left out whole, where the line
+  used to be cut in the middle of a word. The panels under it no longer say
+  them again. The same pages on your cockpit screens still do.
+- **`H` opens help at the part about the screen you are on.** Help has a part
+  for every screen now, with keys that were only ever in a header, or nowhere:
+  the scanner's, the galaxy map's, the weapons tab's, the yard's.
+- **On COMMS `H` is help as well,** as the page always said. It still forces a
+  ground port's control panel when you are beside the cabinet and the port has
+  not cleared you, and the top line says so when it will.
+- **In the yard, paying off a bounty and bribing the harbourmaster are the last
+  rows of each tab,** under a DOCKSIDE heading. They stood first, so the
+  cursor opened on them. FITTING opens on your own fittings; a repair is still
+  first when she is hurt.
+
+### Fixed (2027-01-01, fewer screens)
+
+- **`Delete` and `Backspace` on the old guns and ordnance tabs threw out cargo
+  you could not see.** On WEAPONS they do nothing.
+- **Keys worked through the help card and the catalogue.** With help open over
+  the torpedoes `Enter` still launched one, and over the hold `Del` still
+  threw cargo out. Neither does now, and `Esc` closes the card first.
+- **Words that ran out of their panels:** what a click does in the orbit map's
+  list of bodies, and on the galaxy map the line about a star's metals and the
+  one about what a spectroscope can tell.
+- **`Home` in the yard's BUY list** stopped with the first heading turned off
+  the top of the list.
+
+### Saves (2027-01-01, fewer screens)
+
+Unaffected. Nothing new is saved and the save version is unchanged (6).
+
+### Added (2027-01-01, the yard's window: headings, what a purchase changes, your ship in view)
+
+- **The BUY list is sold under headings.** STORES, WEAPONS, DEFENCES,
+  DRIVES, SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS, FITTINGS.
+  Survey equipment has each family on a line of its own (surface and ore
+  survey; gravity, for interiors; atmosphere; magnetic field), classes in
+  order, and each row says its class. A heading with nothing under it at
+  this port is not shown, and the cursor steps over headings: they cannot
+  be chosen or pressed.
+- **The card says what the thing under the cursor would change on your
+  ship**, in signed numbers, green where she gains and red where she
+  loses: hull points, shield, jump reach, top speed in
+  cruise, free reactor power, free fit mass, acceleration and hold. Jump
+  reach is the range with the fuel aboard, as the galaxy map gives it;
+  where a full tank would change it by a different amount (a hull with a
+  bigger tank takes your fuel across: less reach today, more once she is
+  filled) the card gives both, each under its own name. A
+  figure that would not change has no line. On BUY it is buying it; on
+  FITTING, selling it; on HULLS, trading in for her. The figures come from
+  making the purchase on a copy of the ship, by the same code that makes
+  it for real, so the card and the till cannot disagree. A thing you
+  cannot afford still shows them; a thing that will not fit shows none. A
+  hull built to order is set against yours by her papers (hull points and
+  hold), and the card says so.
+- **Your own ship is in view**, from her side, from above and from ahead,
+  with the guns she carries. Beside the window she is at the foot of the
+  card. In a narrow window, where the card is a strip, the YOUR SHIP
+  button on the budget bar (or `V`) turns the strip over to her, and ROW
+  DETAILS (or `V`) turns it back.
+
+### Changed (2027-01-01)
+
+- **The catalogue's SENSORS group is three groups**, the ones the shop is
+  sold under: SURVEY EQUIPMENT, SHIP SCANNERS, TRADE INSTRUMENTS.
+- **Nothing in the yard's window is printed under 12 px.** The foot with
+  its keys and counter, the tabs, the showroom strip on HULLS and its
+  buttons (the strip is taller for it), the item card, the crate card and
+  the order sheet's NAME field were 10 and 11.
+- **The wheel takes the cursor with it.** Rolling the list no longer
+  leaves the cursor behind on a row out of view: it rests on the nearest
+  row showing, and the first Enter there names the row, as it does
+  anywhere the cursor was not put by you.
+
+### Fixed (2027-01-01)
+
+- **A port's stock listed the same gun two or three times** (three PHOTON
+  PULSE LASER rows at Threshold Dock). Nine guns are kept under their old
+  ids as well as their new ones so that old saves still load, and the
+  shelf was reading every name. It was one gun each time, at one price:
+  one row now.
+- **On HULLS the card and the TRADE IN button could be about two different
+  ships.** The card follows the cursor and the button kept the last ship
+  clicked. The arrow keys now choose the ship they stop on. The pointer
+  only looks, since it crosses other rows on its way to the button, and the
+  card then names the ship the buttons are for. An order sheet that is up
+  is not changed by the arrows.
+- **Enter after the wheel could press a row that was not on the page.**
+- **The wheel turned the list under an open item or crate card.**
+- **Esc held down** shut the card, then the window, then opened the pause
+  menu behind it. One press now shuts one thing.
+- **The order sheet's NAME field stayed up over another tab** and went on
+  taking every key.
+
+### Saves (2027-01-01)
+
+Nothing new is saved and the save version is unchanged (6). The old
+equipment ids still load and still mean the same guns.
+
+### Changed (2026-12-31, the yard has a window of its own)
+
+The yard was the lower right of the F5 ship page: a narrow list in small
+type, sharing the page with the cargo hold, with every row's name and
+figures run together on one line and cut where the panel ended. It is a
+window now, as the trade console is, and all of it moved: fitting, buying,
+hulls, crew, fleet, industry, and the crate shelf where there is one.
+
+- **`B` while docked opens it**, over whatever you were looking at, and
+  the F5 page has a button where the yard used to be, named for the port.
+  In flight `B` is still the missile; docked it used to answer only "Not
+  now". The hull and crew counters on a concourse open the window on their
+  own tab. A dock in the dark opens it on INDUSTRY alone and says why
+  (that is where her reactor is fed); not docked, in slipspace, or with
+  the trade console or the analyser up, it does not open and says which.
+- **The list is 13 px, in columns from one left edge:** the thing and its
+  price, then its figures. A cursor walks it: `↑` `↓`, `PgUp` `PgDn`,
+  `Home` `End`, and the wheel; `Enter` does what a click does; `←` `→` or
+  `Tab` and `Shift`+`Tab` change tab. Clicks work as they did.
+- **`Enter` presses a row you chose, and no other.** The cursor is gold on
+  a row you put it on, with an arrow, a page key or the pointer. Where the
+  window put it (as it opens, on the top of a tab you turned to) or where
+  the list changed under it (a repair done, a hand hired, a ship's rows
+  folded away by an order) it is pale: `Enter` then says which row it is
+  on, and the next `Enter` presses it. The first row of every tab is a
+  repair, a bounty or a bribe, and as first built `B` then `Enter` paid
+  it. When rows are added above the row you chose, the cursor goes with
+  its row.
+- **What the yard says is in the window:** sold, bought, not enough
+  credits, why a row will not press, why a dark dock's counters are shut.
+  It is a band at the foot of the list, wrapped and whole, for as long as
+  the line lasts, and it stays readable with an item or crate card open.
+  As first built those lines went above the deck, under the window, and
+  could not be read.
+- **DESIGN YOUR OWN puts the window away** as the drawing board opens;
+  `B` brings the yard back afterwards. Left up behind the board it took
+  the pointer from the designer and was drawn over a plan being walked.
+- **A card beside the list** says the whole of the row under the cursor,
+  wrapped and never cut, with the item's picture or the hull's where there
+  is one. In a window too narrow for it the card lies under the list
+  instead. The item card, the crate card and the order sheet open inside
+  the window as before.
+- **It has the keyboard while it is up.** Nothing under it flies, fires
+  or scrolls. `Esc` closes an open card first and then the window; `B`
+  closes it; undocking, a jump, a new game or a load close it.
+- **The F5 page gives the freed room to the cargo hold.**
+- **The words that sent you to F5 for the yard** (the docked hint, the
+  help page, the tutorial's cards, the catalogue, the flight card) now
+  name `B`. The help page's fire-group line pointed at a FIT row that no
+  longer set groups; it says to click the gun on F5, which is what does.
+
+**Known limits.** A hull is still bought with the mouse, from the
+showroom strip at the foot of the HULLS list; `Enter` on a hull row only
+selects it. The showroom strip and the item and crate cards keep their
+smaller type.
+
+**Saves:** unaffected. The window is screen state and is not written;
+no new saved field, save version stays 6.
+
+### Added (2027-01-01, spare reactor power speeds a survey)
+
+- **A BOOST control on the planetary scanner**, beside the survey switch,
+  on Shift+F3, the SURVEY tab on F5 and the science station. It steps OFF,
+  HALF, ALL: that share of the reactor's spare power goes to the survey
+  instruments while they are switched on. **Shift+B** is its key on that
+  screen; B alone is still the BOTH layer.
+- **What it buys is faster coverage.** Boosted, an instrument also reads a
+  thin outer band beside its swath, out to the horizon at most, and each
+  cell of ground in that band has a chance of resolving. The chance is
+  proportional to the power sent: a megawatt sent for every megawatt the
+  instruments draw gives the most there is, 70%, and less is less in
+  proportion. Measured, 70% maps a world in a quarter to a third fewer
+  orbits on average, and a low orbit gains about a tenth. It can be a good
+  deal more than that: on a high orbit, or over a world with a short day,
+  about one flight in ten of those measured took less than half the
+  orbits, and the most extreme went from 3.9 orbits to 1.1.
+- **Nothing about the ground changes.** Deposits, grades and tonnages are
+  what they were, and a boosted map reads exactly what an unboosted map of
+  the same ground reads. It is not a dice roll either: the same world
+  flown the same way gives the same map, under time warp as well.
+- **The button is the readout:** megawatts sent of megawatts spare and the
+  chance, or the reason it cannot boost (no instrument, no spare power,
+  the survey switched off). The Reactor row on F5 says how much of the
+  draw is the boost.
+- **The power sent is in use.** At ALL the reactor reads full, and the
+  field sweep's coil charges more slowly for it. The yard still judges a
+  fit without the boost, so leaving it on never blocks a purchase. It does
+  not slow the guns: the boost only ever takes what is spare.
+- **Which instruments:** the survey scanners and arrays, the magnetometer
+  and the weather sounder. The gravimeter keeps no map to speed up and is
+  not part of it, and neither is belt survey, which goes field by field.
+- **Fixed on the way:** on the scanner's map page in a window narrower
+  than about 1150 px, the line under the world's name was printed through
+  the second row of buttons. It is now cut short of them.
+- **Saves:** unaffected. The setting is saved with the ship; an older save
+  loads with the boost OFF. The save version is unchanged.
 ### Fixed (2027-01-01, a berthed ship is in her bay, not in its doorway)
 
 - **In a bay with a force field for a door, she now stands in the bay.** The
