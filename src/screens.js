@@ -31,7 +31,7 @@
       scopeBody, rows, panel, bodyDotColor,
       fmtDist, fmtSpeed, fmtTime, fmtEpoch, fmtCredits, fmtLy, clipText,
       drawSystemPage, drawChartPage, drawOrbitPage, drawTargetPage,
-      drawAutoPage, drawNodePage, drawShipPage, drawGunsPage, dash,
+      drawAutoPage, drawNodePage, drawShipPage, gunSideMark, gunGroupState, sinkText, dash,
       RADAR_RANGE, MFD_W, MFD_H, MFD_INK, MFD_DIM, MFD_HOT, MFD_EDGE;
 
   function bind(api) {
@@ -63,7 +63,8 @@
     drawSystemPage = api.pages.system; drawChartPage = api.pages.chart;
     drawOrbitPage = api.pages.orbit; drawTargetPage = api.pages.target;
     drawAutoPage = api.pages.auto; drawNodePage = api.pages.node;
-    drawShipPage = api.pages.ship; drawGunsPage = api.pages.guns;
+    drawShipPage = api.pages.ship;
+    gunSideMark = api.gunSideMark; gunGroupState = api.gunGroupState; sinkText = api.sinkText;
     dash = api.dash;
     RADAR_RANGE = api.RADAR_RANGE;
     MFD_W = api.MFD_W; MFD_H = api.MFD_H;
@@ -3422,7 +3423,16 @@
   /* (2027-01-01: half of the WEAPONS tab, and told its rectangle. The left
    * column gives way in a narrow one, never under 190 px, so the words
    * under NOSE keep the 270 they need clear of the switch: at the old
-   * fixed columns they ran into it under about 870.) */
+   * fixed columns they ran into it under about 870. Later the same day it
+   * took the ORDNANCE title bar that GUNS beside it has, and everything in
+   * it moved down and closed up to make room: it reads whole in ORD_MIN,
+   * with two torpedoes out. "GUARD UP" is written inside the housing, since
+   * under it is where the buttons of the first torpedo in flight go.) */
+  var ORD_MIN = 286, ORD_FLIGHT = 224;    // px: the least panel, and the first torpedo's line
+  function ordnanceHeight() {
+    var n = global.Mining && G.sys ? global.Mining.torpedoesInFlight(G.sys).length : 0;
+    return Math.max(320, ORD_FLIGHT + 36 * Math.min(6, n));
+  }
   function drawOrdnancePanel(ctx, x, y, pw, ph) {
     var s = G.ship, Mn = global.Mining;
     var MS = Combat.MISSILES;
@@ -3432,27 +3442,31 @@
 
     var colL = Math.min(330, Math.max(190, pw - 540));
     ctx.save();
-    ctx.fillStyle = '#05090c';
-    ctx.fillRect(x, y, pw, ph);
-    ctx.strokeStyle = MFD_EDGE; ctx.lineWidth = 2;
-    ctx.strokeRect(x + 2, y + 2, pw - 4, ph - 4);
+    panelBox(ctx, x, y, pw, ph, 'ORDNANCE');
 
     /* Left: what is in the racks, and which charge is loaded. */
-    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText('ROCK CHARGE RACKS', x + 16, y + 26);
-    var ry = y + 50;
+    ctx.fillText('ROCK CHARGE RACKS', x + 16, y + 42);
+    var ry = y + 66;
+    /* On two lines in a narrow column (2027-01-01): on one, the ellipsis
+     * took the count, which is the half of it you came to read. */
+    var two = colL < 290, rackH = two ? 36 : 26;
     kinds.forEach(function (k) {
-      var on = G.torpPick === k, m = MS[k];
+      var on = G.torpPick === k, name = MS[k].name.toUpperCase(), n = racks[k].n;
       ctx.fillStyle = on ? '#12414f' : '#081419';
-      ctx.fillRect(x + 14, ry - 16, colL, 26);
+      ctx.fillRect(x + 14, ry - 16, colL, rackH);
       ctx.strokeStyle = on ? '#7dffcf' : MFD_EDGE; ctx.lineWidth = on ? 2 : 1;
-      ctx.strokeRect(x + 15, ry - 15, colL - 2, 24);
+      ctx.strokeRect(x + 15, ry - 15, colL - 2, rackH - 2);
       ctx.font = 'bold 12px ui-monospace, monospace';
       ctx.fillStyle = on ? '#ffffff' : MFD_INK;
-      ctx.fillText(fitText(ctx, (on ? 'LOADED  ' : '        ') + m.name.toUpperCase() + '  x' + racks[k].n, colL - 14), x + 22, ry + 2);
-      hot(x + 14, ry - 16, colL, 26, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
-      ry += 34;
+      ctx.fillText(fitText(ctx, two ? name : (on ? 'LOADED  ' : '        ') + name + '  x' + n, colL - 14), x + 22, ry + (two ? -1 : 2));
+      if (two) {
+        ctx.font = 'bold 11px ui-monospace, monospace';
+        ctx.fillText(n + ' aboard' + (on ? '  ·  LOADED' : ''), x + 22, ry + 13);
+      }
+      hot(x + 14, ry - 16, colL, rackH, function () { G.torpPick = k; G.torpCover = false; G.torpGuard = null; }, 'pick');
+      ry += rackH + 8;
     });
     /* THE WORDS OF THIS COLUMN, IN A FRAME (2026-12-20). With no charges
      * aboard the three "No rock torpedoes" lines were drawn at ry, ry + 18
@@ -3482,12 +3496,12 @@
 
     /* Middle: what the nose is on, read before you commit. */
     var mx = x + colL + 40;
-    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText('NOSE', mx, y + 26);
+    ctx.fillText('NOSE', mx, y + 42);
     var nr = noseReading();
     ctx.font = 'bold 12px ui-monospace, monospace';
-    var ny = y + 50;
+    var ny = y + 62;
     if (!nr) {
       ctx.fillStyle = MFD_DIM;
       ctx.fillText(s.docked ? 'In a berth.' : s.landed ? 'On the ground.' : 'No reading.', mx, ny);
@@ -3517,8 +3531,8 @@
         var pd = nr.port.dist;
         var pdTxt = pd < 1000 ? pd.toFixed(1) + ' km' : pd < 1e6 ? Math.round(pd) + ' km'
                   : (pd / 1.495978707e8).toFixed(2) + ' AU';
-        ctx.fillText(near ? 'STATION CLOSE' : 'nearest station', mx, ny + 84);
-        ctx.fillText(clipText(nr.port.port.name, 24) + '  ' + pdTxt, mx, ny + 102);
+        ctx.fillText(near ? 'STATION CLOSE' : 'nearest station', mx, ny + 76);
+        ctx.fillText(clipText(nr.port.port.name, 24) + '  ' + pdTxt, mx, ny + 92);
       }
     }
 
@@ -3526,8 +3540,8 @@
      * it. DISARM safes one (it drifts on inert, scoop it back); DETONATE
      * blows it where it is. Out of link range the buttons go dead. */
     var fl = Mn ? Mn.torpedoesInFlight(G.sys) : [];
-    var fy = y + 190;
-    ctx.font = 'bold 13px ui-monospace, monospace';
+    var fy = y + 178;
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
     /* How many, because a short window shows only the newest of them. */
     ctx.fillText('IN FLIGHT' + (fl.length ? '  ' + fl.length : ''), mx, fy);
@@ -3540,8 +3554,8 @@
       ctx.fillText('D disarms, X detonates the newest', mx, fy + 18);
     }
     fl.slice(-6).reverse().forEach(function (tp, i) {
-      var ly = fy + 40 + i * 36;
-      if (ly + 18 > y + ph) return;
+      var ly = y + ORD_FLIGHT + i * 36;
+      if (ly + 20 > y + ph) return;
       var d = V.dist(G.ship.pos, tp.pos);
       var inLink = d <= Mn.TORP_LINK;
       var armedNow = G.t >= tp.born + Mn.TORP_ARM / Mn.TORP_SPEED;
@@ -3549,7 +3563,7 @@
       /* Still inside its own blast radius of you: detonating it now hurts. */
       var tooClose = d < Mn.TORP_BLAST * 1.1;
       ctx.fillStyle = !inLink ? MFD_DIM : tooClose ? '#ff6b5a' : MFD_INK;
-      if (tooClose && inLink) ctx.fillText('inside the blast - detonating hurts you', mx, ly + 14);
+      if (tooClose && inLink) ctx.fillText('inside the blast - detonating hurts you', mx, ly + 17);
       ctx.fillStyle = !inLink ? MFD_DIM : tooClose ? '#ff6b5a' : MFD_INK;
       ctx.fillText((tp.guild ? 'GUILD ' : 'UNREG ') + (d < 100 ? d.toFixed(1) : Math.round(d)) + ' km  ' +
                    (armedNow ? 'ARMED' : 'arming') + '  ' + Math.floor(left / 60) + ':' +
@@ -3568,10 +3582,10 @@
     });
 
     /* Right: the guarded switch. */
-    var gx = x + pw - 230, gy = y + 40, gw2 = 190, gh2 = 150;
-    ctx.font = 'bold 13px ui-monospace, monospace';
+    var gx = x + pw - 230, gy = y + 56, gw2 = 190, gh2 = 150;
+    ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#b4f0ff';
-    ctx.fillText('LAUNCH', gx, y + 26);
+    ctx.fillText('LAUNCH', gx, y + 42);
     var live = !!G.torpPick && !s.docked && !s.landed;
     /* The button underneath. */
     ctx.fillStyle = '#1a0606';
@@ -3603,7 +3617,7 @@
       ctx.restore();
       ctx.fillStyle = '#ffd27a';
       ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillText('GUARD UP - C to close', bx, gy + gh2 + 18);
+      ctx.fillText('GUARD UP - C to close', bx, gy + gh2 - 8);
       if (live) hot(gx, gy, gw2, gh2, function () {
         Combat.launchTorpedo(G.sys, G, G.t, G.torpPick, hooksFor());
       }, 'launch');
@@ -4675,22 +4689,132 @@
 
   /* WEAPONS (2027-01-01): the guns board and the ordnance panel, which were
    * two mostly empty tabs about one thing. Side by side; where that would
-   * leave the guns board under its own 460 px, one above the other, and the
-   * ordnance panel keeps the 300 px its switch and a torpedo in flight need.
-   * The board is hosted in a tile, as the ship page is on the first tab: it
-   * draws into its own flat 460x178 MFD space and needs no variant. */
+   * leave the guns board under 460 px, one above the other. Each has a
+   * title bar, and each is as tall as what is in it, both the same when
+   * they stand side by side, rather than two long boxes of nothing.
+   *
+   * The board was at first the cockpit's own GUNS page blown up to fit, so
+   * its words were half as big again as the ordnance panel's beside them,
+   * it stopped at five guns with "more on F5", and it said F5 reassigns
+   * when it was on F5. It is drawn here for the page now: the same facts
+   * from the same two readers in main.js (gunSideMark, gunGroupState), in
+   * the page's type (title 13, heading and row 12, note 11), every
+   * hardpoint, and a click moves a gun to the other trigger as it does in
+   * FITTED EQUIPMENT. Where its height is short the rows run in two
+   * columns; ten is the most any hull has as built. */
+  var GUN_TOP = 54, GUN_FOOT = 26, GUN_ROW = 20;
+  function hardpointsOf(s) {
+    return Combat.slotKeys(s).filter(function (k) { return Combat.slotType(k) === 'hardpoint'; });
+  }
+  function gunsHeight(cols) {
+    return GUN_TOP + GUN_ROW * Math.ceil(Math.max(1, hardpointsOf(G.ship).length) / cols) + GUN_FOOT;
+  }
+  function drawGunsBoard(ctx, x, y, w, h) {
+    var s = G.ship, t = G.t, cools = G.gunCool || {}, hp = hardpointsOf(s), byKey = {};
+    Combat.fittedList(s).forEach(function (f) { byKey[f.key] = f.item; });
+    panelBox(ctx, x, y, w, h, 'GUNS');
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = G.warpIndex > 0 ? '#ffb86b' : '#7fb4c8';
+    ctx.fillText(fitText(ctx, G.warpIndex > 0 ? 'guns inhibited under time compression  ·  , drops to 1x'
+                                              : 'space fires A  ·  Shift+space B  ·  click a gun: other group', w - 70),
+                 x + w - 12, y + 18);
+    ctx.textAlign = 'left';
+
+    /* The two triggers, each half the width. An empty one says so. */
+    var half = (w - 28) / 2;
+    ['a', 'b'].forEach(function (g, n) {
+      var st = gunGroupState(s, g, cools, t), gx = x + 14 + n * half, live = st.busy > 0;
+      ctx.fillStyle = live ? 'rgba(255,211,107,0.18)' : 'rgba(74,151,176,0.12)';
+      ctx.fillRect(gx, y + 29, half - 6, 18);
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillStyle = live ? MFD_HOT : st.n ? '#b4f0ff' : '#5d6f78';
+      ctx.fillText('GROUP ' + g.toUpperCase(), gx + 6, y + 42);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillStyle = live ? MFD_HOT : st.n ? MFD_DIM : '#5d6f78';
+      ctx.fillText(live ? 'FIRING' : st.n ? st.n + (st.n === 1 ? ' gun' : ' guns') : 'empty', gx + half - 12, y + 42);
+      ctx.textAlign = 'left';
+    });
+
+    var room = h - GUN_TOP - GUN_FOOT, lh = GUN_ROW, per = Math.max(1, Math.floor(room / lh));
+    var cols = hp.length > per && w >= 640 ? 2 : 1;
+    if (hp.length > per * cols) { lh = 16; per = Math.max(1, Math.floor(room / lh)); }
+    /* Short even so: the last place says how many it stands for. */
+    var n = hp.length > per * cols ? per * cols - 1 : hp.length;
+    var cw = (w - 28) / cols;
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    if (!hp.length) {
+      ctx.fillStyle = MFD_DIM;
+      ctx.fillText('No hardpoints: this hull carries no guns.', x + 16, y + GUN_TOP + 14);
+    }
+    for (var i = 0; i < hp.length; i++) {
+      var rx = x + 14 + Math.floor(i / per) * cw, rw = cw - (cols > 1 ? 16 : 0);
+      var ry = y + GUN_TOP + (i % per) * lh, by = ry + lh / 2 + 4;
+      if (i === n) {
+        ctx.fillStyle = MFD_DIM;
+        ctx.fillText('+' + (hp.length - n) + ' more in a taller window', rx + 20, by);
+        break;
+      }
+      var key = hp[i], item = byKey[key];
+      ctx.fillStyle = '#5d6f78';
+      ctx.fillText(gunSideMark(s, key), rx + 2, by);
+      if (!item) { ctx.fillText('— empty —', rx + 20, by); continue; }
+      if (item.kind !== 'gun') {                 // a turret: it has the slot, and no trigger
+        ctx.fillStyle = MFD_DIM;
+        ctx.fillText(fitText(ctx, item.name, rw - 100), rx + 20, by);
+        ctx.textAlign = 'right'; ctx.fillText('not a gun', rx + rw, by); ctx.textAlign = 'left';
+        continue;
+      }
+      var until = cools[key] || 0, cycling = t < until;
+      var frac = cycling && item.cooldown > 0 ? Math.max(0, Math.min(1, (until - t) / item.cooldown)) : 0;
+      var barW = Math.max(56, Math.min(150, rw * 0.22)), barX = rx + rw - barW, gbx = barX - 22;
+      ctx.fillStyle = cycling ? MFD_DIM : MFD_INK;
+      ctx.fillText(fitText(ctx, item.name, gbx - rx - 28), rx + 20, by);
+      ctx.fillStyle = cycling ? 'rgba(255,211,107,0.28)' : 'rgba(110,240,192,0.20)';
+      ctx.fillRect(gbx, by - 11, 15, 14);
+      ctx.fillStyle = cycling ? MFD_HOT : '#6ef0c0';
+      ctx.fillText(Combat.groupOf(s, key).toUpperCase(), gbx + 4, by);
+      /* Full when ready, and it fills as the gun cools. */
+      ctx.fillStyle = 'rgba(74,151,176,0.22)'; ctx.fillRect(barX, by - 9, barW, 9);
+      ctx.fillStyle = cycling ? '#ffb86b' : '#6ef0c0'; ctx.fillRect(barX, by - 9, barW * (1 - frac), 9);
+      ctx.strokeStyle = 'rgba(74,151,176,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(barX, by - 9, barW, 9);
+      hot(rx, ry, rw, lh, (function (k) {
+        return function () { say('Moved to fire group ' + Combat.toggleGroup(s, k).toUpperCase(), 3); };
+      })(key), 'fire group');
+    }
+
+    /* Hull heat, which the guns above put there, and the sink for it. */
+    var heat = s.heat || 0, hf = Math.max(0, Math.min(1, heat / Sim.HEAT_LIMIT)), fy = y + h - 11;
+    var hl = 'hull heat  ' + Math.round(heat) + ' / ' + Sim.HEAT_LIMIT, sk = sinkText(t);
+    ctx.fillStyle = MFD_INK;
+    ctx.fillText(hl, x + 16, fy);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = G.sink && G.sink.live ? MFD_HOT : MFD_DIM;
+    ctx.fillText(sk, x + w - 14, fy);
+    ctx.textAlign = 'left';
+    var hx = x + 30 + ctx.measureText(hl).width, hw = x + w - 28 - ctx.measureText(sk).width - hx;
+    if (hw > 20) {
+      ctx.fillStyle = 'rgba(74,151,176,0.22)'; ctx.fillRect(hx, fy - 9, hw, 9);
+      ctx.fillStyle = heat >= Sim.HEAT_LIMIT ? '#ff7a7a' : hf > 0.55 ? '#ffb86b' : '#6ef0c0';
+      ctx.fillRect(hx, fy - 9, hw * hf, 9);
+    }
+    ctx.restore();
+  }
+
   function drawWeaponsTab(ctx, pad, top, w, bottom) {
-    var gap = 14, y = top + 6, h = bottom - y - pad, inner = w - pad * 2;
-    var ordW = Math.max(740, Math.min(900, inner * 0.58)), gunW = inner - gap - ordW;
-    if (gunW >= MFD_W) {
-      tile(ctx, pad, y, Math.min(gunW, 720), h, drawGunsPage);
-      drawOrdnancePanel(ctx, pad + Math.min(gunW, 720) + gap, y, ordW, h);
+    var gap = 14, y = top + 6, h = bottom - y - pad, inner = w - pad * 2, ordH = ordnanceHeight();
+    var ordW = Math.max(740, Math.min(1000, inner * 0.58)), gunW = inner - gap - ordW;
+    if (gunW >= 460) {
+      var both = Math.min(h, Math.max(ordH, gunsHeight(1)));
+      drawGunsBoard(ctx, pad, y, gunW, both);
+      drawOrdnancePanel(ctx, pad + gunW + gap, y, ordW, both);
       return;
     }
-    var pw = Math.min(inner, 900);
-    var gunH = Math.min(tileHeight(Math.min(pw, 720)), Math.max(120, h - gap - 300));
-    gunH = tile(ctx, pad, y, gunH * MFD_W / MFD_H, gunH, drawGunsPage);
-    drawOrdnancePanel(ctx, pad, y + gunH + gap, pw, h - gunH - gap);
+    var gunH = Math.min(gunsHeight(h - gap - ordH >= gunsHeight(1) ? 1 : 2), h - gap - ORD_MIN);
+    drawGunsBoard(ctx, pad, y, inner, gunH);
+    drawOrdnancePanel(ctx, pad, y + gunH + gap, inner, Math.min(ordH, h - gunH - gap));
   }
 
   function drawShipScreen(ctx, w, bottom) {
@@ -4863,179 +4987,324 @@
       drawEditField(ctx, pad + 6, eqY + eqH - 52, leftW - 12, 42);
     }
 
-    /* Right: the hold — and, in dock, the yard beneath it. */
+    /* Right: the hold, what is spoken for and the totals under it, and in
+     * dock the door to the yard at the foot. */
     var rx = pad * 2 + leftW, rw = w - rx - pad;
     var port = s.docked ? G.sys.byId[s.docked] : null;
-    /* In dock the yard needs the bigger share: the hold is a list you
-     * scan, the yard is a row of things you click. */
     /* THE YARD HAS LEFT THIS PAGE (2026-12-31) for a window of its own
      * (drawYardWindow). Until then the hold kept 38% of the column in dock,
      * between 150 and 250 px (`port ? max(150, min(colH * 0.38, 250)) :
-     * colH`), and the yard had the rest. The hold has the column now, less
-     * one button at its foot that opens the yard. */
+     * colH`), and the yard had the rest. The hold had the column then, less
+     * one button at its foot that opens the yard; since 2027-01-01 it
+     * shares it with the contracts and the totals (drawObligations). */
     var doorH = port ? 30 : 0;
-    var holdH = colH - (port ? doorH + pad : 0);
-    if (port) drawYardDoor(ctx, rx, top + pad + holdH + pad, rw, doorH, port);
-
-    ctx.save();
-    ctx.fillStyle = '#040a0e';
-    ctx.fillRect(rx, top + pad, rw, holdH);
-    ctx.strokeStyle = MFD_EDGE;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(rx + 2, top + pad + 2, rw - 4, holdH - 4);
-    ctx.fillStyle = '#12414f';
-    ctx.fillRect(rx + 4, top + pad + 4, rw - 8, 19);
-    ctx.font = 'bold 13px ui-monospace, monospace';
-    ctx.fillStyle = '#b4f0ff';
-    var cargo = Sim.cargoMass(s);
-    /* The people ride in the same header as the tonnage, because they are
-     * the same decision: the berths are hold you gave up. */
-    var seatsN = Combat.seatsOf(s);
-    ctx.fillText('CARGO HOLD   ' + cargo.toFixed(0) + ' / ' + s.cargoCap + ' t' +
-                 (seatsN > 0 ? '    BERTHS  ' + Combat.passengersAboard(s) +
-                               ' / ' + seatsN : ''),
-                 rx + 10, top + pad + 18);
-    ctx.restore();
+    var room = colH - (port ? doorH + pad : 0);
+    if (port) drawYardDoor(ctx, rx, top + pad + room + pad, rw, doorH, port);
 
     var held = heldCargo();
     if (G.invSel >= held.length) G.invSel = Math.max(0, held.length - 1);
+    var lines = held.map((function (owed) {
+      return function (it) { return cargoLine(it, owed, port); };
+    })(committedTonnes()));
+    /* The lower panel is as tall as what it says and no taller, and never
+     * takes the hold's first four rows. */
+    var holdMin = HOLD_TOP + HOLD_ROW * Math.max(2, Math.min(4, held.length)) + 20;
+    var low = obligations(ctx, rw, lines, port), lowH = Math.min(low.h, room - pad - holdMin);
+    drawHold(ctx, rx, top + pad, rw, room - pad - lowH, lines, port);
+    drawObligations(ctx, rx, top + pad + room - lowH, rw, lowH, low);
+  }
 
-    if (!held.length) {
+  /* ---- THE HOLD, AND WHAT IS OWED OUT OF IT ------------------------------
+   * What you are carrying, who it belongs to, and what it is worth — the
+   * three questions a hold raises. Until 2027-01-01 they had two pages: F5
+   * listed the hold and let you throw things out of it, and F10, the cargo
+   * manifest, was about the cargo's OBLIGATIONS: which tonnes are spoken
+   * for by a contract and must not be sold, which are illegal to be carrying
+   * at all, and where in this system the rest of it is worth the most.
+   * Selling contract freight by accident and finding out at the deadline is
+   * the specific mistake that page existed to prevent, and the list with
+   * the eject buttons is where it is as easily made, so they are one. */
+  function bestMarketFor(cid) {
+    var sys = G.sys;
+    if (!sys || !sys.bodies) return null;
+    var best = null;
+    for (var i = 0; i < sys.bodies.length; i++) {
+      var b = sys.bodies[i];
+      if (!b.market || !shown(b)) continue;
+      var q = Eco.price(b, cid, G.t);
+      if (!q || q.sell === null) continue;
+      if (!best || q.sell > best.sell) best = { sell: q.sell, port: b };
+    }
+    return best;
+  }
+
+  /* Tonnes of each commodity that a signed contract is expecting to see
+   * delivered. Keyed by commodity, because two hauls of grain are four
+   * tonnes of grain you cannot touch, not two separate piles. */
+  function committedTonnes() {
+    var out = {}, list = G.missions || [];
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || !m.cid || !(m.tonnes > 0)) continue;
+      out[m.cid] = (out[m.cid] || 0) + m.tonnes;
+    }
+    return out;
+  }
+
+  /* One cargo, with its status and its worth: what it fetches here, or
+   * under way the best price in the system and the port that pays it. */
+  function cargoLine(it, owed, port) {
+    var row = Eco.BY_ID[it.cid], due = owed[it.cid] || 0;
+    var ln = { it: it, illegal: !!(row && row.contraband), status: 'free to sell', ink: MFD_DIM,
+               free: false, worth: null, where: null };
+    if (ln.illegal) { ln.status = 'CONTRABAND'; ln.ink = '#ff8a76'; }
+    else if (due >= it.tonnes) { ln.status = 'CONTRACT'; ln.ink = '#ffd36b'; }
+    else if (due > 0) { ln.status = due + ' t on contract'; ln.ink = '#ffd36b'; }
+    else ln.free = true;
+    var mk = port ? Eco.price(port, it.cid, G.t) : null;
+    if (mk && mk.sell !== null) ln.worth = mk.sell * it.tonnes;
+    else if (!port) {
+      var b = bestMarketFor(it.cid);
+      if (b) { ln.worth = b.sell * it.tonnes; ln.where = b.port.name; }
+    }
+    return ln;
+  }
+
+  /* Where the list is scrolled to. It follows the selection when that
+   * moves, and otherwise stays where the wheel left it. */
+  var HOLD_TOP = 54, HOLD_ROW = 30, HOLD = { pos: 0, sel: -1 };
+  function drawHold(ctx, rx, y0, rw, h, lines, port) {
+    var s = G.ship, seatsN = Combat.seatsOf(s);
+    /* The people ride in the same header as the tonnage, because they are
+     * the same decision: the berths are hold you gave up. */
+    panelBox(ctx, rx, y0, rw, h, 'CARGO HOLD   ' + Sim.cargoMass(s).toFixed(0) + ' / ' + s.cargoCap + ' t' +
+             (seatsN > 0 ? '    BERTHS  ' + Combat.passengersAboard(s) + ' / ' + seatsN : ''));
+    if (!lines.length) {
+      HOLD.pos = 0;
       ctx.save();
       ctx.font = 'bold 14px ui-monospace, monospace';
       ctx.fillStyle = MFD_DIM;
-      ctx.fillText('HOLD EMPTY', rx + 16, top + pad + 56);
+      ctx.fillText('HOLD EMPTY', rx + 16, y0 + 50);
       ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillText(s.cargoCap + ' tonnes available. Dock, then trade on F4.',
-                   rx + 16, top + pad + 78);
+      ctx.fillText(fitText(ctx, s.cargoCap + ' tonnes available. ' + (port ? 'Trade is on F4.' : 'Dock, then trade on F4.'), rw - 32),
+                   rx + 16, y0 + 70);
       ctx.restore();
       return;
     }
 
-    var rowH = 30, hy = top + pad + 46;
+    /* A LONG HOLD SCROLLS (2027-01-01). It said "+6 more — sell some to see
+     * the rest", and the arrows went on selecting, and Del ejecting, rows
+     * that were not on the page. */
+    var n = lines.length, per = Math.max(1, Math.floor((h - HOLD_TOP - 6) / HOLD_ROW)), over = n > per;
+    if (over) per = Math.max(1, Math.floor((h - HOLD_TOP - 20) / HOLD_ROW));
+    if (HOLD.sel !== G.invSel) {
+      HOLD.sel = G.invSel;
+      if (G.invSel < HOLD.pos) HOLD.pos = G.invSel;
+      if (G.invSel >= HOLD.pos + per) HOLD.pos = G.invSel - per + 1;
+    }
+    function scrollTo(p) { HOLD.pos = Math.max(0, Math.min(n - per, Math.round(p))); }
+    scrollTo(HOLD.pos);
 
-    /* Columns proportional to the space there is, not fixed offsets from
-     * the right edge. A narrow window put the tonnage column on top of the
-     * commodity name and pushed the eject buttons off the panel — the kind
-     * of thing no amount of passing tests will tell you. */
-    var btnW = Math.min(74, Math.max(52, rw * 0.11));
-    var btnX2 = rx + rw - btnW - 12;
-    var btnX1 = btnX2 - btnW - 8;
-    var showValue = btnX1 - (rx + 16) > 240;
-    var colTon = showValue ? rx + 16 + (btnX1 - rx - 16) * 0.55 : btnX1 - 16;
-    var colVal = btnX1 - 16;
+    /* Columns from the space there is, not fixed offsets from the right
+     * edge. A narrow window put the tonnage column on top of the commodity
+     * name and pushed the eject buttons off the panel — the kind of thing
+     * no amount of passing tests will tell you.
+     *
+     * The buttons are placed first and never give way. Then the name and the
+     * tonnes. Status goes first, to a small line under the name (only what
+     * is not free says so there), and worth after it: the totals below
+     * still have that. The status is LEFT-aligned with a lane of its own:
+     * right-aligned against a fraction of the panel it ran straight
+     * through the tonnage, "12 tfree to sell". */
+    var Sl = global.Slipspace;
+    function tankable(it) {
+      /* HYDROGEN IS FUEL (2026-10-24): skimmed into the hold, and into the
+       * jump tank when the pilot says so - this button, or Enter on this row. */
+      if (it.cid === 'hydrogen' && refuelFromHold && s.fuel < s.fuelCap - 0.01) return 'TO TANKS';
+      /* MILFUEL IS DRIVE FUEL TOO (2026-11-09): into the milfuel drive's
+       * own tank, sized to the ship, when a drive aboard burns it. */
+      if (it.cid === 'milfuel' && milFuelFromHold && Sl && Sl.milFuelCap(s) > 0 &&
+          Sl.milFuelOf(s) < Sl.milFuelCap(s) - 0.01) return 'TO DRIVE';
+      return null;
+    }
+    var small = rw < 500, btnW = small ? 56 : Math.min(74, Math.max(66, rw * 0.11)), bGap = small ? 6 : 8, bFont = small ? 10 : 11;
+    var right = rx + rw - 12 - (over ? 12 : 0);
+    var btnX2 = right - btnW, btnX1 = btnX2 - btnW - bGap, btnX0 = btnX1 - btnW - bGap;
+    var x0 = rx + 16, xr = (lines.some(function (l) { return tankable(l.it); }) ? btnX0 : btnX1) - bGap - 2, lane = xr - x0;
+    var showStat = lane >= 480, showWorth = lane >= 340;
+    var colTon = showStat ? x0 + Math.max(224, lane * 0.36) : showWorth ? xr - 128 : xr;
+    var colStat = colTon + 20, tonW = 0;
+    ctx.save();
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    function tons(it) { return it.tonnes.toFixed(it.tonnes < 1 ? 2 : 0) + ' t'; }
+    lines.forEach(function (l) { tonW = Math.max(tonW, ctx.measureText(tons(l.it)).width + 8); });
+    ctx.restore();
 
+    var hy = y0 + 42;
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = MFD_DIM;
-    ctx.fillText('COMMODITY', rx + 16, hy);
+    ctx.fillText('COMMODITY', x0, hy);
+    if (showStat) ctx.fillText('STATUS', colStat, hy);
     ctx.textAlign = 'right';
     ctx.fillText('TONNES', colTon, hy);
-    if (showValue) ctx.fillText(port ? 'VALUE HERE' : 'ABOARD', colVal, hy);
-    ctx.textAlign = 'left';
+    if (showWorth) ctx.fillText(port ? 'WORTH HERE' : 'BEST IN SYSTEM', xr, hy);
     ctx.restore();
 
-    var total = 0;
-    for (var i = 0; i < held.length; i++) {
-      var yy = hy + 12 + i * rowH;
-      if (yy + rowH > top + pad + holdH - 8) {
-        ctx.save();
-        ctx.font = 'bold 11px ui-monospace, monospace';
-        ctx.fillStyle = MFD_DIM;
-        ctx.fillText('+' + (held.length - i) + ' more — sell some to see the rest',
-                     rx + 16, top + pad + holdH - 12);
-        ctx.restore();
-        break;
-      }
-      var it = held[i];
-      var on = i === G.invSel;
-
-      ctx.save();
-      if (on) {
-        ctx.fillStyle = 'rgba(255,211,107,0.14)';
-        ctx.fillRect(rx + 8, yy, rw - 16, rowH - 4);
-      }
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillStyle = it.cid === 'waste' ? '#ffb86b' : (on ? MFD_HOT : MFD_INK);
-      ctx.fillText(clipText(it.name, 26), rx + 16, yy + 18);
-
-      /* FREIGHT SAYS SO IN THE MANIFEST. Contract cargo is not yours to
+    for (var k = 0; k < per && HOLD.pos + k < n; k++) (function (i, yy) {
+      var ln = lines[i], it = ln.it, on = i === G.invSel, tank = tankable(it);
+      /* FREIGHT SAYS SO ON ITS OWN ROW. Contract cargo is not yours to
        * sell, and the trade screen refuses it by name — but a refusal you
        * only meet by pressing the button is a rule the player learns at the
        * worst moment. This is where they are already looking. */
-      var bonded = global.Missions
-        ? global.Missions.bondedTonnes(G, it.cid) : 0;
-      if (bonded > 0) {
-        ctx.save();
-        ctx.font = 'bold 10px ui-monospace, monospace';
-        ctx.fillStyle = '#7fd6c0';
-        ctx.fillText(Math.min(bonded, it.tonnes).toFixed(0) + ' t under contract',
-                     rx + 16, yy + 27);
-        ctx.restore();
-      }
-
-      ctx.fillStyle = MFD_DIM;
-      ctx.textAlign = 'right';
-      ctx.fillText(it.tonnes.toFixed(it.tonnes < 1 ? 2 : 0) + ' t', colTon, yy + 18);
-
-      var worth = null;
-      if (port) {
-        var q = Eco.price(port, it.cid, G.t);
-        if (q && q.sell !== null) { worth = q.sell * it.tonnes; total += worth; }
-      }
-      if (showValue) {
-        ctx.fillStyle = worth !== null && worth < 0 ? '#ffb86b' : MFD_INK;
-        ctx.fillText(worth !== null ? fmtCredits(worth) : '—', colVal, yy + 18);
-      } else if (worth !== null) {
-        total += 0;   // already counted above; nothing more to draw
-      }
-      ctx.textAlign = 'left';
-      ctx.restore();
-
-      /* HYDROGEN IS FUEL (2026-10-24): skimmed into the hold, and into the
-       * jump tank when the pilot says so - this button, or Enter on this row. */
-      var canTank = it.cid === 'hydrogen' && refuelFromHold && G.ship.fuel < G.ship.fuelCap - 0.01;
-      /* MILFUEL IS DRIVE FUEL TOO (2026-11-09): into the milfuel drive's
-       * own tank, sized to the ship, when a drive aboard burns it. */
-      var Sl = global.Slipspace;
-      var canDrive = it.cid === 'milfuel' && milFuelFromHold && Sl && Sl.milFuelCap(G.ship) > 0 &&
-                     Sl.milFuelOf(G.ship) < Sl.milFuelCap(G.ship) - 0.01;
-      var btnX0 = btnX1 - btnW - 8;
-      hot(rx + 8, yy, Math.max(40, (canTank || canDrive ? btnX0 : btnX1) - rx - 12), rowH - 4, (function (n) {
-        return function () { G.invSel = n; };
-      })(i));
-      if (canTank) {
-        btn(ctx, btnX0, yy + 2, btnW, rowH - 8, 'TO TANKS',
-            (function (n) { return function () { G.invSel = n; refuelFromHold(); }; })(i),
-            { font: 11 });
-      }
-      if (canDrive) {
-        btn(ctx, btnX0, yy + 2, btnW, rowH - 8, 'TO DRIVE',
-            (function (n) { return function () { G.invSel = n; milFuelFromHold(); }; })(i),
-            { font: 11 });
-      }
-
-      /* The two buttons, right where the cargo is. */
-      btn(ctx, btnX1, yy + 2, btnW, rowH - 8, 'EJECT 1t',
-          (function (item, n) {
-            return function () { G.invSel = n; jettison(item.cid, 1); };
-          })(it, i), { hot: true, font: 11 });
-      btn(ctx, btnX2, yy + 2, btnW, rowH - 8, 'EJECT ALL',
-          (function (item, n) {
-            return function () { G.invSel = n; jettison(item.cid, Infinity); };
-          })(it, i), { hot: true, font: 11 });
-    }
-
-    if (port && total) {
+      var under = !showStat && !ln.free;
       ctx.save();
+      if (on) {
+        ctx.fillStyle = 'rgba(255,211,107,0.14)';
+        ctx.fillRect(rx + 8, yy, right - rx - 4, HOLD_ROW - 4);
+      }
       ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillStyle = MFD_HOT;
+      ctx.fillStyle = it.cid === 'waste' ? '#ffb86b' : (on ? MFD_HOT : MFD_INK);
+      ctx.fillText(fitText(ctx, it.name, colTon - tonW - x0), x0, yy + (under ? 13 : 18));
       ctx.textAlign = 'right';
-      ctx.fillText('hold worth ' + fmtCredits(total) + ' here', rx + rw - 16,
-                   top + pad + holdH - 12);
+      ctx.fillStyle = MFD_DIM;
+      ctx.fillText(tons(it), colTon, yy + 18);
+      if (showWorth) {
+        ctx.font = 'bold 12px ui-monospace, monospace';
+        ctx.fillStyle = ln.worth !== null && ln.worth < 0 ? '#ffb86b' : MFD_INK;
+        ctx.fillText(ln.worth !== null ? fmtCredits(ln.worth) : '—', xr, yy + (ln.where ? 12 : 18));
+        if (ln.where) {
+          ctx.font = 'bold 10px ui-monospace, monospace';
+          ctx.fillStyle = MFD_DIM;
+          ctx.fillText(fitText(ctx, ln.where, xr - (showStat ? colStat + 116 : colTon + 8)), xr, yy + 23);
+        }
+      }
       ctx.textAlign = 'left';
+      if (showStat || under) {
+        ctx.font = 'bold ' + (under ? 10 : 11) + 'px ui-monospace, monospace';
+        ctx.fillStyle = ln.ink;
+        ctx.fillText(ln.status, under ? x0 : colStat, yy + (under ? 24 : 18));
+      }
       ctx.restore();
+
+      hot(rx + 8, yy, (tank ? btnX0 : btnX1) - rx - 12, HOLD_ROW - 4, function () { G.invSel = i; });
+      if (tank) {
+        btn(ctx, btnX0, yy + 2, btnW, HOLD_ROW - 8, tank, function () {
+          G.invSel = i;
+          if (it.cid === 'hydrogen') refuelFromHold(); else milFuelFromHold();
+        }, { font: bFont });
+      }
+      /* The two buttons, right where the cargo is. */
+      btn(ctx, btnX1, yy + 2, btnW, HOLD_ROW - 8, 'EJECT 1t',
+          function () { G.invSel = i; jettison(it.cid, 1); }, { hot: true, font: bFont });
+      btn(ctx, btnX2, yy + 2, btnW, HOLD_ROW - 8, 'EJECT ALL',
+          function () { G.invSel = i; jettison(it.cid, Infinity); }, { hot: true, font: bFont });
+    })(HOLD.pos + k, y0 + HOLD_TOP - 4 + k * HOLD_ROW);
+
+    if (!over) return;
+    drawScrollbar(ctx, rx + rw - 14, y0 + HOLD_TOP - 4, 8, per * HOLD_ROW - 4, n, per, HOLD.pos, scrollTo);
+    setScrollRegion(rx, y0, rw, h, function (d) { scrollTo(HOLD.pos + d); });
+    ctx.save();
+    ctx.font = 'bold 11px ui-monospace, monospace';
+    ctx.fillStyle = MFD_DIM;
+    ctx.fillText((HOLD.pos + 1) + '–' + (HOLD.pos + per) + ' of ' + n + '   ·   ↑↓ or the wheel', x0, y0 + h - 9);
+    ctx.restore();
+  }
+
+  /* What the lower panel has to say, measured before it is drawn so that the
+   * hold can have what is left. The contract due soonest is first, since a
+   * short window may not show the last. */
+  function obligations(ctx, rw, lines, port) {
+    var s = G.ship, used = 0, total = 0, contraT = 0;
+    lines.forEach(function (l) {
+      used += l.it.tonnes;
+      if (l.illegal) contraT += l.it.tonnes;
+      else if (l.worth !== null) total += l.worth;
+    });
+    var out = { list: (G.missions || []).filter(Boolean).sort(function (a, b) { return a.deadline - b.deadline; }) };
+    out.totals = [
+      ['Hold', used.toFixed(used > 0 && used < 1 ? 2 : 0) + ' / ' + s.cargoCap + ' t'],
+      ['Credits', fmtCredits(s.credits)],
+      [port ? 'Worth here' : 'Best in system', fmtCredits(total)]
+    ];
+    if (contraT > 0) out.totals.push(['Contraband aboard', contraT.toFixed(contraT < 1 ? 2 : 0) + ' t', true]);
+    /* A LIEN IS NEWS. Every sale is about to be shaved by 20% and the
+     * player is entitled to know that before they wonder why the arithmetic
+     * is wrong. */
+    var owedLien = Combat.lienOwed(G);
+    if (owedLien > 0) out.totals.push(['LIEN', fmtCredits(owedLien) + ' owed', true]);
+    /* Beside the contracts where there is room, and under them if not. */
+    out.side = rw >= 520;
+    out.totW = out.side ? Math.min(320, Math.max(230, rw * 0.36)) : rw;
+    out.conW = out.side ? rw - out.totW : rw;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    out.none = out.list.length ? [] : wrapPx(ctx, 'No contracts signed.' + (lines.length ? ' Everything aboard is yours.' : ''), out.conW - 32);
+    ctx.restore();
+    var conH = out.list.length ? out.list.length * 34 : out.none.length * 18, totH = out.totals.length * 18;
+    out.totH = totH;
+    out.h = 36 + (out.side ? Math.max(conH, totH) : conH + 8 + totH);
+    return out;
+  }
+
+  function drawObligations(ctx, x, y, w, h, o) {
+    panelBox(ctx, x, y, w, h, 'WHAT IS SPOKEN FOR');
+    var foot = o.side ? y + h - 4 : y + h - 10 - o.totH, cy = y + 42, cr = x + o.conW - 16;
+    ctx.save();
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillStyle = MFD_DIM;
+    o.none.forEach(function (l, i) { ctx.fillText(l, x + 16, cy + i * 18); });
+    var fits = Math.floor((foot - (y + 30)) / 34), list = o.list;
+    /* Not all of them: the last place says how many, and where they are. */
+    var n = list.length <= fits ? list.length : Math.max(0, Math.floor((foot - (y + 30) - 18) / 34));
+    for (var c = 0; c < n; c++) {
+      var m = list[c], left = m.deadline - G.t, late = left <= 0, good = Eco.BY_ID[m.cid];
+      var when = late ? 'OVERDUE' : fmtTime(left) + ' left', pays = fmtCredits(m.pay || 0);
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      var whenW = ctx.measureText(when).width, paysW = ctx.measureText(pays).width;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = late ? '#ff8a76' : (left < 86400 ? '#ffd36b' : MFD_DIM);
+      ctx.fillText(when, cr, cy);
+      ctx.fillStyle = MFD_DIM;
+      ctx.fillText(pays, cr, cy + 14);
+      ctx.textAlign = 'left';
+      var dst = m.toPortId && G.sys.byId[m.toPortId] ? G.sys.byId[m.toPortId].name : (m.toName || '—');
+      ctx.fillText(fitText(ctx, 'to ' + dst, cr - x - 28 - paysW), x + 16, cy + 14);
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.fillStyle = late ? '#ff8a76' : MFD_INK;
+      /* A passage or a survey carries no tonnes ("0 t —", the manifest
+       * page said of both): it goes by its own headline. */
+      ctx.fillText(fitText(ctx, m.tonnes > 0 && m.cid ? m.tonnes + ' t ' + (good ? good.name : m.cid) : (m.text || 'contract'),
+                           cr - x - 28 - whenW), x + 16, cy);
+      cy += 34;
     }
+    if (n < list.length) {
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = MFD_DIM;
+      ctx.fillText('+' + (list.length - n) + ' more on F7', x + 16, cy);
+    }
+
+    var tx = x + w - o.totW + 16, ty = o.side ? y + 42 : foot + 16;
+    ctx.strokeStyle = 'rgba(74,151,176,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    if (o.side) { ctx.moveTo(tx - 16, y + 28); ctx.lineTo(tx - 16, y + h - 8); }
+    else { ctx.moveTo(x + 10, foot + 1); ctx.lineTo(x + w - 10, foot + 1); }
+    ctx.stroke();
+    if (o.side) {
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillStyle = '#b4f0ff';
+      ctx.fillText('TOTALS', tx, y + 18);
+    }
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    o.totals.forEach(function (l, i) {
+      ctx.fillStyle = l[2] ? '#ff8a76' : MFD_DIM;
+      ctx.fillText(l[0], tx, ty + i * 18);
+      ctx.textAlign = 'right';
+      if (!l[2]) ctx.fillStyle = MFD_INK;
+      ctx.fillText(l[1], x + w - 16, ty + i * 18);
+      ctx.textAlign = 'left';
+    });
+    ctx.restore();
   }
 
   /* --- the yard ----------------------------------------------------------
@@ -9556,228 +9825,6 @@
                    ' of everyone else\'s time.', px + 286, by + 24);
       ctx.restore();
     }
-  }
-
-  /* --- F10: the manifest --------------------------------------------------
-   * What you are carrying, who it belongs to, and what it is worth — the
-   * three questions a hold raises, which until now were answered on three
-   * different screens or not at all.
-   *
-   * It is not a second inventory. F5 lists the hold and lets you throw
-   * things out of it; this page is about the CARGO'S OBLIGATIONS. Which
-   * tonnes are spoken for by a contract and must not be sold, which tonnes
-   * are illegal to be carrying at all, and where in this system the rest of
-   * it is worth the most. Selling contract freight by accident and finding
-   * out at the deadline is the specific mistake this exists to prevent. */
-  function bestMarketFor(cid) {
-    var sys = G.sys;
-    if (!sys || !sys.bodies) return null;
-    var best = null;
-    for (var i = 0; i < sys.bodies.length; i++) {
-      var b = sys.bodies[i];
-      if (!b.market || !shown(b)) continue;
-      var q = Eco.price(b, cid, G.t);
-      if (!q || q.sell === null) continue;
-      if (!best || q.sell > best.sell) best = { sell: q.sell, port: b };
-    }
-    return best;
-  }
-
-  /* Tonnes of each commodity that a signed contract is expecting to see
-   * delivered. Keyed by commodity, because two hauls of grain are four
-   * tonnes of grain you cannot touch, not two separate piles. */
-  function committedTonnes() {
-    var out = {}, list = G.missions || [];
-    for (var i = 0; i < list.length; i++) {
-      var m = list[i];
-      if (!m || !m.cid || !(m.tonnes > 0)) continue;
-      out[m.cid] = (out[m.cid] || 0) + m.tonnes;
-    }
-    return out;
-  }
-
-  function drawManifestScreen(ctx, w, bottom) {
-    var s = G.ship;
-    var port = s.docked ? G.sys.byId[s.docked] : null;
-    var top = modeFrame(ctx, w, bottom, 'CARGO MANIFEST',
-                        port ? 'F4 trade   ·   F5 to jettison'
-                             : 'best prices are in this system only');
-    var pad = 14;
-    var colH = bottom - top - pad * 2;
-    var leftW = Math.min(620, w * 0.55);
-    var held = heldCargo();
-    var owed = committedTonnes();
-
-    /* --- the hold, left --- */
-    panelBox(ctx, pad, top + pad, leftW, colH, 'HOLD MANIFEST');
-
-    /* Four columns, and the status one is LEFT-aligned with a lane of its
-     * own. Right-aligning it against a fraction of the panel put "free to
-     * sell" straight through the tonnage — "12 tfree to sell" — and welded
-     * the two headers into "STATUSBEST IN SYSTEM". Tests cannot see either;
-     * only looking at it can. */
-    var cName = pad + 16;
-    var cTon = pad + leftW * 0.45;          // right-aligned
-    var cStat = pad + leftW * 0.49;         // left-aligned, its own lane
-    var cVal = pad + leftW - 16;            // right-aligned
-    /* Clipped to the lane it has, in characters, at the width this font
-     * actually measures rather than the width I assumed: "Structural
-     * alloys" ran straight into the tonnage at 12px because 8.4 px/char is
-     * not 7.2. Derived, so a narrower panel clips harder on its own. */
-    var nameChars = Math.max(6, Math.floor((cTon - cName - 34) / 9.24));
-
-    var hy = top + pad + 46;
-    ctx.save();
-    ctx.font = 'bold 11px ui-monospace, monospace';
-    ctx.fillStyle = MFD_DIM;
-    ctx.fillText('COMMODITY', cName, hy);
-    ctx.fillText('STATUS', cStat, hy);
-    ctx.textAlign = 'right';
-    ctx.fillText('TONNES', cTon, hy);
-    ctx.fillText(port ? 'VALUE HERE' : 'BEST HERE', cVal, hy);
-    ctx.textAlign = 'left';
-    ctx.restore();
-
-    /* Tall enough for the second line every row can carry — the port whose
-     * price is being quoted. A variable row height meant a row with a port
-     * name pushed the one under it and the list stopped lining up. */
-    var rowH = 32, total = 0, contraT = 0, y = hy + 10;
-    if (!held.length) {
-      ctx.save();
-      ctx.font = 'bold 14px ui-monospace, monospace';
-      ctx.fillStyle = MFD_DIM;
-      ctx.fillText('HOLD EMPTY', pad + 16, y + 20);
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillText(s.cargoCap + ' tonnes available.', pad + 16, y + 40);
-      ctx.restore();
-    }
-    for (var i = 0; i < held.length; i++) {
-      if (y + rowH > top + pad + colH - 10) {
-        ctx.save();
-        ctx.font = 'bold 11px ui-monospace, monospace';
-        ctx.fillStyle = MFD_DIM;
-        ctx.fillText('+' + (held.length - i) + ' more', pad + 16,
-                     top + pad + colH - 14);
-        ctx.restore();
-        break;
-      }
-      var it = held[i];
-      var row = Eco.BY_ID[it.cid];
-      var illegal = !!(row && row.contraband);
-      var due = owed[it.cid] || 0;
-      if (illegal) contraT += it.tonnes;
-
-      /* The status word is the whole point of the page, so it is the only
-       * thing on the row allowed a colour of its own. */
-      var status = 'free to sell', ink = MFD_DIM;
-      if (illegal) { status = 'CONTRABAND'; ink = '#ff8a76'; }
-      else if (due >= it.tonnes) { status = 'CONTRACT'; ink = '#ffd36b'; }
-      else if (due > 0) { status = due + ' t on contract'; ink = '#ffd36b'; }
-
-      var mk = port ? Eco.price(port, it.cid, G.t) : null;
-      var worth = null, where = null;
-      if (mk && mk.sell !== null) worth = mk.sell * it.tonnes;
-      else if (!port) {
-        var b2 = bestMarketFor(it.cid);
-        if (b2) { worth = b2.sell * it.tonnes; where = b2.port.name; }
-      }
-      if (worth !== null && !illegal) total += worth;
-
-      ctx.save();
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillStyle = it.cid === 'waste' ? '#ffb86b' : MFD_INK;
-      ctx.fillText(clipText(it.name, nameChars), cName, y + 15);
-      ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillStyle = ink;
-      ctx.fillText(status, cStat, y + 15);
-      ctx.textAlign = 'right';
-      ctx.font = 'bold 13px ui-monospace, monospace';
-      ctx.fillStyle = MFD_INK;
-      ctx.fillText(it.tonnes.toFixed(it.tonnes < 1 ? 2 : 0) + ' t', cTon, y + 15);
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillText(worth !== null ? fmtCredits(worth) : '—', cVal, y + 15);
-      if (where) {
-        ctx.font = 'bold 10px ui-monospace, monospace';
-        ctx.fillStyle = MFD_DIM;
-        ctx.fillText(clipText(where, 20), cVal, y + 26);
-      }
-      ctx.textAlign = 'left';
-      ctx.restore();
-      y += rowH;
-    }
-
-    /* --- contracts and the totals, right --- */
-    var rx = pad * 2 + leftW, rw = w - rx - pad;
-    var conH = colH * 0.62;
-    panelBox(ctx, rx, top + pad, rw, conH, 'WHAT IS SPOKEN FOR');
-
-    var list = G.missions || [];
-    var cy2 = top + pad + 46;
-    if (!list.length) {
-      ctx.save();
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillStyle = MFD_DIM;
-      /* Clipped to the panel it is drawn in, in characters, because this
-       * panel is whatever the window leaves it and the sentence is not. */
-      ctx.fillText(clipText('No contracts signed. Everything aboard is yours.',
-                            Math.max(8, Math.floor((rw - 32) / 6.71))),
-                   rx + 16, cy2 + 6);
-      ctx.restore();
-    }
-    for (var c = 0; c < list.length; c++) {
-      if (cy2 + 34 > top + pad + conH - 8) break;
-      var m = list[c];
-      var left = m.deadline - G.t;
-      var late = left <= 0;
-      ctx.save();
-      ctx.font = 'bold 12px ui-monospace, monospace';
-      ctx.fillStyle = late ? '#ff8a76' : MFD_INK;
-      ctx.fillText(clipText((m.tonnes || 0) + ' t ' + (m.cid || '—'), 26),
-                   rx + 16, cy2 + 6);
-      ctx.font = 'bold 11px ui-monospace, monospace';
-      ctx.fillStyle = MFD_DIM;
-      var dst = m.to && G.sys.byId[m.to] ? G.sys.byId[m.to].name : (m.toName || '—');
-      ctx.fillText(clipText('to ' + dst, 30), rx + 16, cy2 + 20);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = late ? '#ff8a76' : (left < 86400 ? '#ffd36b' : MFD_DIM);
-      ctx.fillText(late ? 'OVERDUE' : fmtTime(left) + ' left', rx + rw - 16, cy2 + 6);
-      ctx.fillStyle = MFD_DIM;
-      ctx.fillText(fmtCredits(m.pay || 0), rx + rw - 16, cy2 + 20);
-      ctx.textAlign = 'left';
-      ctx.restore();
-      cy2 += 34;
-    }
-
-    var sy2 = top + pad + conH + pad;
-    var sh = top + pad + colH - sy2;
-    panelBox(ctx, rx, sy2, rw, sh, 'TOTALS');
-    var used = 0;
-    for (var u = 0; u < held.length; u++) used += held[u].tonnes;
-    var lines = [
-      ['Hold', used.toFixed(used < 1 ? 2 : 0) + ' / ' + s.cargoCap + ' t'],
-      ['Credits', fmtCredits(s.credits)],
-      [port ? 'Worth here' : 'Best in system', fmtCredits(total)]
-    ];
-    if (contraT > 0) lines.push(['Contraband aboard', contraT.toFixed(0) + ' t']);
-    /* A LIEN IS NEWS. Every sale on this screen is about to be shaved by
-     * 20% and the player is entitled to know that before they wonder why
-     * the arithmetic is wrong. */
-    var owedLien = Combat.lienOwed(G);
-    if (owedLien > 0) lines.push(['LIEN', fmtCredits(owedLien) + ' owed']);
-    ctx.save();
-    ctx.font = 'bold 12px ui-monospace, monospace';
-    for (var L = 0; L < lines.length; L++) {
-      var ly = sy2 + 46 + L * 18;
-      if (ly > sy2 + sh - 8) break;
-      var warn = lines[L][0] === 'Contraband aboard' || lines[L][0] === 'LIEN';
-      ctx.fillStyle = warn ? '#ff8a76' : MFD_DIM;
-      ctx.fillText(lines[L][0], rx + 16, ly);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = warn ? '#ff8a76' : MFD_INK;
-      ctx.fillText(lines[L][1], rx + rw - 16, ly);
-      ctx.textAlign = 'left';
-    }
-    ctx.restore();
   }
 
   /* The framed box every panel on these pages is drawn inside. Was copied
@@ -14482,7 +14529,6 @@
       case 'galaxy':     drawGalaxyScreen(ctx, w, bottom); return true;
       case 'missions':   drawMissionScreen(ctx, w, bottom); return true;
       case 'jump':       drawJumpScreen(ctx, w, bottom); return true;
-      case 'manifest':   drawManifestScreen(ctx, w, bottom); return true;
       case 'panels':     drawPanelsScreen(ctx, w, bottom); return true;
       case 'node':       drawNodeScreen(ctx, w, bottom); return true;
       case 'scanner':    drawScannerScreen(ctx, w, bottom); return true;

@@ -12,6 +12,9 @@
  *   - Screens.SHIP_TABS is the one order: the strip, Tab, Shift+Tab, hints;
  *   - WEAPONS is the guns board and the ordnance panel on one tab, with the
  *     torpedo keys, and Delete there throws nothing out of the hold;
+ *   - and it reads as one page: two titled boards, like things in like type;
+ *   - the hold has what the cargo manifest had, and the eject buttons never
+ *     give way to it;
  *   - the launch guard falls shut on every way off that tab;
  *   - the panel picker is a page opened from Options, and Esc goes back.
  */
@@ -25,7 +28,7 @@ function ok(n, c, d) {
 }
 H.boxes = true;
 var screenDraw = Sc.draw, shownId = null, fellBack = false;
-Sc.draw = function (c, w, b, id) { shownId = id; var r = screenDraw.apply(this, arguments); if (!r) fellBack = true; return r; };
+Sc.draw = function (c, w, b, id) { shownId = id; H.zone = 'ship'; var r; try { r = screenDraw.apply(this, arguments); } finally { H.zone = null; } if (!r) fellBack = true; return r; };
 H.start(); G.tutorial = null;
 for (var i = 0; i < 4; i++) H.frame(200);
 
@@ -142,7 +145,11 @@ function at(re) { return (H.textBoxes || []).filter(function (b) { return re.tes
   if (!g || !r) return;
   ok(tag + (d[2] ? ': side by side' : ': one above the other'), d[2] ? r.x0 > at(/^GROUP B$/).x1 : r.y0 > at(/hull heat/).y1, Math.round(g.x0) + ',' + Math.round(g.y0) + ' and ' + Math.round(r.x0) + ',' + Math.round(r.y0));
   ok(tag + ': nothing runs off the window', H.textBoxes.every(function (b) { return b.x1 <= d[0] + 0.5; }), H.textBoxes.filter(function (b) { return b.x1 > d[0]; }).map(function (b) { return b.s; }).join(' | '));
-  ok(tag + ': the racks stay left of NOSE', H.textBoxes.filter(function (b) { return /^(LOADED| {8})/.test(b.s); }).every(function (b) { return b.x1 < n.x0; }));
+/* (Each charge's name whole and how many, whichever way the row is set:
+   * in a narrow column the count was what the ellipsis took.) */
+  var rk = H.textBoxes.filter(function (b) { return b.x0 >= r.x0 - 2 && b.x0 < n.x0 - 20 && b.y0 > r.y1 && /ROCK (TORPEDO|CHARGE)|LOADED|aboard|  x\d/.test(b.s); }), rs = rk.map(function (b) { return b.s; }).join(' / ');
+  ok(tag + ': both charges by name, with how many, and which is loaded', /GUILD ROCK TORPEDO/.test(rs) && /UNREGISTERED ROCK CHARGE/.test(rs) && /x2|2 aboard/.test(rs) && /x1|1 aboard/.test(rs) && /LOADED/.test(rs), rs);
+  ok(tag + ': the racks stay left of NOSE', rk.length >= 2 && rk.every(function (b) { return b.x1 < n.x0; }));
 });
 size(1600, 900);
 var launched = 0, launch0 = Combat.launchTorpedo;
@@ -161,6 +168,38 @@ delete G.ship.cargo.water;
 G.analyser = { via: 'terminal' }; var cov = G.torpCover; key('c');
 ok('and the analyser over the page keeps its keys from it', G.torpCover === cov); G.analyser = null;
 
+console.log('--- WEAPONS is one page ---');
+var inked = function (re) { return (H.textBoxes || []).filter(function (b) { return b.zone === 'ship' && re.test(b.s); }); };
+var gunsWere = JSON.stringify(G.ship.fit), hullWas = G.ship.hullId;
+[[1600, 900], [1280, 720], [900, 600], [760, 640]].forEach(function (d) {
+  cockpit(); size(d[0], d[1]); G.openShipTab('weapons'); H.frame(16);
+  var tag = d.join('x'), gt = inked(/^GUNS$/)[0], ot = inked(/^ORDNANCE$/)[0];
+  ok(tag + ': each half has its title', !!gt && !!ot && inked(/^GUNS$/).length === 1 && inked(/^ORDNANCE$/).length === 1);
+  if (!gt || !ot) return;
+  ok(tag + ': in the same type', gt.px === ot.px, gt.px + ' and ' + ot.px);
+  var heads = ['GROUP A', 'GROUP B', 'ROCK CHARGE RACKS', 'NOSE', 'LAUNCH'].map(function (x) { return inked(new RegExp('^' + x + '$'))[0]; });
+  ok(tag + ': the headings under them too', heads.every(function (b) { return b && b.px === 12; }), heads.map(function (b) { return b && b.px; }).join(' '));
+  var gun = inked(/accelerator|laser|cannon|^— empty/)[0], rack = inked(/GUILD ROCK TORPEDO/)[0];
+  ok(tag + ': a gun and a charge are the same size', !!gun && !!rack && gun.px === rack.px, gun && rack && gun.px + ' and ' + rack.px);
+  ok(tag + ': nothing on it is under 11 px or over 13', inked(/./).filter(function (b) { return b.y0 > 84; }).every(function (b) { return b.px >= 11 && b.px <= 13; }),
+     inked(/./).filter(function (b) { return b.y0 > 84 && (b.px < 11 || b.px > 13); }).map(function (b) { return b.s + ' ' + b.px; }).join(' | '));
+  var sw = G.hotspots.filter(function (h) { return h.hint === 'guard'; })[0];
+  ok(tag + ': and the two reach from one side of the window to the other', gt.x0 < 30 && !!sw && sw.x + sw.w > d[0] - 60, sw && Math.round(sw.x + sw.w) + ' of ' + d[0]);
+});
+/* A ten-gun hull: every hardpoint has a row, at the smallest window too. */
+G.ship.hullId = 'carrier'; G.ship.fit = {};
+Combat.slotKeys(G.ship).forEach(function (k) { if (Combat.slotType(k) === 'hardpoint') G.ship.fit[k] = 'pulse'; });
+[[1600, 900], [1280, 720], [900, 600], [760, 640]].forEach(function (d) {
+  size(d[0], d[1]); G.openShipTab('weapons'); H.frame(16);
+  ok(d.join('x') + ': ten hardpoints, ten rows, and no "more on F5" on F5', G.hotspots.filter(function (h) { return h.hint === 'fire group'; }).length === 10 && inked(/more on F5|F5 reassigns|taller/).length === 0,
+     G.hotspots.filter(function (h) { return h.hint === 'fire group'; }).length);
+});
+var spot = G.hotspots.filter(function (h) { return h.hint === 'fire group'; })[0], key0 = Combat.slotKeys(G.ship).filter(function (k) { return Combat.slotType(k) === 'hardpoint'; })[0];
+var was = Combat.groupOf(G.ship, key0); if (spot) spot.fn();
+ok('a click on a gun moves it to the other group', Combat.groupOf(G.ship, key0) !== was, was + ' then ' + Combat.groupOf(G.ship, key0));
+if (spot) spot.fn();
+G.ship.hullId = hullWas; G.ship.fit = JSON.parse(gunsWere); Sim.refreshShip(G.ship); size(1600, 900);
+
 console.log('--- the guard falls shut on every way off it ---');
 function lifted() { cockpit(); G.openShipTab('weapons'); H.frame(16); G.torpCover = false; key('c'); if (!G.torpCover) ok('(the guard was up)', false); }
 [['Tab', function () { key('Tab'); }], ['Shift+Tab', function () { key('Tab', { shift: true }); }],
@@ -174,6 +213,85 @@ G.torpCover = true; G.torpGuard = { at: G.t, until: G.t + 6 }; H.frame(16);
 ok('a guard a mount key lifted keeps its own clock', G.torpCover === true); G.torpCover = false; G.torpGuard = null;
 Combat.launchTorpedo = launch0;
 G.ship.racks = rackWas; Combat.syncRacks(G.ship);
+
+console.log('--- the hold says what the manifest said ---');
+/* The game clears an expired contract the moment it next looks, so the
+ * list under test is put back before each drawing. */
+var CONTRACTS = null, drawWas = Sc.draw, Eco = global.Economy;
+Sc.draw = function () { if (CONTRACTS) G.missions = CONTRACTS.slice(); return drawWas.apply(this, arguments); };
+var cargoWas = G.ship.cargo, fuelWas = G.ship.fuel, missionsWas = G.missions;
+function load(c) { G.ship.cargo = c; G.invSel = 0; Sim.refreshShip(G.ship); }
+function contracts() {
+  return [{ id: 'c1', type: 'haul', cid: 'grain', tonnes: 8, toName: 'Farthing', pay: 900, deadline: G.t + 3 * 86400, text: 'Grain for Farthing' },
+          { id: 'c2', type: 'haul', cid: 'alloys', tonnes: 20, toName: 'Anchor Yard', pay: 4000, deadline: G.t - 50, text: 'Alloys' },
+          { id: 'c3', type: 'passage', cid: null, tonnes: 0, souls: 3, toName: 'Mirven', pay: 700, deadline: G.t + 9 * 86400, text: 'Passage for 3 to Mirven' }];
+}
+function rowOf(name) { var n = inked(new RegExp('^' + name + '$'))[0]; return n ? H.textBoxes.filter(function (b) { return b.zone === 'ship' && b !== n && b.x0 > n.x1 && Math.abs(b.y0 - n.y0) < 14; }).map(function (b) { return b.s; }) : []; }
+fly(); load({ grain: 12, alloys: 20, narcotics: 2, water: 5, hydrogen: 1 }); G.ship.fuel = 0; CONTRACTS = contracts();
+size(1600, 900); cockpit(); G.openShipTab('status'); H.frame(16);
+ok('free cargo says so', rowOf('Water').indexOf('free to sell') >= 0, rowOf('Water').join(' | '));
+ok('a cargo all on contract is CONTRACT', rowOf('Structural alloys').indexOf('CONTRACT') >= 0, rowOf('Structural alloys').join(' | '));
+ok('one partly so says how much', rowOf('Grain').indexOf('8 t on contract') >= 0, rowOf('Grain').join(' | '));
+ok('contraband is CONTRABAND', rowOf('Narcotics').indexOf('CONTRABAND') >= 0, rowOf('Narcotics').join(' | '));
+function best(cid) {
+  return G.sys.bodies.filter(function (b) { return b.market && !(b.hidden && !b.found); }).map(function (b) { var q = Eco.price(b, cid, G.t); return q && q.sell !== null ? { s: q.sell, n: b.name } : null; })
+    .filter(Boolean).sort(function (a, b) { return b.s - a.s; })[0];
+}
+var bw = best('water');
+ok('under way the worth is the best in the system, and where', !!bw && rowOf('Water').indexOf(bw.n) >= 0, bw && bw.n + ': ' + rowOf('Water').join(' | '));
+ok('under it, what is spoken for', inked(/^WHAT IS SPOKEN FOR$/).length === 1 && inked(/^8 t Grain$/).length === 1 && inked(/^to Farthing$/).length === 1);
+var late = inked(/^OVERDUE$/)[0], lateName = inked(/^20 t Structural alloys$/)[0];
+ok('a late one is red, and first', !!late && !!lateName && late.ink === '#ff8a76' && lateName.ink === '#ff8a76' && lateName.y0 < inked(/^8 t Grain$/)[0].y0);
+ok('one in time says how long is left', inked(/ left$/).length === 2, inked(/ left$/).map(function (b) { return b.s; }).join(' | '));
+ok('and a passage goes by its name, not by no tonnes of nothing', inked(/^Passage for 3/).length === 1 && inked(/^0 t/).length === 0);
+function total(re) { var l = inked(re)[0]; return l ? H.textBoxes.filter(function (b) { return b.zone === 'ship' && b.x0 > l.x1 && Math.abs(b.y0 - l.y0) < 2; }).map(function (b) { return b.s; })[0] : null; }
+/* The sum of what the rows say, the contraband's row left out of it. */
+var sum = 0; ['grain', 'alloys', 'water', 'hydrogen'].forEach(function (c) { var b = best(c); if (b) sum += b.s * G.ship.cargo[c]; });
+var said = Number(String(total(/^Best in system$/)).replace(/[^0-9.]/g, ''));
+ok('the totals: tonnes, credits, worth without the contraband, and the contraband', /^40 \//.test(total(/^Hold$/) || '') && !!total(/^Credits$/) && Math.abs(said - sum) < 2 && total(/^Contraband aboard$/) === '2 t',
+   [total(/^Hold$/), total(/^Credits$/), total(/^Best in system$/), Math.round(sum), total(/^Contraband aboard$/)].join(' | '));
+dock(); G.openShipTab('status'); H.frame(16);
+var here = Eco.price(home, 'water', G.t);
+ok('in dock it is what this port pays', inked(/^WORTH HERE$/).length === 1 && !!total(/^Worth here$/) && (here && here.sell !== null ? rowOf('Water').length > 3 : rowOf('Water').indexOf('—') >= 0), rowOf('Water').join(' | '));
+fly();
+
+[[1600, 900], [1280, 720], [900, 600], [760, 640]].forEach(function (d) {
+  ['flying', 'docked'].forEach(function (st) {
+    if (st === 'docked') dock(); else fly();
+    G.ship.fuel = 0; load({ grain: 12, alloys: 20, narcotics: 2, waste: 5, hydrogen: 1, parcel: 1, medicine: 3 }); size(d[0], d[1]); G.openShipTab('status'); H.frame(16);
+    var tag = d.join('x') + ' ' + st, ej = G.hotspots.filter(function (h) { return /^EJECT/.test(h.hint); }), words = inked(/^EJECT ALL$/);
+    ok(tag + ': eject buttons, whole and in the window', ej.length >= 8 && ej.length === 2 * words.length && ej.every(function (h) { return h.x + h.w <= d[0] && h.w >= (h.hint.length * 6); }), ej.length);
+    ok(tag + ': TO TANKS is on the hydrogen row', (function () { var t; for (var q = 0; q < 7; q++) { G.invSel = q; H.frame(16); t = t || G.hotspots.some(function (h) { return h.hint === 'TO TANKS'; }); } G.invSel = 0; H.frame(16); return t; })());
+    ok(tag + ': what is on contract is said, if only under the name', inked(/^(CONTRACT|8 t on contract)$/).length === 2, inked(/CONTRACT|on contract/).map(function (b) { return b.s; }).join(' | '));
+    ok(tag + ': and the totals are all there', !!total(/^Hold$/) && !!total(/^Credits$/) && !!total(/^(Worth here|Best in system)$/) && !!total(/^Contraband aboard$/));
+  });
+});
+
+/* A hold longer than the window. */
+fly(); size(900, 600); var many = {}; Object.keys(Eco.BY_ID).slice(0, 20).forEach(function (k, n) { many[k] = 30 - n; }); load(many); G.openShipTab('status'); H.frame(16);
+var NAMES = Object.keys(many).map(function (k) { return { n: Eco.BY_ID[k].name, t: many[k] }; }).sort(function (a, b) { return b.t - a.t; }).map(function (x) { return x.n; });
+function showing(n) { return (H.textBoxes || []).some(function (b) { return b.zone === 'ship' && b.s === n && b.y1 < 560; }); }
+ok('a long hold says which of how many', inked(/^1–\d+ of 20/).length === 1, inked(/ of 20/).map(function (b) { return b.s; }).join());
+ok('and shows its first', showing(NAMES[0]) && !showing(NAMES[19]));
+for (i = 0; i < 19; i++) key('ArrowDown');
+H.frame(16); ok('the arrows bring the last into view', G.invSel === 19 && showing(NAMES[19]) && !showing(NAMES[0]));
+var ejAll = G.hotspots.filter(function (h) { return h.hint === 'EJECT 1t'; }).pop(), lastId = Object.keys(many)[19], had = G.ship.cargo[lastId];
+ejAll.fn(); ok('and its button is that row\'s', G.ship.cargo[lastId] === had - 1, had + ' then ' + G.ship.cargo[lastId]);
+H.frame(16); var overRow = G.hotspots.filter(function (h) { return h.hint === 'EJECT 1t'; })[0];
+for (i = 0; i < 20; i++) { Sc.wheelAt(overRow.x - 60, overRow.y, -1); H.frame(16); }
+ok('the wheel turns it back, and the selection stays', showing(NAMES[0]) && G.invSel === 19);
+key('ArrowUp'); H.frame(16); ok('and the next arrow comes back to the selection', showing(NAMES[18]));
+
+/* Nothing aboard and nothing signed: one panel of it, not two. */
+CONTRACTS = []; load({}); [[1600, 900], [760, 640]].forEach(function (d) {
+  size(d[0], d[1]); H.frame(16);
+  var he = inked(/^HOLD EMPTY$/)[0], sp = inked(/^WHAT IS SPOKEN FOR$/)[0], cr = inked(/^Credits$/)[0];
+  ok(d.join('x') + ': and nothing is 0 t, not 0.00', /^0 \//.test(total(/^Hold$/) || ''), total(/^Hold$/));
+  ok(d.join('x') + ': empty, it says so once, and the lower panel is as small as its words', !!he && !!sp && !!cr && inked(/^No contracts signed/).length === 1 && d[1] - 54 - sp.y0 < 150, sp && Math.round(d[1] - 54 - sp.y0) + ' px');
+});
+ok('the manifest page is gone', Sc.draw(cv.getContext('2d'), 800, 600, 'manifest') === false);
+fellBack = false;
+CONTRACTS = null; Sc.draw = drawWas; G.missions = missionsWas; G.ship.cargo = cargoWas; G.ship.fuel = fuelWas; Sim.refreshShip(G.ship); size(1600, 900); cockpit();
 
 console.log('--- the cockpit panels page ---');
 function rowAt(label) { for (var k = 0, rs = G.optionRows(); k < rs.length; k++) if (rs[k].label === label) return k; return -1; }

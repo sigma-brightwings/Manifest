@@ -194,6 +194,87 @@ var YARD = ['fit', 'buy', 'hull', 'crew', 'fleet', 'works'];
     }
   });
 });
+/* SHIP & CARGO AND WEAPONS WITH ALL THEY CAN CARRY (2027-01-01, fewer
+ * screens). The walk above draws both with next to nothing in them. Here:
+ * every good there is in the hold (so the longest names, contraband, and
+ * both of the tank buttons), or a few, or none; more contracts than will
+ * fit, one late, one partly aboard, a passage; a lien; a hull that folds
+ * her wings; both charges racked, ten guns, and torpedoes out. Docked and
+ * flying, at the four sizes the page is built for, with the selection at
+ * the top and at the foot. Besides no text over text: every word lies in
+ * the window, clear of the page's foot, and no button on another. */
+(function () {
+  var Cb = global.Combat, Sm = global.Sim, E = global.Economy, sh = G.ship, home = G.sys.ports[0];
+  var was = { cargo: sh.cargo, fuel: sh.fuel, fit: JSON.stringify(sh.fit), hull: sh.hullId, racks: sh.racks, missions: G.missions, torps: global.Mining.torpedoesInFlight };
+  var list = null, lien0 = Cb.lienOwed, inner = Sc.draw, foot = 0, Sl = global.Slipspace, cap0 = Sl.milFuelCap, of0 = Sl.milFuelOf;
+  Sc.draw = function (c, w, b) { foot = b; if (list) G.missions = list.slice(); return inner.apply(this, arguments); };
+  function put(where) {
+    if (where === 'docked') { Sm.dockShip(sh, home, G.sys, G.t); sh.docked = home.id; } else { sh.docked = null; sh.dockOffset = null; }
+    G.panel = 4; H.frame(16);
+  }
+  function inside(tag, d) {
+    var out = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' && (b.x0 < 0 || b.x1 > d[0] + 0.5 || b.y1 > foot - 14 + 0.5); });
+    ok(tag + ': every word is in the window', out.length === 0, out.slice(0, 3).map(function (b) { return b.s; }).join(' | '));
+    var hs = G.hotspots.filter(function (h) { return /^(EJECT|TO TANKS|TO DRIVE|disarm|detonate|launch|guard|fire group|pick)/i.test(h.hint || ''); }), on = [];
+    hs.forEach(function (a, i) { hs.slice(i + 1).forEach(function (b) {
+      if (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 1 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 1) on.push(a.hint + ' on ' + b.hint); }); });
+    ok(tag + ': no button on another', on.length === 0, hs.length + ' buttons' + (on.length ? ', ' + on[0] : ''));
+  }
+  /* A word cut short is for a name somebody chose, never for a good, a
+   * status or a button. */
+  function whole(tag) {
+    var goods = Object.keys(E.BY_ID).map(function (k) { return E.BY_ID[k].name; });
+    var cut = (H.textBoxes || []).filter(function (b) { return b.zone === 'screen' && /…$/.test(b.s) && goods.some(function (g) { return g.indexOf(b.s.slice(0, -1)) === 0; }); });
+    ok(tag + ': no cargo\'s name is cut', cut.length === 0, cut.map(function (b) { return b.s; }).join(' | '));
+  }
+  var all = {}; Object.keys(E.BY_ID).forEach(function (k, n) { all[k] = k === 'hydrogen' ? 400 : k === 'milfuel' ? 399 : k === 'parcel' ? 398 : 300 - n * 7.3; });
+  var signed = [['grain', 8, 3e5], ['alloys', 2000, -60], ['milfuel', 40, 9e5], ['waste', 12, 5e6], [null, 0, 2e6], ['parcel', 1, 4000], ['rtgfuel', 3, 7e5], ['mail', 2, 8e5]];
+  function contracts(n) {
+    return signed.slice(0, n).map(function (c, i) { return { id: 'to' + i, type: c[0] ? 'haul' : 'passage', cid: c[0], tonnes: c[1], souls: c[0] ? 0 : 4, toName: 'Farthing of the Long Reach', pay: 123456, deadline: G.t + c[2], text: 'Passage for four to Farthing of the Long Reach' }; });
+  }
+  Sl.milFuelCap = function () { return 20; }; Sl.milFuelOf = function () { return 0; };
+  Cb.lienOwed = function () { return 123456; };
+  try {
+    [[1600, 900], [1280, 720], [900, 600], [760, 640]].forEach(function (d) {
+      size(d[0], d[1]);
+      ['docked', 'flying'].forEach(function (where) {
+        put(where); G.shipTab = 'status';
+        [['everything', all, 8], ['three goods', { narcotics: 2, hydrogen: 4, grain: 9 }, 1], ['nothing', {}, 0]].forEach(function (c) {
+          sh.cargo = Object.assign({}, c[1]); sh.fuel = 0; list = contracts(c[2]);
+          [0, 99].forEach(function (sel) {
+            if (sel && !c[2]) return;
+            G.invSel = sel ? Object.keys(c[1]).length - 1 : 0;
+            var tag = d.join('x') + ' ' + where + ', ' + c[0] + (sel ? ', the last picked' : '');
+            page(tag); inside(tag, d); whole(tag);
+          });
+        });
+        /* A hull that folds them: two more buttons in FITTED EQUIPMENT. */
+        sh.hullId = 'runner'; Sm.refreshShip(sh);
+        page(d.join('x') + ' ' + where + ', with wings that fold');
+        ok('  (and the switch was there)', G.hotspots.some(function (h) { return /(OPEN|FOLD) WINGS$/.test(h.hint || ''); }), String(Sm.wingHow(sh)));
+        sh.hullId = was.hull; Sm.refreshShip(sh);
+
+        sh.cargo = {}; list = []; G.shipTab = 'weapons';
+        [['bare', false, 0], ['ten guns, two charges, torpedoes out', true, 8]].forEach(function (c) {
+          sh.racks = c[1] ? { rocktorp: { id: 'rocktorp', n: 2, batch: null }, syndtorp: { id: 'syndtorp', n: 1, batch: null } } : {};
+          Cb.syncRacks(sh);
+          if (c[1]) { sh.hullId = 'carrier'; sh.fit = {}; Cb.slotKeys(sh).forEach(function (k, n) { if (Cb.slotType(k) === 'hardpoint') sh.fit[k] = 'pulse'; }); }
+          global.Mining.torpedoesInFlight = function () { var o = []; for (var q = 0; q < c[2]; q++) o.push({ id: q, pos: sh.pos.map ? sh.pos.slice() : Object.assign({}, sh.pos), born: G.t - 3, dies: G.t + 290, guild: false }); return o; };
+          [false, true].forEach(function (up) {
+            var tag = d.join('x') + ' ' + where + ' weapons, ' + c[0] + (up ? ', guard up' : '');
+            G.shipTab = 'weapons'; G.torpCover = up; page(tag); inside(tag, d);
+          });
+          G.torpCover = false; sh.hullId = was.hull; sh.fit = JSON.parse(was.fit);
+        });
+        global.Mining.torpedoesInFlight = was.torps; Sm.refreshShip(sh);
+      });
+    });
+  } finally {
+    Sc.draw = inner; Cb.lienOwed = lien0; Sl.milFuelCap = cap0; Sl.milFuelOf = of0; global.Mining.torpedoesInFlight = was.torps;
+    sh.hullId = was.hull; sh.fit = JSON.parse(was.fit); sh.cargo = was.cargo; sh.fuel = was.fuel; sh.racks = was.racks; Cb.syncRacks(sh); G.missions = was.missions; G.invSel = 0;
+    sh.docked = null; sh.dockOffset = null; Sm.refreshShip(sh); G.shipTab = 'status';
+  }
+})();
 /* THE SURVEY POWER BOOST ON THE SCANNER (2027-01-01). The pages above draw
  * the scanner with nothing fitted and no world on it, which is two lines.
  * Here it carries what it can carry: a scanner and a magnetometer fitted,

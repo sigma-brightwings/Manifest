@@ -27424,6 +27424,13 @@
     return { n: guns.length, busy: busy };
   }
 
+  /* The sink in a few words: this page and F5's WEAPONS tab both say it. */
+  function sinkText(t) {
+    if (G.sink && G.sink.live) return 'SINK LIVE  ' + Math.round(G.sink.held) + '/' + Combat.SINK.capacity;
+    if (t < (G.sinkCoolUntil || 0)) return 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
+    return Combat.sinkRackSize(G.ship) ? (G.ship.sinks || 0) + ' sinks [J]' : 'no sink rack';
+  }
+
   function drawGunsPage(ctx) {
     var s = G.ship;
     var cools = G.gunCool || {};
@@ -27554,12 +27561,7 @@
      * the same line rather than a page away. */
     var heat = s.heat || 0, lim = Sim.HEAT_LIMIT;
     var hf = heat / lim;
-    var sink = G.sink && G.sink.live ? G.sink : null;
-    var sinkTxt;
-    if (sink) sinkTxt = 'SINK LIVE  ' + Math.round(sink.held) + '/' + Combat.SINK.capacity;
-    else if (t < (G.sinkCoolUntil || 0)) sinkTxt = 'sink cycling ' + Math.ceil(G.sinkCoolUntil - t) + 's';
-    else if (Combat.sinkRackSize(s)) sinkTxt = (s.sinks || 0) + ' sinks [J]';
-    else sinkTxt = 'no sink rack';
+    var sink = G.sink && G.sink.live ? G.sink : null, sinkTxt = sinkText(t);
 
     mfdLabelled(ctx, MFD_BODY_BOTTOM - 11, 'hull heat  ' + Math.round(heat) + ' / ' + lim,
                 sinkTxt, sink ? MFD_HOT : MFD_DIM);
@@ -34390,10 +34392,12 @@
       fmtDist: fmtDist, fmtSpeed: fmtSpeed, fmtTime: fmtTime,
       fmtEpoch: fmtEpoch, fmtCredits: fmtCredits, fmtLy: fmtLy,
       clipText: clipText,
+      /* For the guns board on F5, drawn there for the page (2027-01-01). */
+      gunSideMark: gunSideMark, gunGroupState: gunGroupState, sinkText: sinkText,
       pages: {
         system: drawSystemPage, chart: drawChartPage, orbit: drawOrbitPage,
         target: drawTargetPage, auto: drawAutoPage, node: drawNodePage,
-        ship: drawShipPage, guns: drawGunsPage,
+        ship: drawShipPage,
         engine: drawEnginePage, weapons: drawWeaponsPage
       },
       RADAR_RANGE: RADAR_RANGE,
