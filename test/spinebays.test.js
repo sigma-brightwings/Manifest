@@ -17,7 +17,7 @@ function ok(name, good, info) {
   if (good) { pass++; console.log('  ok    ' + name); } else { fail++; console.log('  FAIL  ' + name + (info ? '  ' + info : '')); }
 }
 var STEP = 0.0015;      // radii: the sill plates are 0.0007 to 0.0013 proud, at every bay
-var steps = [], holes = [], off = [], lifts = [], halls = [], full = [], turned = 0, doors = 0;
+var steps = [], holes = [], off = [], lifts = [], halls = [], thin = [], full = [], turned = 0, doors = 0;
 Object.keys(Lib).filter(function (id) { return /^spine-/.test(id); }).forEach(function (id) {
   var lib = R.libPort(id);
   turned += lib.turnedBays;
@@ -52,6 +52,12 @@ Object.keys(Lib).filter(function (id) { return /^spine-/.test(id); }).forEach(fu
         if (tall !== null && (t === null || Math.abs(t - tall) > 0.02)) full.push(tag + ' at ' + a + ', ' + c);
       });
     });
+    /* The wall its door is in has come whole: a front and a back to it. */
+    var dz = b.max[2] - b.min[2], dw = Math.abs((b.max[1] - b.min[1]) * u[0]) + Math.abs((b.max[0] - b.min[0]) * u[1]);
+    [[dw * 0.9, z], [-dw * 0.9, z], [0, b.max[2] + dz * 0.5], [dw * 1.2, b.max[2] + dz], [-dw * 1.2, b.max[2] + dz]].forEach(function (q) {
+      var f1 = cast(at(0.05, q[0], q[1]), [-u[0], -u[1], 0], 0.07), b1 = f1 === null ? null : cast(at(0.05 - f1 - 0.0125, q[0], q[1]), [u[0], u[1], 0], 0.0125);
+      if (f1 === null || b1 === null || 0.0125 - b1 < 0.0015) thin.push(tag + ' ' + q.map(function (x) { return x.toFixed(3); }) + ' ' + f1 + ' ' + b1);
+    });
     var deck = R.berthDeck(id, i);
     if (Math.abs(deck - corr) > STEP) off.push(tag + ' ' + deck);
     if (R.berthHoist(id, i)) lifts.push(tag);
@@ -61,6 +67,7 @@ ok('there are upside-down bays to turn (' + turned + ' of ' + doors + ')', turne
 ok('the corridor and the bay are one floor at every door', !steps.length, steps.slice(0, 6).join(', '));
 ok('and she stands on it', !off.length, off.join(', '));
 ok('every room is whole', !holes.length, holes.slice(0, 8).join(', '));
+ok('and the wall its door is in has a front and a back', !thin.length, thin.slice(0, 5).join(', '));
 ok('with nothing of the station standing in it', !full.length, full.slice(0, 6).join(', '));
 ok('with its height over her', !halls.length, halls.join(', '));
 ok('and no platform is left at a door with no drop', !lifts.length, lifts.join(', '));

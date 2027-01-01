@@ -15763,7 +15763,7 @@
    * is the whole arm that is rolled over, hub end and all, and its bays keep
    * the platforms below. */
   var TURN_MARGIN = 0.045;         // radii: the room's hull and what is bolted to it
-  var TURN_LIP = 0.004;            // radii: and the thickness of the wall its door is in
+  var TURN_LIP = 0.012;            // radii: and the wall its door is in, with what is on the back of it
   function turnBays(lib) {
     var A = lib.anchors, mb = A && A.berths, turned = 0;
     if (!mb || !lib.shell) return;
@@ -15797,10 +15797,31 @@
     });
     lib.turnedBays = turned;
   }
+  /* WHOLE PIECES ONLY. The corridor's lining runs on into the wall the door
+   * is in, and a cut by the face took the wall's front and left its back. So
+   * a connected piece goes when all of it is the room's, and the lining, which
+   * the turn lays on itself in any case, stays. */
   function turnFaces(m, inRoom, turn) {
-    var v = m.v.slice(), at = {}, o = {};
-    var f = m.f.map(function (q) {
-      for (var i = 0; i < q.length; i++) if (!inRoom(m.v[q[i]])) return q;
+    var v = m.v.slice(), at = {}, o = {}, par = {}, mine = new Array(m.f.length), out = [], i, j;
+    var key3 = function (p) { return Math.round(p[0] * 1e5) + '|' + Math.round(p[1] * 1e5) + '|' + Math.round(p[2] * 1e5); };
+    var find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    for (i = 0; i < m.f.length; i++) {
+      var q0 = m.f[i], n = 0;
+      for (j = 0; j < q0.length; j++) if (inRoom(m.v[q0[j]])) n++;
+      if (!n) continue;
+      if (n < q0.length) { for (j = 0; j < q0.length; j++) out.push(key3(m.v[q0[j]])); continue; }
+      var first = null;
+      for (j = 0; j < q0.length; j++) {
+        var k3 = key3(m.v[q0[j]]);
+        if (par[k3] === undefined) par[k3] = k3;
+        if (first === null) first = k3; else par[find(k3)] = find(first);
+      }
+      mine[i] = first;
+    }
+    var stays = {};
+    out.forEach(function (k) { if (par[k] !== undefined) stays[find(k)] = true; });
+    var f = m.f.map(function (q, fi) {
+      if (mine[fi] === undefined || stays[find(mine[fi])]) return q;
       return q.map(function (j) {
         if (at[j] === undefined) { at[j] = v.length; v.push(turn(m.v[j])); }
         return at[j];
