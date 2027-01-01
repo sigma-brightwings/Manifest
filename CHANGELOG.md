@@ -111,6 +111,26 @@ audio. The voices are first numbers and want an ear.
 **Saves:** carry on. A career saved on a sea platform loads onto the pad the
 platform gives you now, which may be a different one.
 
+### Added (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+- **A platform's ferries and shuttles now go somewhere.** Where a sea
+  platform has a floating town (`Gen.seaCity` gives a `quay` and a `pad`),
+  each ferry runs out to the quay, stands ninety seconds with her bow ten
+  metres off it, turns and comes back; each shuttle climbs away, comes down
+  onto the pad's middle, stands forty seconds and lifts again. They share
+  one timetable per landing, spaced by when they ARRIVE, so a landing never
+  has two craft at it. The rig has no jetty or shuttle deck of its own, so
+  at that end they stand off at the ring where ships wait for a pad
+  (0.75 km), as before.
+- Inert until the town itself is in (`Gen.seaCity` absent or without a
+  quay: the plan is exactly what it was, and the test holds that). A sea
+  terminal, whose city is ashore over the horizon, keeps its circuits.
+- Still scenery on rails: seeded, closed-form in sim time, nothing solid.
+
+### Saves (2027-01-01, ferries to the town's quay, shuttles to its pad)
+
+Nothing is saved; no save changes.
+
 ### Added (2026-12-29, traffic round the sea platforms)
 
 - **Sea platforms have boats and aircraft round them.** Pilot launches
