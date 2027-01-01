@@ -28372,6 +28372,11 @@
             Render.drawSeaDomes(ctx, cam, frame, sun, b.color, seaDomes(b));
           }
           if (seaCut) Render.setCutaway(null);
+          /* And the boats and aircraft that work round it (seatraffic.js,
+           * 2026-12-29). After the cut is cleared: they are out on the
+           * water, not part of the rig a tube's keyhole is cut through.
+           * Sim time, as the tenders are - on rails through the world. */
+          if (b.seaPlatform && Render.drawSeaTraffic) Render.drawSeaTraffic(ctx, cam, b, G.sys, sun, G.t);
           if (b.surface && !b.seaPlatform && !indoors && Render.drawPortCity) {
             Render.drawPortCity(ctx, cam, frame, b, b.radius, sun, model, b.color);
           }

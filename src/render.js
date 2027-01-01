@@ -9762,6 +9762,148 @@
     }
   }
 
+  /* ---- BUSY WATER: the boats and aircraft round a sea platform ----------
+   *
+   * Astra, 2026-12-29: "surrounding the seaport terminals, there should be
+   * surface traffic in the form of aircraft/shuttles and sea surface
+   * traffic." The tenders above, at sea level. WHERE each one is and when
+   * is seatraffic.js (on rails, seeded, visual only, kept off the rig and
+   * out of the air over its pads - the reasons are at the top of that
+   * file); this is only what they look like.
+   *
+   * Unit length, +z forward, +y up, and A BOAT'S y = 0 IS ITS WATERLINE:
+   * the sea writes its own depth (gl.js SEA_GLSL), so a hull drawn with
+   * some draught under it is cut off at the water by the swell itself, and
+   * rides visibly lower in a crest than in a trough without being moved.
+   * The wake is a slab of foam standing a metre proud of the still water
+   * for the same reason - laid ON the surface it would be under every
+   * crest. Each mesh is built for one nominal length (the middle of its
+   * kind's range in seatraffic.js), which is what "a metre" is scaled by.
+   *
+   * Lamps are emissive ('!'): red to port, green to starboard, white at
+   * the masthead or tail, and lit cabin windows down a ferry's side, so
+   * the traffic is there at night as lights on the water. */
+  var SEA_CRAFT_MESH = {};
+  var SEA_FOAM = '#dfeef2';
+  function seaCraftMesh(kind) {
+    if (SEA_CRAFT_MESH[kind]) return SEA_CRAFT_MESH[kind];
+    var m = emptyMesh(); m.c = [];
+    /* A wake: two foam slabs opening aft from the stern, `top` above the
+     * waterline (unit lengths), `len` long and `half` wide at its end. */
+    function wake(z0, len, half, top) {
+      var hy = 0.5 * (top + 0.02), w = half * 0.3;
+      [-1, 1].forEach(function (sd) {
+        /* Close under the quarter at the stern, `half` out at the far end. */
+        addBox(m, [sd * half * 0.6, top - hy, z0 - len / 2], [w, 0, 0], [0, hy, 0], [-sd * half * 0.4, 0, len / 2], SEA_FOAM);
+      });
+    }
+    /* A hull: a box amidships and a sheared pair closing to the stem. */
+    function hull(half, y0, y1, zStern, zShoulder, zStem, col) {
+      var hy = (y1 - y0) / 2, cy = (y0 + y1) / 2;
+      addBox(m, [0, cy, (zStern + zShoulder) / 2], [half, 0, 0], [0, hy, 0], [0, 0, (zShoulder - zStern) / 2], col);
+      var bl = (zStem - zShoulder) / 2;
+      addBox(m, [half / 2, cy, zShoulder + bl], [half / 2, 0, 0], [0, hy, 0], [-half / 2, 0, bl], col);
+      addBox(m, [-half / 2, cy, zShoulder + bl], [half / 2, 0, 0], [0, hy, 0], [half / 2, 0, bl], col);
+    }
+    function lamps(half, y, z, mastY, mastZ) {
+      addBox(m, [-half, y, z], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#ff3b30');
+      addBox(m, [half, y, z], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#38ff6a');
+      addBox(m, [0, mastY, mastZ], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#fff6dc');
+    }
+    if (kind === 'launch') {
+      /* 14 m: a pilot boat, orange house on a grey hull. */
+      hull(0.14, -0.07, 0.11, -0.5, 0.18, 0.5, '#59626e');
+      addBox(m, [0, 0.19, -0.02], [0.105, 0, 0], [0, 0.08, 0], [0, 0, 0.16], '#e2622b');
+      addBox(m, [0, 0.21, 0.145], [0.095, 0, 0], [0, 0.035, 0], [0, 0, 0.012], '#1d2630');
+      addBox(m, [0, 0.33, -0.08], [0.012, 0, 0], [0, 0.06, 0], [0, 0, 0.012], '#c9ced6');
+      lamps(0.11, 0.25, 0.05, 0.40, -0.08);
+      wake(-0.5, 0.9, 0.2, 0.07);
+    } else if (kind === 'ferry') {
+      /* 48 m: blue hull, two white decks, lit windows, a red funnel. */
+      hull(0.115, -0.03, 0.05, -0.5, 0.3, 0.5, '#2c4a6e');
+      addBox(m, [0, 0.085, -0.06], [0.105, 0, 0], [0, 0.035, 0], [0, 0, 0.36], '#eef0ee');
+      addBox(m, [0, 0.15, -0.1], [0.09, 0, 0], [0, 0.03, 0], [0, 0, 0.27], '#eef0ee');
+      addBox(m, [0, 0.205, 0.1], [0.07, 0, 0], [0, 0.025, 0], [0, 0, 0.06], '#eef0ee');
+      addBox(m, [0, 0.21, 0.162], [0.064, 0, 0], [0, 0.012, 0], [0, 0, 0.004], '#1d2630');
+      addBox(m, [0, 0.225, -0.2], [0.035, 0, 0], [0, 0.05, 0], [0, 0, 0.045], '#c8442e');
+      /* Window bands, both sides, both decks. */
+      [-1, 1].forEach(function (sd) {
+        addBox(m, [sd * 0.106, 0.09, -0.06], [0.002, 0, 0], [0, 0.009, 0], [0, 0, 0.33], '!#ffd88a');
+        addBox(m, [sd * 0.091, 0.153, -0.1], [0.002, 0, 0], [0, 0.008, 0], [0, 0, 0.24], '!#ffd88a');
+      });
+      lamps(0.108, 0.13, 0.2, 0.29, 0.1);
+      wake(-0.5, 0.6, 0.15, 0.022);
+    } else if (kind === 'freighter') {
+      /* 115 m: a rust-red box boat, house aft, cans in rows on the deck. */
+      hull(0.07, -0.03, 0.035, -0.5, 0.38, 0.5, '#7a2f2a');
+      addBox(m, [0, 0.04, 0.0], [0.066, 0, 0], [0, 0.005, 0], [0, 0, 0.47], '#4a4f57');
+      var cols = CAN_COLOURS;
+      for (var bay = 0; bay < 6; bay++) {
+        var bz = -0.24 + bay * 0.105;
+        for (var row = -1; row <= 1; row++) {
+          var tall = 1 + ((bay * 7 + (row + 1) * 3) % 3);
+          addBox(m, [row * 0.043, 0.045 + tall * 0.011, bz], [0.019, 0, 0], [0, tall * 0.011, 0], [0, 0, 0.046],
+                 cols[(bay * 5 + (row + 1) * 2) % cols.length]);
+        }
+      }
+      addBox(m, [0, 0.095, -0.41], [0.062, 0, 0], [0, 0.05, 0], [0, 0, 0.045], '#eef0ee');
+      addBox(m, [0, 0.128, -0.363], [0.058, 0, 0], [0, 0.008, 0], [0, 0, 0.003], '!#ffd88a');
+      addBox(m, [0, 0.17, -0.44], [0.02, 0, 0], [0, 0.028, 0], [0, 0, 0.02], '#2b3440');
+      addBox(m, [0, 0.075, 0.44], [0.006, 0, 0], [0, 0.035, 0], [0, 0, 0.006], '#c9ced6');
+      lamps(0.064, 0.15, -0.38, 0.115, 0.44);
+      wake(-0.5, 0.45, 0.09, 0.011);
+    } else if (kind === 'flyer') {
+      /* 16 m: a high-wing aircraft, twin pods, a T tail. */
+      addBox(m, [0, 0, 0.02], [0.055, 0, 0], [0, 0.06, 0], [0, 0, 0.4], '#e9ecef');
+      addBox(m, [0, 0.005, 0.46], [0.035, 0, 0], [0, 0.04, 0], [0, 0, 0.05], '#e9ecef');
+      addBox(m, [0, 0.035, 0.385], [0.05, 0, 0], [0, 0.022, 0], [0, 0, 0.03], '#1d2630');
+      addBox(m, [0, 0.07, 0.03], [0.5, 0, 0], [0, 0.011, 0], [0, 0, 0.075], '#d5dade');
+      addBox(m, [0.2, 0.035, 0.05], [0.03, 0, 0], [0, 0.03, 0], [0, 0, 0.1], '#4a515c');
+      addBox(m, [-0.2, 0.035, 0.05], [0.03, 0, 0], [0, 0.03, 0], [0, 0, 0.1], '#4a515c');
+      addBox(m, [0.2, 0.035, -0.06], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.012], '!#7ed3ff');
+      addBox(m, [-0.2, 0.035, -0.06], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.012], '!#7ed3ff');
+      addBox(m, [0, 0.03, -0.44], [0.03, 0, 0], [0, 0.035, 0], [0, 0, 0.07], '#e9ecef');
+      addBox(m, [0, 0.13, -0.45], [0.01, 0, 0], [0, 0.07, 0], [0, 0, 0.05], '#2f6ca8');
+      addBox(m, [0, 0.2, -0.46], [0.17, 0, 0], [0, 0.008, 0], [0, 0, 0.04], '#d5dade');
+      addBox(m, [-0.5, 0.07, 0.03], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#ff3b30');
+      addBox(m, [0.5, 0.07, 0.03], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#38ff6a');
+      addBox(m, [0, 0.215, -0.5], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.012], '!#fff6dc');
+    } else {
+      /* 24 m: the dock's work shuttle with air under it - the same boxy
+       * hull and cab, stub wings, and lift cells glowing on the belly. */
+      addBox(m, [0, 0, 0], [0.2, 0, 0], [0, 0.14, 0], [0, 0, 0.5], '#aab2bd');
+      addBox(m, [0, 0.11, 0.36], [0.15, 0, 0], [0, 0.065, 0], [0, 0, 0.13], '#2b3440');
+      addBox(m, [0, 0.02, -0.05], [0.42, 0, 0], [0, 0.02, 0], [0, 0, 0.16], '#8d949f');
+      addBox(m, [0, 0.0, -0.52], [0.17, 0, 0], [0, 0.11, 0], [0, 0, 0.05], '#4a515c');
+      addBox(m, [0, 0.0, -0.585], [0.11, 0, 0], [0, 0.07, 0], [0, 0, 0.02], '!#ff9a3c');
+      addBox(m, [0.3, -0.005, -0.05], [0.07, 0, 0], [0, 0.006, 0], [0, 0, 0.09], '!#7ed3ff');
+      addBox(m, [-0.3, -0.005, -0.05], [0.07, 0, 0], [0, 0.006, 0], [0, 0, 0.09], '!#7ed3ff');
+      addBox(m, [-0.42, 0.02, -0.05], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#ff3b30');
+      addBox(m, [0.42, 0.02, -0.05], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#38ff6a');
+      addBox(m, [0, 0.16, -0.45], [0.014, 0, 0], [0, 0.014, 0], [0, 0, 0.014], '!#fff6dc');
+    }
+    SEA_CRAFT_MESH[kind] = m;
+    return m;
+  }
+
+  /* Past this many of its own lengths a craft is under a pixel at any
+   * field of view the game uses, and is not queued. */
+  var SEA_CRAFT_SEEN = 3000;
+  function drawSeaTraffic(ctx, cam, port, sys, sunDir, t) {
+    var ST = global.SeaTraffic;
+    if (!gpuWorld() || !ST) return 0;        // a 2D canvas has enough to draw
+    var pl = ST.plan(port);
+    if (!pl) return 0;
+    var n = 0;
+    for (var i = 0; i < pl.craft.length; i++) {
+      var c = pl.craft[i], st = ST.stateAt(port, sys, c, t);
+      if (!st || V.dist(st.pos, cam.eye) > c.size * SEA_CRAFT_SEEN) continue;
+      global.GLWorld.queueMesh(cam, st, seaCraftMesh(c.kind), c.size, sunDir);
+      n++;
+    }
+    return n;
+  }
+
   /* ---- OUTWORKS: the structures round a dock --------------------------
    *
    * Astra: "the station right now looks nice, but we can have more — just
@@ -25927,7 +26069,7 @@
     sectionWall: sectionWall,
     sectionBowl: sectionBowl,
     drawStationTraffic: drawStationTraffic,
-    stationTenders: stationTenders,
+    stationTenders: stationTenders, drawSeaTraffic: drawSeaTraffic, seaCraftMesh: seaCraftMesh,
     cutGreebleMesh: cutGreebleMesh,
     /* What the last rebuild cost and made — for profiling, not for play. */
     cutStats: function () {
