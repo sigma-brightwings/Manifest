@@ -648,6 +648,32 @@
       spawn = { x: hx + 1.4, z: tz, yaw: Math.PI / 2 };
     }
 
+    /* THE PAD SHUTTLE (2026-12-29). Astra: "give all seaport terminals a
+     * transit system that can drop the player back off at their ship."
+     * A stop in the concourse beside your tube's door, and one inside your
+     * dome beside its door: E at either and the car runs the tube with
+     * you in it - out by your ramp, where you stepped off her (`spawn`,
+     * which seaplatform.test holds standable for every hull), or in the
+     * concourse. Both ways, because a ride that only goes one way is a
+     * door that only opens from one side.
+     *
+     * It is the station's berth lift over again (kind `padshuttle`, drawn
+     * by liftQuads, ridden by main.js startPadShuttle in the dark the
+     * same way), so there is nothing new to learn and no new key. It rides
+     * to YOUR pad whichever that is, the far large ones included: the
+     * plan is laid from your pad (sea.mine), so the stop cannot send you
+     * to somebody else's. `run` is how far the car goes, in metres, for
+     * the ride's length. Only where you have a ship here to ride to. */
+    if (spawn && hs) {
+      var run = tubeLen + gap + dim.w / 2, padNo = (sea.mine || 0) + 1;
+      var hubAt = { x: -cw / 2 + 2.2, z: tz + 3.6, yaw: Math.PI / 2 };
+      var padAt = { x: spawn.x, z: spawn.z, yaw: spawn.yaw };
+      item('padshuttle', -cw / 2 + 0.7, tz + 3.6, '\u25BC  Pad shuttle  \u00B7  to your ship, pad ' + padNo,
+           { lift: 'pad', wall: 'x0', run: run, arrive: padAt });
+      item('padshuttle', br.x1 - 0.7, tz + 3.6, '\u25B2  Pad shuttle  \u00B7  to the hub',
+           { lift: 'hub', wall: 'x1', run: run, arrive: hubAt });
+    }
+
     /* THE OTHER PADS' TUBES, as stubs on the hub's walls with the hatch at
      * the far end - see above. Ships moored here are put at them in order. */
     var others = (sea.pads || []).filter(function (p) { return !p.mine; });
@@ -1405,6 +1431,9 @@
       var yaw = heading(near[c][1], near[c][2]);
       if (yaw === null || seen[near[c][3] + ',' + near[c][4]] || !toTube(near[c][3], near[c][4])) continue;
       plan.spawn = { x: near[c][1], z: near[c][2], yaw: yaw };
+      /* The pad shuttle lets you out where you step off her, and that
+       * has just moved (seaLayout laid the stop before her hull was armed). */
+      plan.items.forEach(function (it) { if (it.kind === 'padshuttle' && it.lift === 'pad') it.arrive = { x: plan.spawn.x, z: plan.spawn.z, yaw: plan.spawn.yaw }; });
       return;
     }
   }
@@ -2067,7 +2096,7 @@
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift' || it.kind === 'padshuttle') liftQuads(it, quads);
       if (it.kind === 'deckway') deckwayQuads(it, r, quads);
       /* A fault aboard (faults.js, 2026-12-30): the flat view has no wall
        * mark (shipdeck.js faultMark is the card's), so a small box at the
@@ -2238,7 +2267,7 @@
       /* A station's own berth has no hatch in its wall: the ship is in
        * the room (and who that is changes; this mesh is built once). */
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift' || it.kind === 'padshuttle') liftQuads(it, quads);
       if (it.kind === 'deckway') deckwayQuads(it, r, quads);
     });
     var bayIds = {};

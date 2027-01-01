@@ -608,11 +608,24 @@
     var boxes = berthBoxes(port);
     /* A sea platform: a large pad for a large hull, otherwise the port's
      * own ordinary pad - hashed, as the shed's is, so it is the same pad
-     * every visit. */
+     * every visit.
+     *
+     * AND THE ORDINARY PAD IS A CLOSE ONE (2026-12-29, seaPlayerPad): the
+     * pads are no longer all one walk from the hub, and yours is one of
+     * the four on the short tubes. A large hull goes further out because
+     * a large dome has to stand further out (Gen.SEA_TUBE_KM).
+     *
+     * STILL BY MASS, and deliberately not by the size she is sold as
+     * (needsLargeBerth's isBigHull, which is a station's rule: no way
+     * through to the deeper berths for an L). A pad has no way through to
+     * be too big for, and measured, every L hull is 34 to 51 m long under
+     * a dome 100 m across - so sending a Peregrine to a large pad would
+     * have taken her walk from 183 m to 212 on the day the complaint was
+     * that it was too long. */
     if (port && port.seaPlatform && Gen && Gen.seaLarge) {
-      var smalls = seaSmallPads(), larges = seaLargePads();
+      var larges = seaLargePads();
       if ((ship && ship.dryMass || 0) > 260) return larges[portHash(port) % larges.length];
-      return smalls[portHash(port) % smalls.length];
+      return seaPlayerPad(port);
     }
     if (!boxes || !boxes.length) {
       var n0 = (Gen && Gen.BERTH_COUNT) || 6;
@@ -3051,7 +3064,7 @@
    * ship of yours coming in finds it free whenever the deck has room. */
   function padOrder(port, route) {
     var smalls = seaSmallPads(), larges = seaLargePads();
-    var playerPad = smalls[portHash(port) % smalls.length];
+    var playerPad = seaPlayerPad(port);
     var h = portHash({ id: String(route.id) + '@pad@' + port.id });
     function rot(list) {
       var o = [];
@@ -5096,6 +5109,22 @@
     var Gen = global.Gen, n = (Gen && Gen.SEA_PADS) || 8, out = [];
     for (var k = 0; k < n; k++) if (!Gen.seaLarge(k)) out.push(k);
     return out;
+  }
+  /* YOUR ORDINARY PAD AT THIS PLATFORM: one of the pads nearest the hub.
+   *
+   * Astra, 2026-12-29: "get the player as close to the hub as possible in
+   * terms of berth number, as allowed by hull size". The ordinary pads
+   * stand at two distances now (Gen.seaPad `tube`), so the hash that used
+   * to pick among all six picks among the ones on the shortest tube - the
+   * same pad every visit, as before, and a different one port to port.
+   * ONE function, because two things have to agree on it: assignBerth,
+   * which sends you there, and padOrder, which keeps the timetable's ships
+   * off it until the deck has nowhere else. */
+  function seaPlayerPad(port) {
+    var Gen = global.Gen, smalls = seaSmallPads(), best = Infinity, near = [], i;
+    for (i = 0; i < smalls.length; i++) best = Math.min(best, Gen.seaPad(smalls[i]).tube);
+    for (i = 0; i < smalls.length; i++) if (Gen.seaPad(smalls[i]).tube <= best + 1e-9) near.push(smalls[i]);
+    return near[portHash(port) % near.length];
   }
 
   function berthCapacity(port) {
@@ -13435,7 +13464,7 @@
     ORBITAL_ENCLOSED_FROM: ORBITAL_ENCLOSED_FROM,
     flyWay: flyWay, flyTime: flyTime, flyAt: flyAt, legsFor: legsFor, railPlan: railPlan, planHeading: planHeading, railHull: railHull, railClears: railClears, arrivalRideTime: arrivalRideTime, railFreeAt: railFreeAt, railFreeIn: railFreeIn, stopArrival: stopArrival, rideStopBy: rideStopBy, landingMark: landingMark, outlineHits: outlineHits, railPoint: railPoint, doorsAcross: doorsAcross,
     undockShip: undockShip,
-    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
+    seaDomeTargets: seaDomeTargets, easeSeaDomes: easeSeaDomes, seaDomeFits: seaDomeFits, seaPlayerPad: seaPlayerPad, trafficHull: trafficHull, seaTrafficPad: seaTrafficPad, seaStay: seaStay, SEA_OFF: SEA_OFF,
     SEA_LEGS: SEA_LEGS, SEA_SETTLE_S: SEA_SETTLE_S, SEA_DEPART_LEAD_S: SEA_DEPART_LEAD_S,
     SEA_ARRIVE_KM: SEA_ARRIVE_KM, SEA_CLEAR_KM: SEA_CLEAR_KM,
     GEAR_DRAG_FACTOR: GEAR_DRAG_FACTOR,

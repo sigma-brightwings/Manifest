@@ -85,6 +85,32 @@ for every catalogue laser and each other look. Not looked at: a real fight
 at range, and no sound was listened to, since the cloud machine has no
 audio. The voices are first numbers and want an ear.
 
+### Added (2026-12-29, the pad shuttle at a sea platform)
+
+- **Every sea platform has a pad shuttle.** There is a stop in the hub's
+  concourse, beside the door of your tube, and one inside your dome beside
+  its door. Press E at the hub stop and it sets you down by your ship's
+  ramp; press E at the dome stop and it takes you to the hub. It works from
+  every pad, the far large ones included, and takes a few seconds.
+- No new key: it is used with E, like a station's berth lift.
+
+### Changed (2026-12-29, the walk at a sea platform)
+
+- **The walk from your pad to the hub at a sea platform is about half what
+  it was.** Every pad used to stand 120 m of covered tube from the hub. The
+  pads are now staggered: the four diagonal pads (2, 4, 6 and 8) stand 40 m
+  off, the ordinary pads east and west (3 and 7) 90 m, and the two large
+  pads (1 and 5) furthest out at 115 m.
+- **You are given one of the close pads** at every platform, unless your hull
+  is heavy enough to need a large one. For the nineteen hulls that take an
+  ordinary pad the walk to the hub was 158 to 183 m and is now 78 to 103 m.
+  From a large pad it is a few metres shorter than it was (164 to 199 m).
+- The crane on the hub has moved from its north-west corner to the west
+  edge, out of the way of the petals of the pad that now stands there.
+
+**Saves:** carry on. A career saved on a sea platform loads onto the pad the
+platform gives you now, which may be a different one.
+
 ### Added (2026-12-29, traffic round the sea platforms)
 
 - **Sea platforms have boats and aircraft round them.** Pilot launches
@@ -706,6 +732,35 @@ station's. A design still cannot be flown: the game does not build ships from
 plans yet, and Walk it covers one deck at a time.
 
 **Saves:** unaffected. Designs saved before this open as they did.
+
+### Fixed (2026-12-28, a berth's stand in another ship's way through the station)
+
+Since every berth was given its stand (2026-12-21), nothing asked whether
+one stood where a ship is carried past: a stand is drawn, and the check
+that keeps a ride off the station's walls reads only the station. Every
+ride at the stations of six systems was walked against every other
+berth's stand, in and out, by each size of hull sent there. Seven went
+through one, at three designs:
+
+- **A medium spine** (Longshore Platform, Driftwood): the wide hulls bound
+  for the berths behind the heavy bay went through the lamp masts at the
+  corners of its stand.
+- **A navy cylinder** (Meridian Platform, Beaverton): a hull leaving berth
+  3 put a wingtip through the head of the next stand's mast as she came
+  round.
+- **A small yard** (Tessellate Depot, Driftwood): the heavy hull lining up
+  for her berth was through the corner of the next berth's plate for
+  eight seconds each way.
+
+The station's ways are now walked once, when every berth's is known, and
+the stands keep out of them. A lamp mast or a number board that would
+stand in one is left off its stand (six masts of 592, no boards), and a
+plate gives up width, then length, where a way passes its corner (one
+plate, 70 m across down to 58). `test/standways.test.js` holds it: 934
+rides at 23 designs, none through a stand, and nearly every mast still
+standing.
+
+**Saves:** untouched. Nothing here is stored.
 
 ### Added (2026-12-28, Captain Halloway teaches hands and a second hull)
 
