@@ -443,6 +443,7 @@
     G.wasDocked = false;
     /* Which start this career chose, kept for the save (additively — an
      * older career has none, and reads as the start it actually had). */
+    G.warRules = (start && start.war) || (global.Supply ? global.Supply.DEFAULT : null);
     G.start = start ? { difficulty: start.difficulty || 'hard', focus: start.focus || null } : null;
     var plan = (start && global.Start) ? global.Start.plan(start.difficulty, start.focus) : null;
     var where = focusStartPort(plan);
@@ -1890,6 +1891,9 @@
     if (!m) return false;
     var key = e.key.toLowerCase();
     m.list = jumpCandidates();
+    /* W: the war's supply lines over the chart (2027-01-01), which has the
+     * arrows and Enter while it is up. */
+    if (global.Screens && global.Screens.warBoardKey && !e.shiftKey && global.Screens.warBoardKey(key)) return true;
     if (key === 'arrowdown') { m.sel = Math.min(m.list.length - 1, m.sel + 1); return true; }
     if (key === 'arrowup') { m.sel = Math.max(0, m.sel - 1); return true; }
     if (key === 'pagedown') { m.sel = Math.min(m.list.length - 1, m.sel + 10); return true; }
@@ -5781,6 +5785,7 @@
        * (2027-01-01): it used to stay up over whatever came next. */
       if (G.showCatalogue) { G.showCatalogue = false; return true; }
       if (G.showHelp) { G.showHelp = false; return true; }
+      if (modeId() === 'galaxy' && G.starMap && G.starMap.war && global.Screens.warBoardKey('escape')) return true;
       /* The panels page goes back to the Options row that opened it
        * (2027-01-01). Held, the key's repeats would go on to close the
        * menu it has just come back to, so they are swallowed the way the
@@ -32890,7 +32895,11 @@
   }
 
   function backFromPick(m) {
-    if (m.pick && m.pick.stage === 'focus') {
+    if (m.pick && m.pick.stage === 'war') {
+      var was = m.pick.start, hard = was.difficulty === 'hard';
+      m.pick = hard ? { stage: 'difficulty', difficulty: null } : { stage: 'focus', difficulty: was.difficulty };
+      m.sel = Math.max(0, hard ? global.Start.DIFFICULTIES.indexOf('hard') : global.Start.FOCI.indexOf(was.focus));
+    } else if (m.pick && m.pick.stage === 'focus') {
       m.sel = Math.max(0, global.Start.DIFFICULTIES.indexOf(m.pick.difficulty));
       m.pick = { stage: 'difficulty', difficulty: null };
     } else {
@@ -32902,6 +32911,13 @@
    * which is outfit() — the same code a direct start is built by — with
    * the profit on top. The fleet is not touched: the Patience comes round
    * after this, at this dock, as one of it (tutorial.js HANDOVER). */
+  function askWar(start) {
+    var Su = global.Supply, m = G.menu;
+    if (!Su) { takeStart(start); return; }
+    m.note = null;
+    m.pick = { stage: 'war', difficulty: start.difficulty, start: start };
+    m.sel = Math.max(0, Su.RULES.map(function (r) { return r.id; }).indexOf(Su.rules(G)));
+  }
   function takeStart(start) {
     var S = global.Start, m = G.menu;
     var port = G.ship.docked ? G.sys.byId[G.ship.docked] : null;
@@ -32921,6 +32937,7 @@
           (soldT ? '  ·  ' + Math.round(soldT) + 't that would not fit sold here' : ''), 12);
       if (global.Journal) global.Journal.add(G, 'start', S.arrivalLine(Object.assign({}, plan, { credits: G.ship.credits }), port));
     }
+    if (start.war) G.warRules = start.war;
     G.startPending = false;
     if (G.tutorial) G.tutorial.picked = true;
     G.menu = null;
@@ -32930,6 +32947,12 @@
   function startPickItems(m) {
     var S = global.Start, pk = m.pick;
     var port = G.ship && G.ship.docked ? G.sys.byId[G.ship.docked] : null;
+    if (pk.stage === 'war') {
+      return global.Supply.RULES.map(function (r) {
+        return { label: r.name, hint: r.id === global.Supply.DEFAULT ? 'suggested' : '', sub: r.say,
+                 run: function () { takeStart({ difficulty: pk.start.difficulty, focus: pk.start.focus, war: r.id }); } };
+      }).concat([{ label: '\u25c2 Back', hint: 'change the ship', run: function () { backFromPick(m); } }]);
+    }
     var back = pk.stage === 'focus'
       ? { label: '\u25c2 Back', hint: 'pick a difficulty', run: function () { backFromPick(m); } }
       : { label: '\u25c2 Later', hint: 'Esc menu has it  ·  or the next dock', run: function () { backFromPick(m); } };
@@ -32940,7 +32963,7 @@
         return {
           label: S.DIFF_NAME[d], hint: words[d], sub: d === 'hard' ? S.keepLine(G) : S.diffLine(d),
           run: function () {
-            if (d === 'hard') { takeStart({ difficulty: 'hard', focus: null }); return; }
+            if (d === 'hard') { askWar({ difficulty: 'hard', focus: null }); return; }
             m.pick = { stage: 'focus', difficulty: d };
             m.sel = 0;
           }
@@ -32955,7 +32978,7 @@
         hint: q.ok ? S.hintLine(plan, q.credits) : 'shut',
         sub: q.ok ? S.rowLine(plan) : q.why,
         dim: !q.ok,
-        run: function () { takeStart({ difficulty: pk.difficulty, focus: f }); }
+        run: function () { (q.ok ? askWar : takeStart)({ difficulty: pk.difficulty, focus: f }); }
       };
     }).concat([back]);
   }
@@ -32967,6 +32990,7 @@
     var port = G.ship && G.ship.docked ? G.sys.byId[G.ship.docked] : null;
     var any = S.quote(G, S.plan('easy', 'trade'), port, G.t);
     var tail = any.ok ? '  \u00b7  run profit ' + fmtCredits(any.profit) + ' on top' : '';
+    if (m.pick.stage === 'war') return 'LESSONS DONE  \u25b8  ' + S.DIFF_NAME[m.pick.difficulty].toUpperCase() + '  \u25b8  HOW WARS ARE SHOWN, LATER ON  \u00b7  Options can change it';
     if (m.pick.stage === 'difficulty') return 'LESSONS DONE  \u25b8  DIFFICULTY' + tail;
     return 'LESSONS DONE  \u25b8  ' + S.DIFF_NAME[m.pick.difficulty].toUpperCase() + '  \u25b8  FOCUS' + tail;
   }
@@ -33125,6 +33149,17 @@
       { kind: 'action', label: 'Cockpit filter key',
         key: G.menu && G.menu.viewCapture ? 'press a key\u2026' : global.GlassView ? global.GlassView.words(G) : '',
         run: function () { G.menu.viewCapture = true; G.menu.note = 'Press the key you want, with Shift or without. Esc leaves it as it was.'; } },
+
+      /* THIS CAREER'S, and in its save, unlike every row above: so it is not
+       * on the title card's page, where there is no career to set. The war
+       * is the same war under all three (supply.js); what a works of yours
+       * has made is settled under the old rule first (works.js follow). */
+      (G.menu && G.menu.fromTitle) || !global.Supply ? null : { kind: 'head', label: 'THIS CAREER' },
+      (G.menu && G.menu.fromTitle) || !global.Supply ? null :
+      { kind: 'choice', label: 'War rules', key: '',
+        options: global.Supply.RULES.map(function (r) { return r.name; }),
+        get: function () { return Math.max(0, global.Supply.RULES.findIndex(function (r) { return r.id === global.Supply.rules(G); })); },
+        set: function (i) { G.warRules = (global.Supply.RULES[i] || {}).id || global.Supply.DEFAULT; } },
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
@@ -33575,14 +33610,14 @@
     /* The shell sizes itself in 30 px rows; these are 48. Sized to the
      * rows, the note line and the key hint, no more: the first version
      * asked for two rows too many and left a hole under Later. */
-    var box = menuShell(ctx, w, h, 'CHOOSE YOUR SHIP', startPickHeading(m),
+    var box = menuShell(ctx, w, h, m.pick.stage === 'war' ? 'CHOOSE YOUR WAR RULES' : 'CHOOSE YOUR SHIP', startPickHeading(m),
                         Math.ceil(items.length * rowH / 30));
     box.top += 8;                    // clear of the heading line
     drawTwoLineRows(ctx, box, items, m.sel, rowH, function (i) { m.sel = i; items[i].run(); });
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.55)';
-    ctx.fillText(m.pick.stage === 'focus' ? '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc back'
+    ctx.fillText(m.pick.stage !== 'difficulty' ? '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc back'
                                           : '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc later',
                  box.x + 30, box.y + box.h - 20);
     ctx.restore();
@@ -34265,6 +34300,8 @@
       ['drag', 'turns the map  ·  shift-drag or a right-drag pans it'],
       ['C', 'centres on you, Shift+C on the selection; an edge arrow'],
       ['', 'points to it off-chart'],
+      ['W', 'while a war is on: both sides\' supply lines, and the days left of each'],
+      ['', '↑ ↓ picks a line, ← → the other side, Enter lays a course to where it starts'],
       ['L / K', 'level the map  /  stretch its height, Shift+K less'],
       ['V', 'view the selected star  ·  Shift+V your own'],
       ['', ''],

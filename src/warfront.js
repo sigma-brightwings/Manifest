@@ -58,8 +58,13 @@
       if (own !== w.att && own !== w.def) return;
       var front = gal.stars.filter(function (s) { return s.id === w.star; })[0];
       if (!front) return;
-      out.push({ id: w.id, star: w.star, side: own, foe: own === w.att ? w.def : w.att,
-                 t0: w.t0, t1: w.t1, near: nearness(dist(front, star)) });
+      var rec = { id: w.id, star: w.star, side: own, foe: own === w.att ? w.def : w.att,
+                  t0: w.t0, t1: w.t1, near: nearness(dist(front, star)) };
+      /* When that side's lines are dry, its ports pay as if they stood that
+       * much nearer the front (supply.js, 2027-01-01). */
+      var dry = global.Supply && global.Supply.dryOf(gal, G, w, own);
+      if (dry) rec.dry = dry;
+      out.push(rec);
     });
     return out;
   }
@@ -140,8 +145,10 @@
   /* `tonnes` of `cid` got to `side` (positive), or never will (negative).
    * Returns what to tell the pilot, or null. */
   function supplied(gal, G, sys, cid, tonnes, t) {
-    var w = here(sys, t), worth = WORTH[cid];
-    if (!w || !worth || !tonnes) return null;
+    var w = here(sys, t), worth = WORTH[cid], Su = global.Supply, star = starOf(gal, sys, G);
+    if (!worth || !tonnes) return null;
+    if (!w) return Su && t >= W().EARLIEST && gal && gal.rivals ? lineSaid(Su.neutralTrade(gal, G, star, cid, tonnes, t)) : null;
+    var line = Su ? Su.traded(gal, G, star, w, cid, tonnes, t) : null;
     var v = tonnes * worth * (needs(gal, w.side) === cid ? 2 : 1);
     var book = G.warWork = G.warWork || {};
     /* Counted for the attacker or against it, so a load carried from one of a
@@ -150,17 +157,24 @@
     rec.v += w.side === rec.side ? v : -v;
     rec.at = t;
     var steps = Math.floor(Math.abs(rec.v) / STEP);
-    if (!steps) return null;
+    if (!steps) return lineSaid(line);
     var side = rec.v > 0 ? rec.side : rec.foe;
     var r = W().addDeed(G, { t: t, kind: 'odds', star: w.star, side: side, v: Math.min(W().ODDS_CAP, steps * PUSH), war: w.id, what: 'supply' });
-    if (!r.ok) return null;
+    if (!r.ok) return lineSaid(line);
     rec.v -= (rec.v > 0 ? 1 : -1) * steps * STEP;
     for (var k in book) if (t - book[k].at > W().YEAR) delete book[k];
-    return { war: w, side: side, steps: steps };
+    return { war: w, side: side, steps: steps, line: line || undefined };
+  }
+  function lineSaid(l) { return l ? { line: l } : null; }
+  function starOf(gal, sys, G) {
+    if (G && G.here && (!sys || !G.sys || G.sys === sys)) return G.here;
+    return ((gal && gal.stars) || []).filter(function (s) { return sys && s.seed === sys.seed; })[0] || null;
   }
   /* The push in words, once it has happened. */
   function word(gal, r) {
     if (!r) return null;
+    /* A line cut or opened is the news; the odds follow from it. */
+    if (r.line) return global.Supply.word(gal, r.line);
     var f = function (id) { var x = gal.factionById && gal.factionById[id]; return x ? x.name : id; };
     var st = gal.stars.filter(function (s) { return s.id === r.war.star; })[0];
     return 'Your cargoes are telling: ' + f(r.side) + '\u2019s chances at ' + (st ? st.name : 'the front') + ' are better for it';
@@ -169,13 +183,23 @@
   /* Once a frame from main.js. Two jobs, both small: sum the galaxy up a star
    * at a time once wars are close (a star is about 10 ms, one every few
    * frames), and keep the system you are in up to date as the months turn. */
-  var frame = 0;
+  var frame = 0, named = false;
   function tick(G, hooks) {
     var Wr = W();
     if (!Wr || !G.galaxy || !G.galaxy.rivals || !(G.t >= Wr.EARLIEST)) return;
     frame++;
     if (!Wr.ready(G.galaxy)) { if (frame % 4 === 0) Wr.warm(G.galaxy, 1); return; }
+    var Su = global.Supply;
+    if (Su && frame % 4 === 0 && !named) named = Su.warm(G.galaxy, G, G.t);
     if (frame % 30) return;
+    if (Su) {
+      named = false;                       // a new war, or a new career: look again
+      Su.standBy(G.galaxy, G, G.t);
+      if (Su.rules(G) !== 'headlines' && Su.warm(G.galaxy, G, G.t)) {
+        Su.news(G.galaxy, G, G.t, ((G.sys && G.sys.wars) || []).map(function (x) { return x.id; })).slice(0, 2)
+          .forEach(function (l) { if (hooks && hooks.say) hooks.say(l, 9); });
+      }
+    }
     var was = here(G.sys, G.t - 1), key = G.sys && G.sys._warKey;
     apply(G.galaxy, G, G.sys, G.here, G.t);
     if (!G.sys || G.sys._warKey === key) return;
@@ -194,7 +218,7 @@
   var Warfront = {
     FAR: FAR, NEAR_LY: NEAR_LY, WORTH: WORTH, STEP: STEP, PUSH: PUSH, nearness: nearness,
     touching: touching, apply: apply, settle: settle, tick: tick, here: here, needs: needs, supplied: supplied, word: word, line: line,
-    _reset: function () { needCache = {}; }
+    _reset: function () { needCache = {}; named = false; }
   };
   global.Warfront = Warfront;
   if (typeof module !== 'undefined' && module.exports) module.exports = Warfront;

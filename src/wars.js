@@ -263,7 +263,7 @@
    * append-only list. The history is replayed from that list, and an entry
    * is never rewritten, so a deed today can change only wars that have not
    * ended." (design section 8). The list is G.warDeeds, and addDeed below
-   * is the one way in. Three kinds move the history:
+   * is the one way in. Four kinds move the history:
    *
    *   odds    { t, kind, star, side, v }    v toward `side` (an empire) in
    *           the war over `star` that had not ended at t: the one being
@@ -275,6 +275,11 @@
    *   delay   { t, kind, empire, v }        the envoy got through: the
    *           empire's next war begins v months late.
    *
+   *   line    { t, kind, war, side, line, act, v }   a side's supply line
+   *           in that war cut, opened, filled or guarded (supply.js). What
+   *           it is worth is the dry days it made or spared, added to the
+   *           war's odds deeds and under the same cap.
+   *
    * Any other kind ('deed') is the player's thread only - who was taken
    * out, who was left - and moves nothing here.
    *
@@ -284,7 +289,7 @@
    * over its star to END after it. Either way a war that was over on the
    * deed's date never sees it - which is the bug the bribes had, and
    * test/wars.test.js holds this to the same standard. */
-  var MOVES = { odds: 1, relief: 1, delay: 1 };
+  var MOVES = { odds: 1, relief: 1, delay: 1, line: 1 };
   function movers(G) {
     var d = G && G.warDeeds;
     if (!d || !d.length) return NONE;
@@ -294,6 +299,7 @@
   function deedKey(mv) {
     if (!mv.length) return '';   // nothing done: the key every career had before
     return '|d:' + mv.map(function (e) {
+      if (e.kind === 'line') return 'l' + e.war + '>' + e.side + e.line + e.act + ':' + e.v + '@' + Math.round(e.t);
       return e.kind[0] + (e.kind === 'odds' ? e.star + '>' + e.side : e.empire) + ':' + (+e.v).toFixed(4) + '@' + Math.round(e.t);
     }).join(';');
   }
@@ -322,8 +328,8 @@
     }
     return Math.floor(x + 1e-9);
   }
-  function oddsShift(mv, w, prevEnd) {
-    var x = 0;
+  function oddsShift(gal, mv, w, prevEnd) {
+    var x = global.Supply ? global.Supply.shift(gal, w, mv) : 0;
     for (var i = 0; i < mv.length; i++) {
       var e = mv[i];
       if (e.kind !== 'odds' || e.star !== w.star || e.t >= w.t1 || e.t < prevEnd) continue;
@@ -350,7 +356,8 @@
     if (MOVES[d.kind]) {
       if (!(d.v > 0)) return { ok: false, why: 'A deed that moves a war needs an amount above nothing.' };
       if (d.kind === 'odds' && (d.star === undefined || d.star === null || !d.side)) return { ok: false, why: 'A push on the odds needs the star it is over and the side it is for.' };
-      if (d.kind !== 'odds' && !d.empire) return { ok: false, why: 'Relief and delay need the empire whose war they put off.' };
+      if (d.kind === 'line' && (!d.war || !d.side || !d.line || !d.act)) return { ok: false, why: 'A deed on a supply line needs the war, the side, the line and what was done.' };
+      if (d.kind !== 'odds' && d.kind !== 'line' && !d.empire) return { ok: false, why: 'Relief and delay need the empire whose war they put off.' };
       if (d.kind === 'odds') d.v = Math.min(ODDS_CAP, d.v);
       if (d.kind === 'delay') d.v = Math.max(1, Math.min(DELAY_MAX_M, Math.round(d.v)));
     }
@@ -491,7 +498,7 @@
           if (m > due.m) { w.delayed = m - due.m; h.lag[att] = (h.lag[att] || 0) + (m - due.m); }
           var prev = -Infinity;
           h.wars.forEach(function (o) { if (o.star === w.star && o.t1 <= w.t0) prev = Math.max(prev, o.t1); });
-          var sh = oddsShift(mv, w, prev);
+          var sh = oddsShift(gal, mv, w, prev);
           if (sh) { w.shift = sh; w.won = hash01(gal.seed + '|win|' + id) < p + sh; }
           delete h.due[att];
         }

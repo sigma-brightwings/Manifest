@@ -327,6 +327,15 @@ key('Escape'); frame();
     key('Enter');
     for (var n = 0; n < fi; n++) key('ArrowDown');
     key('Enter');
+    if (d === 'easy' && !fi) {
+      check('then the war rules, with the suggested one under the cursor', G.menu && G.menu.pick.stage === 'war' && G.menu.sel === 1 && G.ship.hullId === 'talon');
+      texts.length = 0; frame();
+      check('all three named', global.Supply.RULES.every(function (r) { return texts.some(function (s) { return s.indexOf(r.name) >= 0; }); }));
+      key('Escape');
+      check('Esc steps back to the focus', G.menu && G.menu.pick.stage === 'focus' && G.menu.sel === fi);
+      key('Enter');
+    }
+    key('Enter');
     check(d + ' ' + f + ': the Talon is swapped in place for the direct start\'s kit',
           kitKey(G.ship) === direct && G.ship.docked === talonPort, kitKey(G.ship) + ' vs ' + direct);
     check(d + ' ' + f + ': credits are the preset\'s plus the profit', G.ship.credits === plan.credits + 1500,
@@ -341,13 +350,14 @@ key('Escape'); frame();
 });
 
 freshEnded(1500);
-key('ArrowDown'); key('Enter');
+key('ArrowDown'); key('Enter'); key('ArrowDown'); key('Enter');   // and Quartermaster
+check('the war rules are the career\'s, and in its save', G.warRules === 'tonnes' && Save.snapshot(G).warRules === 'tonnes');
 check('HARD keeps the Talon and changes nothing', G.ship.hullId === 'talon' && G.ship.credits === PURSE + 1500 &&
       G.start.difficulty === 'hard' && !G.startPending && !G.menu);
 
 /* A run that lost money does not come off the start. */
 freshEnded(-1200);
-key('Enter'); key('Enter');                  // Normal, trade
+key('Enter'); key('Enter'); key('Enter');    // Normal, trade, the suggested war rules
 check('a loss is floored at nothing: the preset purse, whole', G.ship.credits === S.plan('normal', 'trade').credits,
       G.ship.credits);
 
@@ -370,7 +380,7 @@ check('quote: profit counts the cargo, and the cargo kept is not paid twice',
       q.profit === Math.max(0, Math.round(worth - PURSE)) && q.credits === Math.round(lance.credits + q.profit - keptV),
       q.profit + ' / ' + q.credits);
 endLessons(); frame();
-key('Enter'); key('ArrowDown'); key('ArrowDown'); key('Enter');   // Normal, combat
+key('Enter'); key('ArrowDown'); key('ArrowDown'); key('Enter'); key('Enter');   // Normal, combat, the suggested war rules
 var held = Object.keys(G.ship.cargo).reduce(function (a, k) { return a + G.ship.cargo[k]; }, 0);
 check('the swap leaves the hold within the Lance\'s and the overflow sold', G.ship.hullId === 'fighter' &&
       held <= G.ship.cargoCap + 1e-9 && G.ship.credits === q.credits, held + ' t, ' + G.ship.credits + ' cr');

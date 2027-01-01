@@ -2156,8 +2156,10 @@
     chips:     { take: 0.35, bid: 0.20 }, hydrogen: { take: 0.25, bid: 0.20 }
   };
   var WAR_ON = 14 * DAY, WAR_OFF = 90 * DAY;
-  /* How hard the wars press on this port at t, 0 to 1. */
-  function warLevel(port, t) {
+  /* How hard the wars press on this port at t, 0 to 1. For one good where it
+   * is named: a side whose line of it has run dry (supply.js) goes for it
+   * half as hard again, up to what the contested star itself feels. */
+  function warLevel(port, t, cid) {
     var l = port && port.market && port.market.wars, x = 0;
     if (!l) return 0;
     for (var i = 0; i < l.length; i++) {
@@ -2165,7 +2167,9 @@
       if (t <= w.t0) continue;
       var on = clamp((Math.min(t, w.t1) - w.t0) / WAR_ON, 0, 1);
       if (t > w.t1) on *= clamp(1 - (t - w.t1) / WAR_OFF, 0, 1);
-      x = Math.max(x, on * w.near);
+      var near = w.near, iv = cid && w.dry && w.dry[cid];
+      if (iv) for (var k = 0; k < iv.length; k++) if (t >= iv[k][0] && t < iv[k][1]) { near = Math.min(1, near * 1.5); break; }
+      x = Math.max(x, on * near);
     }
     return x;
   }
@@ -2182,7 +2186,7 @@
      * less to buy and it costs more (chipPace). */
     if (isPaced(cid) && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - outputPace(port, cid, t, bare).pace);
     var stock = lvl * row.cap + scheduledDeliveries(mkt, cid, t) - shortfalls(mkt, cid, t);
-    if (mkt.wars && WAR_EATS[cid]) stock = clamp(stock, 0, row.cap) * (1 - WAR_EATS[cid].take * warLevel(port, t));
+    if (mkt.wars && WAR_EATS[cid]) stock = clamp(stock, 0, row.cap) * (1 - WAR_EATS[cid].take * warLevel(port, t, cid));
     return clamp(stock, 0, row.cap);
   }
 
@@ -2263,7 +2267,7 @@
     var kx = structureFor(com);
     if (kx !== 1) shape = Math.pow(shape, kx);
     var mid = com.base * shape;
-    var war = mkt.wars && WAR_EATS[cid] ? warLevel(port, t) : 0;
+    var war = mkt.wars && WAR_EATS[cid] ? warLevel(port, t, cid) : 0;
     if (war) mid *= 1 + WAR_EATS[cid].bid * war;
 
     /* ---- the asymmetry ---------------------------------------------------

@@ -168,6 +168,7 @@ require(ROOT + '/src/starviewer.js');
 require(ROOT + '/src/tube.js');
 require(ROOT + '/src/wing.js');           // Follow me; on its own line for the same reason
 require(ROOT + '/src/warfront.js');
+require(ROOT + '/src/supply.js');
 require(ROOT + '/src/works.js');
 require(ROOT + '/src/wingfight.js');      // Follow me, stage 2; on its own line for the same reason
 require(ROOT + '/src/shippod.js');        // the pod a lost ship leaves; on its own line for the same reason

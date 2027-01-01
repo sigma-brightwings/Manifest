@@ -6231,6 +6231,12 @@
       if (hooks && hooks.sound && at && G.ship && G.ship.pos && V.dist(at, G.ship.pos) < WITNESS_RANGE) hooks.sound('explosion');
       return;
     }
+    /* A raider that was coming for a side's supply line (supply.js), yours
+     * or your wing's kill: the raid is off, and you are told. */
+    if (global.Supply && G.galaxy && G.here) {
+      var off = global.Supply.fought(G.galaxy, G, G.here, spec, t);
+      if (off && hooks && hooks.say) hooks.say(global.Supply.word(G.galaxy, off), 8);
+    }
     /* Helping a victim (aggression.js): before the crime and the credit. */
     if (global.Aggression && global.Aggression.onPlayerKill) global.Aggression.onPlayerKill(sys, G, spec, t, hooks);
     /* Her friend knows who did it (favours.js). Before the crime is

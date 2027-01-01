@@ -591,6 +591,12 @@
       out.push(who + ' at ' + offer.fromName + ' needs passage for ' +
                offer.souls + (offer.souls === 1 ? ' person' : ' people') +
                ' to ' + where + '.');
+    } else if (offer.warLine) {
+      /* Wanted here, and nobody has it: the other way round to a haul. */
+      out.push(offer.fromName + ' wants ' + offer.tonnes + ' tonnes of ' + goods + ' for the war, and has none to send.');
+      if (offer.reason) out.push(offer.reason);
+      out.push('Settled at this dock, once they are in your hold.', 'Fee ' + offer.pay + ' cr on arrival.');
+      return out.join(' ');
     } else {
       out.push(who + ' at ' + offer.fromName + ' has ' + offer.tonnes + ' tonnes of ' +
                goods + ' bound for ' + where + ' and no hull to put it in.');
@@ -751,6 +757,8 @@
     mailOffers(port, sys, here, t, G, offers, ctxs);
     /* And a defence platform's RTG fuel, military work (milsats.js). Last. */
     platformOffers(port, sys, here, t, G, offers, ctxs);
+    /* And a side at war, for the line it has least left of. Last. */
+    warLineOffers(port, sys, here, t, G, offers, ctxs);
     /* And the holiday trade: people going to, round and home from the
      * worlds worth visiting (appeal.js). Last, own stream. */
     touristOffers(port, sys, galaxy, here, t, offers, ctxs);
@@ -1275,6 +1283,45 @@
     });
   }
 
+  /* ---- a load for a line (supply.js, 2027-01-01) --------------------------
+   * A war asks for one hold, whatever ship you fly: the good behind the line
+   * that side is shortest of, sized to the hold you have, twenty days to bring
+   * it. You source it yourself (`bring`), which is the job. It pays over what
+   * the same port gives for it across the counter, and it goes on the line
+   * like anything else sold there. A new one every ten days, under
+   * all three sets of rules. */
+  var WAR_PAY = 1.25, WAR_JOB_D = 10, WAR_JOB_FOR = 20 * 86400;
+  function warLineOffers(port, sys, here, t, G, offers, ctxs) {
+    var Su = global.Supply, Wf = global.Warfront, Eco = global.Economy;
+    if (!Su || !Wf || !Eco || !here || !G || !G.galaxy || !G.ship || !port.market || port.market.blackMarket) return;
+    var w = Wf.here(sys, t);
+    if (!w || !global.Wars.ready(G.galaxy)) return;
+    var full = global.Wars.warsAt(G.galaxy, G, t).filter(function (x) { return x.id === w.id; })[0];
+    if (!full || t > full.t1 - 5 * 86400) return;
+    var l = Su.shortest(G.galaxy, G, full, w.side, t), def = l && Su.LINES.filter(function (x) { return x.id === l.id; })[0];
+    if (!l) return;
+    var cid = def.goods.filter(function (c) { return port.market.rows[c] && !port.market.rows[c].exporter; })[0];
+    if (!cid) return;
+    var tonnes = Math.max(4, Math.min(60, Math.round((G.ship.cargoCap || 0) * 0.6)));
+    var q = Eco.priceAt(port, cid, t), days = Math.max(0, Math.round(l.days)), who = Su.nameOf(G.galaxy, w.side);
+    offers.push({
+      id: 'war|' + w.id + '|' + w.side + '|' + port.id + '|' + Math.floor(t / (WAR_JOB_D * 86400)),
+      type: 'haul', cid: cid, tonnes: tonnes, bring: true,
+      from: port.id, fromName: port.name, toPortId: port.id, toName: port.name,
+      faction: port.faction || null, warLine: l.id,
+      pay: Math.round(tonnes * ((q && q.sell) || Eco.BY_ID[cid].base) * WAR_PAY),
+      deadline: Math.min(t + WAR_JOB_FOR, full.t1),
+      text: 'Bring ' + tonnes + 't ' + Eco.BY_ID[cid].name + ' for the war at ' + full.starName,
+      reason: who + ' has ' + (days ? days + (days === 1 ? ' day' : ' days') : 'nothing') + ' left of ' + def.name.toLowerCase() + ' at ' + full.starName +
+              '. Bring ' + tonnes + ' t from anywhere.'
+    });
+    ctxs.push({ fromPort: port, toPort: port, sys: sys });
+  }
+  function warLoadIn(G, m, sys, t, hooks) {
+    var Wf = global.Warfront, r = Wf && Wf.supplied(G.galaxy, G, sys, m.cid, m.tonnes, t), s = Wf && Wf.word(G.galaxy, r);
+    if (s && hooks && hooks.say) hooks.say(s, 7);
+  }
+
   function relayDelivered(G, m, t, hooks) {
     var Cs = global.Comsats;
     if (!Cs || !m.relayLapse) return;
@@ -1742,7 +1789,11 @@
        * over at the desk, so it must not be credited either. */
     } else {
       var free = G.ship.cargoCap - Sim.cargoMass(G.ship);
-      if (offer.tonnes > free) {
+      /* Goods you bring may be aboard already, and those need no second
+       * hold (2027-01-01: a load for a war, or fuel for a dark relay, was
+       * refused to the ship that had it with her). */
+      if (offer.bring) free += Math.min(offer.tonnes, (G.ship.cargo || {})[offer.cid] || 0);
+      if (offer.tonnes > free + 1e-9) {
         return { ok: false, why: 'need ' + offer.tonnes + 't of hold space' };
       }
       /* A prospect contract hands you nothing: you are being paid to go
@@ -1791,7 +1842,7 @@
       dig: offer.dig || null, digBody: offer.digBody || null,
       /* A relay's RTG fuel (relayOffers): the lapse it fixes, and that the
        * goods were yours to bring. */
-      relayLapse: offer.relayLapse || null, bring: offer.bring || false,
+      relayLapse: offer.relayLapse || null, warLine: offer.warLine || null, bring: offer.bring || false,
       hop: offer.hop || false, hours: offer.hours || 0,
       dark: offer.dark || false, foundFrom: offer.foundFrom,
       claimKey: offer.claimKey || null,
@@ -1815,6 +1866,11 @@
     }
     if (hooks && hooks.say) hooks.say('Contract signed: ' + offer.text, 4);
     if (hooks && hooks.sound) hooks.sound('click');
+    /* Signed at the desk it goes to, with the goods already aboard: settled
+     * there and then, not at the next docking. */
+    if (offer.warLine && G.ship.docked === offer.toPortId && G.sys && ((G.ship.cargo || {})[offer.cid] || 0) >= offer.tonnes) {
+      completeAtDock(G, G.sys.byId[offer.toPortId], G.sys, G.t, hooks);
+    }
     return { ok: true };
   }
 
@@ -1967,6 +2023,7 @@
       if (hooks && hooks.sound) hooks.sound('pay');
       if (m.dig) digDelivered(G, m, t, hooks, sys);
       if (m.relayLapse) relayDelivered(G, m, t, hooks);
+      if (m.warLine) warLoadIn(G, m, sys, t, hooks);
       /* A campaign chapter settling is what casts the next one — see
        * arcs.js. Ordinary contracts have no `campaign` flag and this is a
        * no-op for them. */

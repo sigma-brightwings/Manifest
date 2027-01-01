@@ -6828,8 +6828,27 @@
             'her market is making less until some comes in - bring her a load and sell it there', function () {}, true);
       }
       (Wk ? Wk.rolesOf(st) : []).forEach(function (role) {
-        var W = Eco.WORKS[role], L = Wk.lineAt(st, role, G.t), per = Wk.rate(st, role);
+        var W = Eco.WORKS[role], L = Wk.lineAt(st, role, G.t, G), per = Wk.rate(st, role), by = st.rules || 'tonnes';
         var made = Eco.BY_ID[W.makes].name;
+        /* Under the other two war rules there are no bins to fill (works.js). */
+        if (by !== 'tonnes') {
+          var fl = by === 'lines' && global.Supply ? yourFeed(st, role) : null;
+          row('    YOUR LINE  ·  ' + made + '  ·  up to ' + per.toFixed(1) + ' t a day',
+              by === 'headlines' ? 'runs itself, and your half is sold for you: it is in her weekly pay'
+              : fl ? 'stopped: no ' + fl + ' gets through while that line is dry'
+              : L.short === 'room' ? 'stopped: the bin is full of ' + made.toLowerCase()
+              : 'running  ·  she buys her own feed, ' + Wk.feedCost(role) + ' cr to the tonne',
+              function () {}, true, { hot: !fl && L.short !== 'room' });
+          if (by === 'lines' || L.out >= 1) {
+            row('    TAKE ' + made.toUpperCase() + '  ·  ' + L.out.toFixed(1) + ' t made',
+                here ? (by === 'lines' ? 'you pay for the feed: ' + Wk.feedCost(role) + ' cr a tonne' : 'yours, free') : 'at her own desk',
+                function () {
+                  var r = Wk.takeProduct(G, st, role, G.t);
+                  say(r.ok ? r.tonnes + ' t of ' + made.toLowerCase() + ' aboard' + (r.paid ? ' for ' + r.paid + ' cr of feed' : '') : 'No: ' + r.why, 5);
+                }, !(here && L.out >= 1), { hot: here && L.out >= 1 });
+          }
+          return;
+        }
         var bins = Object.keys(W.feed).map(function (f) { return Eco.BY_ID[f].name.toLowerCase() + ' ' + (L.feed[f] || 0).toFixed(1) + ' t'; });
         row('    YOUR LINE  ·  ' + made + '  ·  up to ' + per.toFixed(1) + ' t a day',
             L.short === 'room' ? 'stopped: the bin is full of ' + made.toLowerCase()
@@ -9342,9 +9361,11 @@
   function drawGalaxyScreen(ctx, w, bottom) {
     if (!G.starMap) G.starMap = { sel: 0, list: jumpCandidates() };
     var top = modeFrame(ctx, w, bottom, 'GALAXY MAP & COURSE PLOTTER',
-              [['Enter', 'lays in the course'], ['↑↓', 'or click a star'], ['F8', 'engages'], ['wheel or + / −', 'zoom'], ['drag', 'turns it'],
+              G.starMap.war ? [['W or Esc', 'back to the chart'], ['↑↓', 'a line'], ['←→', 'the other side'], ['Enter', 'plots it'], ['PgUp/PgDn', 'another war']] :
+              [['Enter', 'lays in the course'], ['↑↓', 'or click a star'], ['F8', 'engages']].concat(
+              warsOn().length ? [['W', 'the war’s supply lines']] : []).concat([['wheel or + / −', 'zoom'], ['drag', 'turns it'],
                ['shift-drag', 'pans'], ['V', 'views the star'], ['C', 'centres on you'], ['L', 'levels'], ['K', 'height'],
-               ['Shift+C', 'on the selection'], ['PgUp/PgDn', 'ten'], ['Home', 'nearest']]);
+               ['Shift+C', 'on the selection'], ['PgUp/PgDn', 'ten'], ['Home', 'nearest']]));
     drawStarMap(ctx, w, bottom, top);
   }
 
@@ -13927,6 +13948,165 @@
     return -1;
   }
 
+  /* ---- THE WAR BOARD (2027-01-01) -----------------------------------------
+   * A war's supply, both sides, as the four lines each of them runs on
+   * (supply.js): where a line starts, whether it is open, thin or cut, and the
+   * days that side has left of it. Days and not tonnes, because "9 days of
+   * motors" says what to do and "312 tonnes" does not. Under the lines, the
+   * chosen one in words: what would cut it, what would fill it, where.
+   *
+   * It takes the chart's whole panel while it is up, so nothing under it can
+   * be pressed. State is on G.starMap.war, and goes when the chart does. */
+  var WAR_INK = { open: '#7dffb0', thin: '#ffd36b', cut: '#ff7a6a', starved: '#ff7a6a' };
+  function warsOn() {
+    var Wr = global.Wars, Su = global.Supply;
+    if (!Wr || !Su || !G.galaxy || !G.galaxy.rivals || Su.rules(G) === 'headlines') return [];
+    return Wr.warsAt(G.galaxy, G, G.t);
+  }
+  /* The war your own space is in first, then the nearest front. */
+  function warBoardOpen() {
+    var l = warsOn(), m = G.starMap;
+    if (!m || !l.length) return false;
+    var here = ((G.sys && G.sys.wars) || []).map(function (w) { return w.id; });
+    l.sort(function (a, b) {
+      return (here.indexOf(b.id) >= 0) - (here.indexOf(a.id) >= 0) || warFar(a) - warFar(b);
+    });
+    m.war = { id: l[0].id, side: 0, row: 0 };
+    return true;
+  }
+  function warStar(id) { return G.galaxy.stars.filter(function (s) { return s.id === id; })[0] || null; }
+  function warFar(w) { var s = warStar(w.star); return s ? global.Galaxy.distance3(G.here, s) : Infinity; }
+  function warBoardShown() {
+    var b = G.starMap && G.starMap.war;
+    if (!b) return null;
+    var w = warsOn().filter(function (x) { return x.id === b.id; })[0];
+    if (!w) { G.starMap.war = null; return null; }
+    return { b: b, w: w, sides: [w.att, w.def] };
+  }
+  function warNext(by) {
+    var on = warBoardShown(), l = warsOn();
+    if (!on || l.length < 2) return;
+    var i = l.map(function (x) { return x.id; }).indexOf(on.w.id);
+    on.b.id = l[(i + by + l.length) % l.length].id;
+  }
+  /* The line feeding a works of yours, if it is dry now: its name, or null. */
+  function yourFeed(st, role) {
+    var Su = global.Supply;
+    return Su.unfed(G.galaxy, G, st.star, role, G.t - 1, G.t) > 0 ? Su.LINES.filter(function (l) { return l.id === Su.FEEDS[role]; })[0].name.toLowerCase() : null;
+  }
+  function warPicked(on) { return global.Supply.linesAt(G.galaxy, G, on.w, on.sides[on.b.side], G.t)[on.b.row]; }
+  /* Lay the course on the star a line starts from, and go back to the chart. */
+  function warPlot(star) {
+    var s = warStar(star), ix = s ? indexOfStar(G.starMap.list, s) : -1;
+    if (ix >= 0) G.starMap.sel = ix;
+    G.starMap.war = null;
+  }
+  function warBoardKey(key) {
+    if (key === 'w') {
+      if (G.starMap.war) { G.starMap.war = null; return true; }
+      if (!warsOn().length) return false;
+      return warBoardOpen();
+    }
+    var on = warBoardShown();
+    if (!on) return false;
+    if (key === 'escape') G.starMap.war = null;
+    else if (key === 'arrowdown') on.b.row = (on.b.row + 1) % 4;
+    else if (key === 'arrowup') on.b.row = (on.b.row + 3) % 4;
+    else if (key === 'arrowleft' || key === 'arrowright') on.b.side = 1 - on.b.side;
+    else if (key === 'pagedown') warNext(1);
+    else if (key === 'pageup') warNext(-1);
+    else if (key === 'enter') {
+      var l = warPicked(on);
+      if (l.from && l.from.star !== G.here.id) warPlot(l.from.star);
+    }
+    return true;
+  }
+  function daysWord(n) { n = Math.round(n); return n + (n === 1 ? ' day' : ' days'); }
+  function lineWord(l) {
+    var Su = global.Supply, s = l.how === 'cut' ? 'Cut' + (l.next ? ': switching to ' + l.next.name + ', ' + l.next.starName + ', in ' + daysWord(l.back) : ', back in ' + daysWord(l.back))
+      : l.how === 'starved' ? 'Stopped: no motors reach it'
+      : l.how === 'thin' ? 'Thin: raiders on the route, ' + daysWord(l.back) + ' more' : 'Open';
+    if (l.neutral) s = 'Buying from ' + Su.nameOf(G.galaxy, l.neutral.who) + (l.neutral.from ? ' at ' + l.neutral.from.name + ', ' + l.neutral.from.starName : '');
+    if (l.raid) s = (l.guard ? 'Raid expected, and guarded' : 'Word is of a raid in ' + daysWord(l.raid.days)) + (l.how === 'open' ? '' : '  ·  ' + s);
+    else if (l.spare && l.how === 'open') s += '  ·  a works of yours stands by';
+    return s;
+  }
+  /* What to do about it, either way. Tonnes here are for your own hold. */
+  function lineAdvice(l, on) {
+    var Su = global.Supply, def = Su.LINES.filter(function (x) { return x.id === l.id; })[0], Wf = global.Warfront;
+    function t(days) {
+      return def.goods.slice(0, l.id === 'fuel' || l.id === 'parts' ? 2 : 1).map(function (c) {
+        return Math.ceil(days * def.worth / Wf.WORTH[c]) + ' t of ' + Eco.BY_ID[c].name.toLowerCase();
+      }).join(' or ');
+    }
+    var who = Su.nameOf(G.galaxy, l.side), foe = Su.nameOf(G.galaxy, l.side === on.w.att ? on.w.def : on.w.att), out = [];
+    if (l.how === 'cut') out.push('TO OPEN IT  ·  sell ' + t(Su.CUT_DAYS) + ' at any of ' + who + '’s ports');
+    else if (l.from) out.push('TO CUT IT  ·  at ' + l.from.starName + ', buy ' + t(Su.CUT_DAYS) + ', or stop the ships carrying it');
+    if (l.raid && !l.guard && l.from) out.push('TO SAVE IT  ·  destroy a pirate or a ' + foe + ' ship at ' + l.from.starName + ' within ' + daysWord(l.raid.days));
+    if (l.neutral && l.neutral.from) out.push('TO STOP THE SALE  ·  at ' + l.neutral.from.starName + ', buy ' + t(Su.CUT_DAYS) + ' or stop it leaving');
+    out.push('TO FILL IT  ·  every ' + t(1) + ' sold at ' + who + '’s ports is a day more');
+    if (Su.rules(G) === 'tonnes') out.push('IT BURNS  ·  ' + t(1) + ' a day, and ' + daysWord(l.days) + ' are in store: ' + t(Math.max(0, Math.round(l.days))));
+    return out;
+  }
+  function drawWarBoard(ctx, on, px, py, pw, ph) {
+    var Su = global.Supply, w = on.w, st = warStar(w.star), all = warsOn(), pad = 24, gap = 20;
+    var colW = (pw - pad * 2 - gap) / 2, top = py + 84, foot = Math.min(132, Math.max(100, ph * 0.24)), rh = Math.min(74, (ph - 84 - 26 - foot) / 4);
+    hot(px, py, pw, ph, function () {});             // nothing under it is pressed through it
+    ctx.save();
+    ctx.textAlign = 'left';
+    var bx = px + pw - pad - 64;
+    btn(ctx, bx, py + 14, 64, 22, 'CLOSE', function () { G.starMap.war = null; }, { font: 12 });
+    if (all.length > 1) {
+      btn(ctx, bx - 74, py + 14, 28, 22, '▸', function () { warNext(1); }, { font: 13 });
+      btn(ctx, bx - 106, py + 14, 28, 22, '◂', function () { warNext(-1); }, { font: 13 });
+    }
+    ctx.font = 'bold 15px ui-monospace, monospace'; ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(fitText(ctx, 'THE WAR FOR ' + w.starName.toUpperCase(), bx - 120 - px - pad), px + pad, py + 30);
+    ctx.font = '12px ui-monospace, monospace'; ctx.fillStyle = '#9fb4d0';
+    ctx.fillText(fitText(ctx, 'day ' + (Math.floor((G.t - w.t0) / 86400) + 1) + '  ·  ' + (st ? fmtLy(global.Galaxy.distance3(G.here, st)) + ' from you  ·  ' : '') +
+      Su.nameOf(G.galaxy, w.att) + ' takes it ' + Math.round(100 * global.Wars.oddsOf(w)) + ' times in 100', pw - pad * 2), px + pad, py + 50);
+    on.sides.forEach(function (s, c) {
+      var x = px + pad + c * (colW + gap), lines = Su.linesAt(G.galaxy, G, w, s, G.t);
+      ctx.font = 'bold 13px ui-monospace, monospace'; ctx.fillStyle = '#cfe0ff';
+      ctx.fillText(fitText(ctx, Su.nameOf(G.galaxy, s) + (c ? ', holding' : ', attacking'), colW), x, top - 10);
+      lines.forEach(function (l, r) {
+        var y = top + r * rh, h = rh - 6, sel = on.b.side === c && on.b.row === r, dry = l.days <= 0, ink = dry ? WAR_INK.cut : WAR_INK[l.how];
+        ctx.fillStyle = sel ? 'rgba(127,214,255,0.16)' : 'rgba(12,32,42,0.55)';
+        ctx.fillRect(x, y, colW, h);
+        ctx.strokeStyle = sel ? '#ffe9a8' : 'rgba(74,151,176,0.35)'; ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, colW - 1, h - 1);
+        var lh = Math.min(17, (h - 12) / 3), ty = y + lh;
+        ctx.font = 'bold 13px ui-monospace, monospace';
+        var dw = dry ? 'NONE LEFT' : daysWord(Math.max(1, l.days)), dww = ctx.measureText(dw).width;
+        ctx.fillStyle = ink; ctx.textAlign = 'right'; ctx.fillText(dw, x + colW - 10, ty); ctx.textAlign = 'left';
+        ctx.fillStyle = sel ? '#ffe9a8' : '#ffffff'; ctx.fillText(fitText(ctx, l.name, colW - 30 - dww), x + 10, ty);
+        ctx.font = '12px ui-monospace, monospace'; ctx.fillStyle = '#9fb4d0';
+        ctx.fillText(fitText(ctx, l.from ? l.from.name + ', ' + l.from.starName + ', ' + (l.from.ly < 0.01 ? 'at the front' : fmtLy(l.from.ly) + ' from the front') : 'from its own stores', colW - 20), x + 10, ty + lh);
+        ctx.fillStyle = l.raid && !l.guard ? WAR_INK.thin : ink;
+        ctx.fillText(fitText(ctx, lineWord(l), colW - 20), x + 10, ty + lh * 2);
+        /* The store, out of the most a front can hold. */
+        ctx.fillStyle = 'rgba(120,160,220,0.18)'; ctx.fillRect(x + 1, y + h - 4, colW - 2, 3);
+        ctx.fillStyle = ink; ctx.fillRect(x + 1, y + h - 4, (colW - 2) * Math.max(0, Math.min(1, l.days / Su.CAP)), 3);
+        hot(x, y, colW, h, function () { on.b.side = c; on.b.row = r; }, l.name + ': ' + lineWord(l));
+      });
+    });
+    /* --- the chosen line, in words --- */
+    var l = warPicked(on), fy = top + rh * 4 + 16, room = pw - pad * 2, lim = py + ph - 10;
+    if (l.from && l.from.star !== G.here.id) {
+      var lab = 'PLOT  ' + l.from.starName, bw = Math.min(230, lab.length * 7.4 + 24);
+      btn(ctx, px + pw - pad - bw, fy - 14, bw, 24, fitText(ctx, lab, bw - 12), function () { warPlot(l.from.star); }, { font: 12 });
+      room -= bw + 14;
+    }
+    ctx.font = 'bold 12px ui-monospace, monospace'; ctx.fillStyle = '#ffe6a8';
+    ctx.fillText(fitText(ctx, Su.nameOf(G.galaxy, l.side) + '  ·  ' + l.name, room), px + pad, fy);
+    ctx.font = '12px ui-monospace, monospace'; ctx.fillStyle = '#cfe0ff';
+    var yy = fy + 23;
+    lineAdvice(l, on).forEach(function (a) {
+      wrapPx(ctx, a, pw - pad * 2).forEach(function (s) { if (yy <= lim) ctx.fillText(s, px + pad, yy); yy += 16; });
+    });
+    ctx.restore();
+  }
+
   function drawStarMap(ctx, w, h, top) {
     var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     var m = G.starMap;
@@ -13943,6 +14123,8 @@
     var pw = Math.min(1080, w - 40), ph = Math.min(700, h - top - (top ? 12 : 40));
     var px = (w - pw) / 2, py = top + (h - top - ph) / 2;
     panel(ctx, px, py, pw, ph, true);
+    var onWar = warBoardShown();
+    if (onWar) { chartPlot = null; drawWarBoard(ctx, onWar, px, py, pw, ph); return; }
 
     /* (2027-01-01: two lines of keys stood under it. They were the
      * header's over again; the header says what fits and help has them all,
@@ -14006,6 +14188,7 @@
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
     ctx.fillText('SLIPSPACE CHART', px + 24, py + 30);
+    if (warsOn().length) btn(ctx, px + plotSize - 92, py + 14, 120, 22, 'SUPPLY LINES  W', warBoardOpen, { hot: true });
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
     /* Kept to the chart's own column: at 1100 px it ran on under TERRITORY
@@ -14796,6 +14979,7 @@
     /* The catalogue page (2026-11-12): the gameopedia off the help card. */
     drawCatalogue: drawCatalogue, catalogueKey: catalogueKey,
     catalogueWheel: catalogueWheel, catState: catState, catGroups: catGroups,
+    warBoardKey: warBoardKey, warBoardShown: warBoardShown,
     chartWheel: chartWheel, chartPointer: chartPointer, chartKeyZoom: chartKeyZoom,
     chartLevelKey: chartLevelKey, chartDepthKey: chartDepthKey,
     chartCentre: chartCentre, chartWhole: chartWhole, CHART_KEY_STEP: CHART_KEY_STEP,

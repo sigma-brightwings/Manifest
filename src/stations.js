@@ -679,6 +679,8 @@
         });
       });
     }
+    /* Your own works run by this career's war rules (works.js). */
+    if (global.Works) list(G).forEach(function (st) { global.Works.follow(G, st, t); });
     /* Her week, wherever you are: money moves by wire. */
     settle(G, t, hooks).forEach(function (l) { out.push(l); });
     var rh = racketApplies(G, sys);
@@ -854,7 +856,8 @@
   function incomeWeek(st) {
     var b = st.books;
     if (!b) return { market: 0, berths: 0 };
-    return { market: Math.round(MARGIN * Math.sqrt(Math.max(0, b.trade * (1 - (b.slowed || 0)))) * incomeMul(st)),
+    return { market: Math.round(MARGIN * Math.sqrt(Math.max(0, b.trade * (1 - (b.slowed || 0)))) * incomeMul(st)) +
+                     (global.Works ? global.Works.soldWeek(st) : 0),
              berths: Math.round(b.visits * BERTH_FEE * relayMul(st)) };
   }
   /* What a week looks like, from her books, before fuel. */

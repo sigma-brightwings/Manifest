@@ -16,6 +16,15 @@
  *                           and the power are already on her weekly bill.
  *   MISSILE CRATES          a tonne of munitions, opened, fills a rack.
  *
+ * HOW MUCH OF THAT YOU DO is the career's war rules (supply.js, 2027-01-01),
+ * and only that: the works, its size and its share are the same under all
+ * three. As QUARTERMASTER it is as above, tonne by tonne. Under SUPPLY LINES
+ * she buys her own feed and you pay for it when you take what it became; in a
+ * war she stops while the line that feeds her is dry. Under HEADLINES your
+ * half is sold for you, in her weekly pay. The rule she is running under is
+ * on her own record (st.rules), and changing it settles the line first
+ * (follow), so what was made under one rule is never counted under another.
+ *
  * THE LINE IS A RAIL. A bin is what was in it when it was last touched and
  * when that was; what has been made since is worked out from the clock, so
  * skipping a month gets the right answer and nothing ticks.
@@ -59,11 +68,19 @@
   }
   /* What the line holds at t: { feed, out, short } - short names the input it
    * has stopped for, or 'room' when its own product has filled the bin. */
-  function lineAt(st, role, t) {
+  function auto(st) { return st.rules === 'lines' || st.rules === 'headlines'; }
+  function lineAt(st, role, t, G) {
     var W = eco().WORKS[role], L = (st.lines && st.lines[role]) || { feed: {}, out: 0, at: t };
     var r = rate(st, role), days = Math.max(0, (t - L.at) / DAY);
     /* A dark station makes nothing, for you or for anybody. */
+    if (G && st.rules === 'lines' && global.Supply) days -= global.Supply.unfed(G.galaxy, G, st.star, role, L.at, t);
     var can = st.dark ? 0 : r * days, feedFor = Infinity, first = null, f;
+    if (auto(st)) {
+      if (st.rules === 'headlines') can = 0;
+      var left = Math.max(0, r * BIN_DAYS - L.out), got = Math.min(can, left);
+      return { feed: L.feed, out: L.out + got, made: got, short: got >= left - 1e-6 && can > 0 ? 'room' : null,
+               days: r > 0 ? (left - got) / r : 0 };
+    }
     for (f in W.feed) {
       var q = (L.feed[f] || 0) / W.feed[f];
       if (q < feedFor) { feedFor = q; first = f; }
@@ -76,11 +93,34 @@
              days: r > 0 ? Math.min(feedFor - made, room - made) / r : 0 };
   }
   /* Bring the record up to now, and hand it back to be changed. */
-  function touch(st, role, t) {
-    var n = lineAt(st, role, t);
+  function touch(st, role, t, G) {
+    var n = lineAt(st, role, t, G);
     st.lines = st.lines || {};
     st.lines[role] = { feed: n.feed, out: n.out, at: t };
     return st.lines[role];
+  }
+  /* Put a station under the career's rules (stations.js update, every frame;
+   * it does something only when they have changed). */
+  function follow(G, st, t) {
+    var S = global.Supply, r = S ? S.rules(G) : 'tonnes';
+    if (st.rules === r || !rolesOf(st).length) return false;
+    rolesOf(st).forEach(function (role) { touch(st, role, t, G); });
+    st.rules = r;
+    return true;
+  }
+  /* What a tonne's feed costs her, which is what you owe her for it. */
+  function feedCost(role) {
+    var E = eco(), W = E.WORKS[role], cr = 0;
+    for (var f in W.feed) cr += W.feed[f] * E.BY_ID[f].base;
+    return Math.round(cr);
+  }
+  /* Your half of every line sold for you, a week, when that is the rule. */
+  var SOLD_AT = 0.85;      // of list, for letting somebody else sell it
+  function soldWeek(st) {
+    if (st.rules !== 'headlines' || st.dark) return 0;
+    return Math.round(rolesOf(st).reduce(function (n, role) {
+      return n + rate(st, role) * 7 * (eco().BY_ID[eco().WORKS[role].makes].base * SOLD_AT - feedCost(role));
+    }, 0));
   }
   function binRoom(st, role, cid, t) {
     var W = eco().WORKS[role];
@@ -97,6 +137,7 @@
   function feedFromHold(G, st, role, t) {
     var why = deskRefusal(G, st);
     if (why) return { ok: false, why: why };
+    if (auto(st)) return { ok: false, why: 'she buys her own feed under these rules' };
     var W = eco().WORKS[role], s = G.ship, L = touch(st, role, t), put = {}, any = 0, held = 0;
     for (var f in W.feed) {
       var have = (s.cargo && s.cargo[f]) || 0;
@@ -119,15 +160,20 @@
   function takeProduct(G, st, role, t) {
     var why = deskRefusal(G, st);
     if (why) return { ok: false, why: why };
-    var W = eco().WORKS[role], s = G.ship, L = touch(st, role, t);
+    var W = eco().WORKS[role], s = G.ship, L = touch(st, role, t, G), each = st.rules === 'lines' ? feedCost(role) : 0;
     var free = Math.max(0, (s.cargoCap || 0) - (global.Sim && global.Sim.cargoMass ? global.Sim.cargoMass(s) : 0));
     var q = Math.floor(Math.min(L.out, free) + 1e-6);
     if (!(q > 0)) return { ok: false, why: L.out < 1 ? 'less than a tonne made yet' : 'no room in your hold' };
+    if (each) {
+      q = Math.min(q, Math.floor((s.credits || 0) / each));
+      if (!(q > 0)) return { ok: false, why: 'her feed is ' + each + ' cr a tonne and you have not got it' };
+      s.credits -= q * each;
+    }
     L.out = Math.max(0, L.out - q);
     s.cargo = s.cargo || {};
     s.cargo[W.makes] = (s.cargo[W.makes] || 0) + q;
     if (global.Sim && global.Sim.refreshShip) global.Sim.refreshShip(s);
-    return { ok: true, tonnes: q, cid: W.makes };
+    return { ok: true, tonnes: q, cid: W.makes, paid: q * each };
   }
   /* "2.0 t of metal ore and 0.05 t of hydrogen a tonne" */
   function feedWords(role) {
@@ -184,6 +230,7 @@
 
   var Works = {
     OWN_SHARE: OWN_SHARE, BIN_DAYS: BIN_DAYS, CRATES_FOR: CRATES_FOR,
+    follow: follow, feedCost: feedCost, soldWeek: soldWeek,
     siteRefusal: siteRefusal, rolesOf: rolesOf, rate: rate, lineAt: lineAt, binRoom: binRoom,
     feedFromHold: feedFromHold, takeProduct: takeProduct, feedWords: feedWords,
     crateRefusal: crateRefusal, openCrate: openCrate

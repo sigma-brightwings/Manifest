@@ -628,6 +628,9 @@
       /* War goods delivered or stopped, not yet enough to be a deed
        * (warfront.js, 2026-12-26). Additive. */
       warWork: G.warWork || {},
+      /* Which rules this career's wars are shown by (supply.js, 2027-01-01).
+       * Additive: an older career has none and reads as the default. */
+      warRules: G.warRules || null,
       missions: G.missions || [],
       /* THE TWO AUTHORED CHAINS AND THE CHOICE BETWEEN THEM. `allegiance`
        * is set exactly once, when a third chapter is taken, and nothing
@@ -861,7 +864,7 @@
      'powers', 'milsats', 'digs', 'people', 'tithe', 'turncoats', 'workoff', 'onTheTake', 'sabotage',
      'shattered', 'rockWear', 'rtgFixed', 'seenItems', 'heardLore', 'handsTaken', 'deadPanels', 'npcDrones', 'protectionSeen',
      'queueJumps', 'hotBurns', 'troublemaker', 'corruptionShift', 'corruptionLog', 'warsHeard', 'warWork'].forEach(function (k) { G[k] = {}; });
-    G.warDeeds = [];
+    G.warDeeds = []; G.warRules = null;
     ['drones', 'pips', 'owed', 'adrift', 'comsats', 'outposts', 'thefts', 'distress'].forEach(function (k) { G[k] = []; });
     /* The pods of ships lost, the people a tender landed and the roll of
      * the lost (shippod.js, 2026-12-28): a new career has lost nobody. */
@@ -1351,6 +1354,7 @@
     G.warDeeds = Array.isArray(data.warDeeds) ? data.warDeeds : [];
     G.warsHeard = (data.warsHeard && typeof data.warsHeard === 'object' && !Array.isArray(data.warsHeard))
       ? data.warsHeard : {};
+    G.warRules = typeof data.warRules === 'string' ? data.warRules : null;
     G.warWork = (data.warWork && typeof data.warWork === 'object' && !Array.isArray(data.warWork))
       ? data.warWork : {};
     G.missions = data.missions || [];

@@ -1749,7 +1749,7 @@ prices climb, and starving an enemy of supplies matters.
   line to a station you have. A foundry has to be on the ground, a powder mill
   has to have its world to itself, and an arsenal wants a real licence. Half
   the line sells to her market and pays you by the week. The other half is
-  yours: fill her bins from your hold, come back, take what it made, free.
+  yours to take. How it is fed is up to the war rules, below.
 - **Missile crates.** A tonne of munitions, opened at a shipyard's counter,
   fills a rack of Hawks or Starlings, or your decoys and heat sinks. The radar
   seekers take two tonnes a rack.
@@ -1758,11 +1758,28 @@ prices climb, and starving an enemy of supplies matters.
   and pays more for them. Over the contested star munitions pay about 1.9
   times the usual and alloys 1.6; near home about 1.5 and 1.35
   (`tools/measure-warfront.cjs`). It takes ninety days to wear off afterwards.
-- **Cutting them off.** Each side is shortest of one thing, shown on the
-  market screen and the star chart. Selling a side what it needs helps its
-  odds. Buying out its shelves, or stopping a ship bound for its ports, hurts
-  them. One pilot can move a war's odds by 12 points at most, which is the
-  limit wars already had.
+- **Supply lines (2027-01-01).** What a war uses up is shown as four lines a
+  side: fuel, alloys and parts, motors, and missiles. Each has the port it
+  comes from and the days it has left. Sell a side what a line carries and it
+  has more days. Buy out the port that feeds it, or stop the ships bound there,
+  and the line is cut: it takes two weeks to come from the next port, if there
+  is one. Each side raids the other's lines too, with ten days' warning, and a
+  pilot who stops the raiders holds the line open. A line that runs dry
+  hurts that side's odds for as long as it is dry, and its goods cost more.
+  One pilot can move a war's odds by 12 points at most, which is the limit
+  wars already had. A war you do nothing about comes out as it always did.
+- **The war board.** `W` on the star chart while a war is on, or the button
+  there: both sides' lines, the days on each, where each comes from, and what
+  cuts or fills the one you pick. `Enter` plots its port.
+- **Loads for the war.** A port at war posts a job for the line its side is
+  shortest of: bring so many tonnes, from anywhere, in twenty days. It pays a
+  quarter over the counter's price.
+- **War rules,** picked when a career starts and changed under Options, THIS
+  CAREER. The wars are the same under all three. *Supply lines* (suggested) is
+  the above, and a works of your own buys her own feed, which you pay for when
+  you take what it made. *Headlines* leaves out the lines: wars are news and
+  prices, and your works sell your half for you. *Quartermaster* adds the
+  tonnes, and you fill your works' bins from your hold.
 
 ### Changed (2026-12-26)
 
@@ -1783,6 +1800,8 @@ prices climb, and starving an enemy of supplies matters.
 - A station you founded counted her Crawler at 450,000 cr, the price before
   the November repricing. She counts at what one costs now, 700,000, so upkeep
   is 500 cr a week higher and buying a lost station back costs more.
+- A contract to bring goods was refused for want of hold space to a ship that
+  already had them aboard, fuel for a dark relay among them.
 
 ### Saves (2026-12-26)
 
@@ -1790,6 +1809,7 @@ prices climb, and starving an enemy of supplies matters.
   ship, timetable or patrol that was there moves. Prices shift a little where
   a works' ships now call, as they did for the microchip fabs. If an empire
   you trade in is at war, its prices will have changed a good deal.
+- An existing career is under Supply lines until you pick another under Options.
 
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
