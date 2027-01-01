@@ -7518,7 +7518,10 @@ console.log('--- options ---');
 
   // A display toggle, driven from the page rather than its key.
   var orbitsBefore = G.showOrbits;
-  G.menu.sel = 4;                            // 'Orbit lines' — first display toggle
+  /* Found by its name, not its place: it was row 4 until the score's two rows
+   * went in above it (2027-01-01), and Enter then landed on a music row. */
+  G.menu.sel = G.optionRows().findIndex(function (r) { return r.label === 'Orbit lines'; });
+  check('the orbit lines row is on the page', G.menu.sel >= 0);
   press('Enter');
   check('Enter flips a display toggle', G.showOrbits !== orbitsBefore);
   press('Enter');
