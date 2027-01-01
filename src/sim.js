@@ -248,6 +248,68 @@
     return { up: up, east: east, north: V.cross(east, up), entrance: ent };
   }
 
+  /* ---- WHERE A SEAPORT'S TOWN IS (2026-12-29) ----------------------------
+   * The floating town a sea platform stands off (generate.js seaCitySite),
+   * in the world. ONE DERIVATION: main.js draws the town on this frame and
+   * anything that goes there - a shuttle, a boat - steers for it, so the
+   * two cannot disagree about where the quay is.
+   *
+   * ON THE SEA, NOT ON THE PORT'S TANGENT PLANE. Four kilometres out the
+   * world has curved away under a flat frame by d*d/2R: 3.2 m on the
+   * smallest world that has a platform (2,512 km), which is the town
+   * hanging off the water on its columns with daylight under the pontoons.
+   * So the centre is carried round the sphere, and `up` is the vertical
+   * THERE.
+   *
+   * RIGID WITH THE RIG, NOT WITH THE SEABED. groundBasis's east is the
+   * system's z crossed with up, which on a tilted world is not the
+   * planet's own east: through a day the frame turns a little about the
+   * vertical against the geography under it (found by the traffic work,
+   * 2026-12-29). The rig is drawn on that frame and so is the town, so the
+   * two keep their bearing to each other exactly - which is what a pad's
+   * view and a ferry's lane need - and the pair turns together over open
+   * water with nothing fixed to show it. A town anchored by latitude and
+   * longitude instead would swing round the rig through the day.
+   *
+   * { pos, vel, up, toPort, left, r, quay, pad } - `pos` the town's centre
+   * at sea level; `toPort` level and toward the rig, which is the mesh's
+   * +x (Render.seaCityMesh) and the side its harbour is on; `left` its +y;
+   * `quay` the boat landing at the water and `pad` the shuttle deck's
+   * middle, both world positions. Null when the port has no town. */
+  function seaCityBasis(port, sys, t) {
+    var Gen = global.Gen;
+    var c = Gen && Gen.seaCity ? Gen.seaCity(port) : null;
+    /* A SEA TERMINAL's city is a port ashore (generate.js
+     * attachSeaTerminals), tens to hundreds of kilometres off and over the
+     * horizon: the same table, at the city, from where the city truly is
+     * now - a bearing in the terminal's own frame would not hold through a
+     * day (below). `far` says it is not in sight, `port` which it is; the
+     * quay and the pad are the city itself. */
+    var land = Gen && Gen.seaCityPort ? Gen.seaCityPort(sys, port) : null;
+    if (!c && land && port.seaPlatform && port.parentBody) {
+      var cb = groundBasis(land, sys, t), tb = groundBasis(port, sys, t);
+      if (!cb || !tb) return null;
+      var back = V.sub(tb.entrance.pos, cb.entrance.pos);
+      var lvl = V.norm(V.addScaled(back, cb.up, -V.dot(back, cb.up)));
+      return { pos: cb.entrance.pos, vel: V.clone(cb.entrance.vel), up: cb.up, toPort: lvl, left: V.cross(cb.up, lvl),
+               r: (land.radius || 0.2) * 3, quay: cb.entrance.pos, pad: cb.entrance.pos, far: true, port: land };
+    }
+    if (!c || !port.parentBody) return null;
+    var gb = groundBasis(port, sys, t);
+    if (!gb) return null;
+    var R = port.parentBody.radius;
+    var centre = V.addScaled(gb.entrance.pos, gb.up, -R);
+    function onSea(x, y, z) {
+      var d = V.norm(V.add(V.scale(gb.up, R), V.add(V.scale(gb.east, x), V.scale(gb.north, y))));
+      return { up: d, pos: V.addScaled(centre, d, R + (z || 0)) };
+    }
+    var at = onSea(c.x, c.y, 0);
+    var flat = V.add(V.scale(gb.east, -Math.cos(c.bearing)), V.scale(gb.north, -Math.sin(c.bearing)));
+    var toPort = V.norm(V.addScaled(flat, at.up, -V.dot(flat, at.up)));
+    return { pos: at.pos, vel: V.clone(gb.entrance.vel), up: at.up, toPort: toPort, left: V.cross(at.up, toPort),
+             r: c.r, quay: onSea(c.quay.x, c.quay.y, 0).pos, pad: onSea(c.pad.x, c.pad.y, c.padZ).pos };
+  }
+
   /* ---- the same thing for something in orbit -----------------------------
    * groundBasis stands on a planet. An orbital station has no ground, so its
    * local frame is built from its own orbit: the model's +z along the orbit
@@ -471,6 +533,15 @@
      * answer wherever the art has one. */
     var g = (Gen && Gen.bayGeometry) ? Gen.bayGeometry(port) : null;
     var head = (g && g.ceilZ > g.floorZ) ? (g.ceilZ - g.floorZ) : (b.max[2] - b.min[2]);
+    /* A curtain's box is its doorway, and she stands in the room behind it,
+     * with as much open round her as Render.berthDeck measured (CURTAIN_BY). */
+    var inBy = b.kind === 'curtain' ? standInOf(port, k) : null;
+    if (inBy && inBy.length > 3) {
+      var half = inBy[3];
+      return { x0: b.mid[0] + inBy[0] - half, x1: b.mid[0] + inBy[0] + half,
+               y0: b.mid[1] + inBy[1] - half, y1: b.mid[1] + inBy[1] + half,
+               z0: deck, z1: deck + head };
+    }
     return { x0: b.min[0], x1: b.max[0],
              y0: b.min[1], y1: b.max[1],
              z0: deck, z1: deck + head };
@@ -889,6 +960,10 @@
 
   /* The stand of a high wall door, moved in off its box (Render.berthStandIn),
    * or null. */
+  /* Radii down from a curtained bay's sill to its floor, past which the door
+   * is up a wall and not a step: the steps are 0.001 to 0.004, the walls
+   * 0.12 to 0.27. */
+  var SILL_DROP = 0.03;
   function standInOf(port, i) {
     var R = global.Render;
     if (!R || !R.berthStandIn || !R.portModelFor || !port || port.surface) return null;
@@ -1018,7 +1093,7 @@
     var sol = stationSolidity(port);
     if (sol && R.solidityAt) {
       var cell = R.solidityAt(sol, x, y, z);
-      return cell === R.SOLID_WALL && inLayBy(port, x, y, z) ? R.SOLID_IN : cell;
+      return cell === R.SOLID_WALL && (inLayBy(port, x, y, z) || onCurtainStand(port, x, y, z)) ? R.SOLID_IN : cell;
     }
 
     /* NO MODEL TO VOXELISE — ports.js absent, or a station wearing nothing.
@@ -8955,6 +9030,27 @@
     }
     return false;
   }
+  /* ...AND THE SAME FOR A STAND IN FROM A CURTAIN (2027-01-01; Render.berthDeck,
+   * CURTAIN_BY), which was found by asking the art too: at a small cylinder
+   * her cell has the bay's floor in it, and the sky came back over her on
+   * her own stand. Over its floor, and the last three quarters of the way
+   * to it from the door: under a high door the first of it is the wall. */
+  function onCurtainStand(port, x, y, z) {
+    var Gen = global.Gen, r = port.radius || 1;
+    if (!Gen || !Gen.bayGeometry || !Gen.berthOffset) return false;
+    var g = Gen.bayGeometry(port), n = g ? g.berths : 0;
+    for (var i = 0; i < n; i++) {
+      var sIn = standInOf(port, i);
+      /* A level pad's stand too (levelPads): its slab is in her cell. */
+      if (!sIn || (sIn.length < 4 && !global.Render.berthPad(global.Render.portModelFor(port), i))) continue;
+      var m = Gen.berthOffset(port, i, true), up = (z - m.z - (g.lift || 0)) * r;
+      if (up < -0.01 || up > LAY_ROOM_KM) continue;
+      var dx = x - m.x, dy = y - m.y, L2 = sIn[0] * sIn[0] + sIn[1] * sIn[1];
+      var u = Math.max(0, Math.min(0.75, -(dx * sIn[0] + dy * sIn[1]) / L2));
+      if (Math.hypot(dx + sIn[0] * u, dy + sIn[1] * u) * r < LAY_ROOM_KM) return true;
+    }
+    return false;
+  }
   /* What was planned for this berth while a place was being tried in it. */
   function forgetRail(port, i, role) {
     var mine = port.id + '|' + role + '|' + port.radius + '|' + i + '|';
@@ -10351,6 +10447,18 @@
           p10.carriage = cg.node;
         }
         if (!cg) padLanding(port, berth || 0, p10.through, Ls, stand);
+        /* IN BY THE MIDDLE OF ITS DOORWAY (2027-01-01), now that the stand
+         * of a curtained bay is in the room behind it (Render.berthDeck,
+         * CURTAIN_IN) and not on its threshold: over the sill at the height
+         * she rolls at, and on to her stand. Where the floor is down a wall
+         * from the door she goes on level until she is over it and then
+         * down, as the high wall doors are flown below. */
+        var inBy = !cg ? standInOf(port, berth || 0) : null;
+        if (inBy && inBy.length > 2 && ap && ap.mid) {
+          var overSill = Math.max(stand.z, inBy[2] + stand.z - global.Render.berthDeck(global.Render.portModelFor(port), berth || 0));
+          p10.through.push({ x: ap.mid[0], y: ap.mid[1], z: overSill });
+          if (overSill - stand.z > SILL_DROP) p10.through.push({ x: stand.x, y: stand.y, z: overSill });
+        }
         if (clearTransfer(port, berth || 0, p10)) extraRides(port, p10);
         return p10;
       }
@@ -13245,7 +13353,10 @@
         name: 'Wreckage',
         shard: (h >>> 28) & 7,                          // which mesh
         /* Metres, roughly: a plate off a hull, not a whole deck. */
-        lengthKm: 0.006 + ((h >>> 5) & 31) / 31 * 0.020,
+        /* And never more than a quarter of the ship it came off (2026-12-31):
+         * a 26 m plate beside the pieces of a 25 m Talon (wreck.js) was
+         * wreckage bigger than the wreck. */
+        lengthKm: Math.min(0.006 + ((h >>> 5) & 31) / 31 * 0.020, 0.002 + scale * 0.25 * (0.5 + ((h >>> 5) & 31) / 62)),
         tint: null,
         pos: V.addScaled(at, dir, 0.004),
         vel: V.addScaled(vel || ZERO, dir, kick),
@@ -13506,6 +13617,7 @@
     surfaceOffset: surfaceOffset,
     portEntrance: portEntrance,
     groundBasis: groundBasis,
+    seaCityBasis: seaCityBasis,
     stationBasis: stationBasis,
     portBasis: portBasis,
     insideShaft: insideShaft,

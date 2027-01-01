@@ -183,5 +183,13 @@ console.log('--- a pip can carry it ---');
   check('a drone pip and a crewed pip are counted apart', (G2.ship.drones = 1) && Cl.placePip(G2, sys, t0, world, rich + 7).ok && G2.pips.length === 2 && !G2.pips[1].crewed);
 })();
 
+/* SHIFT+N FROM ORBIT (2026-12-31). */
+(function () {
+  var G = game('orbit'), r = Cl.orbitDrop(G, sys, t0, true);
+  check('Shift+N in orbit founds an outpost on rich ground', r.ok && G.outposts.length === 1 && G.ship.crewPods === 0, r.ok ? r.text : r.why);
+  G = game('orbit'); G.ship.crewPods = 0;
+  check('and with no pod aboard says where one is sold', /desk sells/.test(Cl.orbitDrop(G, sys, t0, true).why));
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

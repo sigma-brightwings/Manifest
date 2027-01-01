@@ -262,6 +262,88 @@ function rayTri(o, d, a, b, c) {
         (elsewhere.length ? '   (doors not in their opening, not judged: ' + elsewhere.join(', ') + ')' : ''));
 })();
 
+/* The ground sites (pads, runways, mountains), whose bays had the same fault
+ * and two of their own: see THE GROUND SITES' DOORS below. */
+const SITES = Object.keys(globalThis.PortLib || {}).filter(function (id) { return /-site-[sml]$/.test(id) && !HELD[id]; });
+
+/* AND THE HOLE IS THE SIZE OF ITS DOORS (2026-12-31). Every ring's launch
+ * hatch was cut 2.2 times as long as the doors that close it, because one
+ * long face of its frame was taken for part of a door (render.js
+ * framesToHull); skimmers were at 1.9 and the large yard at 3.5. The seals
+ * then closed the false hole, so the check above was content. Measured
+ * against the art's own boxes for the leaves. An opening is a little bigger
+ * than they are by design (a lapped leaf travels past its frame, and a
+ * field's doors are cut to the panel): up to 1.32. */
+(function () {
+  let openings = 0, worst = 0;
+  const big = [];
+  PLAIN.concat(SITES).forEach(function (id) {
+    const d = R.portDoors(id);
+    if (!d || !d.apertures) return;
+    d.apertures.forEach(function (ap, ai) {
+      const own = d.leaves.filter(function (l) {
+        return l.box && !l.field && !l.inner && l.berthMid && l.berthMid.every(function (x, k) { return x === ap.mid[k]; });
+      });
+      if (!own.length) return;
+      openings++;
+      const reach = [0, 0];
+      own.forEach(function (l) {
+        for (let c = 0; c < 8; c++) {
+          const p = [0, 1, 2].map(function (k) { return ((c >> k) & 1 ? l.box.max[k] : l.box.min[k]) - ap.mid[k]; });
+          for (let x = 0; x < 2; x++) reach[x] = Math.max(reach[x], Math.abs(dot(p, ap.basis[x])));
+        }
+      });
+      for (let x = 0; x < 2; x++) {
+        const k = ap.hb[x] / reach[x];
+        worst = Math.max(worst, k);
+        if (k > 1.5) big.push(id + ' #' + ai + ' x' + k.toFixed(1));
+      }
+    });
+  });
+  check(openings > 0 && !big.length, 'no opening is cut far past the doors that close it',
+        openings + ' openings, worst x' + worst.toFixed(2) + (big.length ? ': ' + big.join(', ') : ''));
+})();
+
+/* THE GROUND SITES' DOORS SHUT, AND OPEN CLEAR (2026-12-31). The art has them
+ * standing open and the game took that for shut, so a small bay's doors
+ * covered a fifth of its opening; and a door made from a field panel was
+ * measured by somebody else's points, which put its opening at the wrong
+ * depth. Cast through each opening where its doors are, shut and open. */
+(function () {
+  /* The leaves are told apart by a record the converter writes. A site
+   * converted without it falls back to boxes that overlap. */
+  const lost = [];
+  SITES.forEach(function (id) {
+    const e = globalThis.PortLib[id];
+    e.anchors.gates.forEach(function (g) {
+      if (/^leafGroup_berth/.test(g.node) && !(e.doorFaces && (e.doorFaces[g.node] || []).length)) lost.push(id + ' ' + g.node);
+    });
+  });
+  check(SITES.length > 0 && !lost.length, 'every ground bay leaf has its faces written down', SITES.length + ' sites' + (lost.length ? ': ' + lost.slice(0, 4).join(', ') : ''));
+})();
+(function () {
+  let bays = 0;
+  const gaps = [], blocked = [];
+  SITES.forEach(function (id) {
+    R.portDoors(id).apertures.forEach(function (ap, ai) {
+      const nl = Math.sqrt(dot(ap.normal, ap.normal)), hit = [0, 0];
+      bays++;
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) for (let open = 0; open < 2; open++) {
+        const at = function (w) {
+          return [0, 1, 2].map(function (k) {
+            return ap.mid[k] + ap.normal[k] / nl * (ap.along + w) + ap.basis[0][k] * ap.hb[0] * ((i - 4) * 0.23 + 0.003) + ap.basis[1][k] * ap.hb[1] * ((j - 4) * 0.23 + 0.005);
+          });
+        };
+        if (R.leafHit(id, at(-0.03), at(0.03), { open: open, berthMid: ap.mid })) hit[open]++;
+      }
+      if (hit[0] < 81) gaps.push(id + ' #' + ai + ' ' + hit[0] + '/81');
+      if (hit[1]) blocked.push(id + ' #' + ai + ' ' + hit[1] + '/81');
+    });
+  });
+  check(bays > 0 && !gaps.length, 'every ground bay is closed by its doors', bays + ' bays' + (gaps.length ? ': ' + gaps.slice(0, 6).join(', ') : ''));
+  check(!blocked.length, 'and open, they are out of the way', blocked.slice(0, 6).join(', '));
+})();
+
 /* ---- 3. THE TANKS ARE PLATE -------------------------------------------- */
 console.log('--- the tank farm\'s cylinders are dressed ---');
 (function () {
@@ -367,6 +449,34 @@ console.log('--- the tank farms are worn and marked ---');
   check(ringed === SEEDS.length, 'every farm carries its contents ring', ringed + '/' + SEEDS.length);
   check(hazard > 0, 'farms holding fuel or oxidiser carry hazard bands', hazard + '/' + SEEDS.length);
   check(stencils > 0 && proud === stencils, 'the stencilled numbers stand proud of the shell', proud + '/' + stencils + ' strokes');
+})();
+
+/* WHAT IS UNDER A GROUND PORT'S STREET IS LIT BY ITS BAYS when you look down
+ * at it from above (2027-01-01, gl.js setBayLit): the sun lit one face and
+ * left the back of the same door, and half the walls, black. No GL here, so
+ * what is held is the wiring: the street's height reaches the renderer, the
+ * shader is given it, and main.js always takes it off again, or the next
+ * thing drawn would be lit as a cellar. What it looks like has to be looked
+ * at. */
+(function () {
+  const fs = require('fs'), path = require('path');
+  const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'); };
+  const got = [], had = globalThis.GLWorld;
+  globalThis.GLWorld = { setBayLit: function (z) { got.push(z); } };
+  try { R.setBayLit(-0.0076); R.setBayLit(null); } finally { globalThis.GLWorld = had; }
+  check(got.length === 2 && got[0] === -0.0076 && got[1] === null, 'the street\'s height reaches the renderer, and comes off', JSON.stringify(got));
+  const main = src('main.js'), gl = src('gl.js');
+  const on = main.indexOf('Render.setBayLit(street)'), draw = main.indexOf('Render.drawStationModel(', on), off = main.indexOf('Render.setBayLit(null)', draw);
+  check(on > 0 && draw > on && off > draw && off - on < 1500, 'set round the one port\'s own model and cleared after it', [on, draw, off].join(' '));
+  check(/vLoc\.z < uBay\.x/.test(gl) && /'uBay'/.test(gl) && /uniform3f\(meshUni\.uBay/.test(gl), 'the shader is told where the street is, every mesh', '');
+  /* The bays are under the street and something stands over it, at every
+   * site: with either false the split by height would mean nothing. */
+  const lift = Gen.bayGeometry({ radius: 1, shaftDepth: 1 }).lift;
+  const odd = SITES.filter(function (id) {
+    const z = R.portDoors(id).hull.v.map(function (v) { return v[2]; });
+    return !(z.some(function (q) { return q > -lift; }) && globalThis.PortLib[id].anchors.berths.every(function (b) { return b.mid[2] < -lift; }));
+  });
+  check(SITES.length > 0 && odd.length === 0, 'every site has its berths under the street and its town over it', odd.join(', ') || SITES.length + ' sites');
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

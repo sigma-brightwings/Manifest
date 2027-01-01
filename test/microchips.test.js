@@ -22,7 +22,11 @@ function near(seed, n) {
   var g = Galaxy.build(seed);
   return g.stars.filter(function (x) { return x.factionId; })
     .sort(function (a, b) { return Galaxy.distance3(a, g.home) - Galaxy.distance3(b, g.home); }).slice(0, n)
-    .map(function (st) { return { seed: st.seed, opts: function () { return Galaxy.systemOpts(g, st); } }; });
+    /* Without the sea terminals (2026-12-29): they are built after the fab,
+     * and a terminal's ferries run to every port over its world, a fab
+     * included - so with them the "nothing else moves" comparison below
+     * would be reading the terminals' ships, not the fab's doing. */
+    .map(function (st) { return { seed: st.seed, opts: function () { return Object.assign({}, Galaxy.systemOpts(g, st), { noSeaTerminals: true }); } }; });
 }
 var stars = [];
 for (var s = 0; s < 12; s++) stars = stars.concat(near('chips' + s, 6));

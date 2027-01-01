@@ -1980,7 +1980,19 @@
    * out-earned a milfuel run - the balance rule says a survey pays well
    * but never beats active hauling. At 20 a fully mapped rich world is
    * about 16k with the array and 10k with the scanner. */
-  var BUY_RATE = 20;              // credits per unit grade per commodity-credit, roughly
+  /* 20 until 2026-12-31. A SURVEY HAS TO BE A LIVING. Measured then
+   * (tools/measure-charts.cjs, tools/measure-economy.cjs): the three best
+   * worlds of a system, mapped end to end and sold to both offices, came to
+   * 27,000 cr, against 36,000 to 54,000 for one good run in a 64 t hold - and
+   * a run is one crossing where a survey is an orbit a world. At 36 the
+   * same three come to a median of 42,000 over 120 systems (p10 20,000, p90
+   * 82,000): what a good haul pays, for an instrument instead of a hold. A
+   * mule's best run (98,000) still beats all but the richest systems, which
+   * is the balance rule and still stands. */
+  var BUY_RATE = 36;              // credits per unit grade per commodity-credit, roughly
+  /* What the raise was, for whatever counts CREDITS as a measure of work
+   * done: standing goes on being earned at the rate it was (guildCredit). */
+  var RAISE = 1.8;
   var HALF_LIFE_DAYS = 180;
   function ageFactor(rec, now) {
     var tm = meanT(rec);
@@ -2025,15 +2037,39 @@
     return (rec.grade || 0) >= 2 ? (rec.soldCov || 0) : 0;
   }
 
-  /* Everything mapped in THIS system the guild would pay for now. */
+  /* THE SYSTEM A RECORD IS OF (2026-12-31): this one, or the one its star
+   * makes, out of main.js's cache. Null for a star nobody can find - a
+   * record out of a hand-made save - which is then worth nothing here. */
+  function sysOf(G, sys, star) {
+    if (star === ((G.here && G.here.id) || 'sys')) return sys;
+    var st = G.galaxy && G.galaxy.byId && G.galaxy.byId[star], F = global.Fleet;
+    return st && F && F.systemFor ? F.systemFor(st) : null;
+  }
+  /* Everything you have mapped ANYWHERE that the guild would pay for now.
+   *
+   * ANY DESK BUYS ANY SYSTEM'S (2026-12-31). It was this system's only, and
+   * measured over 280 systems half of them have no port: the wild ones, where
+   * the sheets are worth most, and where a survey could therefore not be sold
+   * at all, ever, by anybody. A file is a file; it is carried in to a desk.
+   *
+   * The records from elsewhere are priced once an hour of game time and not
+   * once a frame, since the SURVEY page asks every frame and a long career
+   * has dozens. Nothing can change them while you are here but a sale. */
   function saleable(G, sys, now) {
-    var here = (G.here && G.here.id) || 'sys';
-    return Object.keys(G.surveys || {}).map(function (k) { return G.surveys[k]; }).filter(function (rec) {
+    var here = (G.here && G.here.id) || 'sys', hour = Math.floor(now / 3600), far = G._svFar;
+    function price(rec) {
       migrateRec(rec);
-      return rec.star === here && unsoldAny(rec) > 0.02;
-    }).map(function (rec) {
-      return { rec: rec, price: value(rec, sys, now) };
-    }).filter(function (s) { return s.price > 0; });
+      if (!(unsoldAny(rec) > 0.02)) return null;
+      var s = sysOf(G, sys, rec.star);
+      var px = s ? value(rec, s, now) : 0;
+      return px > 0 ? { rec: rec, price: px, away: rec.star !== here } : null;
+    }
+    var all = Object.keys(G.surveys || {}).map(function (k) { return G.surveys[k]; });
+    if (!far || far.of !== G.surveys || far.here !== here || far.hour !== hour) {
+      far = G._svFar = { of: G.surveys, here: here, hour: hour,
+                         list: all.filter(function (r) { return r.star !== here; }).map(price).filter(Boolean) };
+    }
+    return all.filter(function (r) { return r.star === here; }).map(price).filter(Boolean).concat(far.list);
   }
   /* WHAT THE GUILD THINKS OF YOU (2026-11-11). One point per fifteen
    * thousand credits of survey data, because the Guild's good opinion is
@@ -2045,7 +2081,7 @@
   function guildCredit(G, total) {
     var M = global.Missions;
     if (!M || !M.bumpStanding || !(total > 0)) return 0;
-    var up = Math.min(GUILD_MAX_PER_SALE, Math.floor(total / GUILD_PER));
+    var up = Math.min(GUILD_MAX_PER_SALE, Math.floor(total / (GUILD_PER * RAISE)));
     if (up > 0) M.bumpStanding(G, 'guild', up);
     return up;
   }
@@ -2060,6 +2096,7 @@
       /* Nothing unsold is left, so the next ground gained starts its own date. */
       delete s.rec.tMean;
     });
+    G._svFar = null;
     if (G.ship) G.ship.credits += total;
     var up = guildCredit(G, total);
     return { total: total, count: list.length, guild: up };
@@ -2086,6 +2123,7 @@
     swathAt: swathAt, WIDE_GRADE: WIDE_GRADE, WIDE_MUL: WIDE_MUL,
     BOOST_K: BOOST_K, BOOST_CAP: BOOST_CAP, BOOST_NAMES: BOOST_NAMES, boostChance: boostChance, boostReach: boostReach,
     boostTable: boostTable, boostTag: boostTag, boostOf: boostOf, boostWords: boostWords,
+    BUY_RATE: BUY_RATE, RAISE: RAISE, sysOf: sysOf,
     value: value, saleable: saleable, sell: sell, ageFactor: ageFactor,
     arrayCov: arrayCov, meanT: meanT, migrateRec: migrateRec, CELL_PAD: CELL_PAD,
     CLASS: CLASS, TOP: TOP, classOf: classOf, covClass: covClass, soldClass: soldClass,
