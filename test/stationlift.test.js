@@ -451,31 +451,32 @@ console.log('--- the tank farms are worn and marked ---');
   check(stencils > 0 && proud === stencils, 'the stencilled numbers stand proud of the shell', proud + '/' + stencils + ' strokes');
 })();
 
-/* A GROUND PORT'S DOORS ARE LIT BY THEIR BAYS when you look down at them
- * from above the street (2027-01-01, gl.js setBayLit): the sun lit one face
- * and left the back of the same door black. Every leaf and its stencil is
- * queued so lit, nothing else of the port is, and nothing stays lit after. */
+/* WHAT IS UNDER A GROUND PORT'S STREET IS LIT BY ITS BAYS when you look down
+ * at it from above (2027-01-01, gl.js setBayLit): the sun lit one face and
+ * left the back of the same door, and half the walls, black. No GL here, so
+ * what is held is the wiring: the street's height reaches the renderer, the
+ * shader is given it, and main.js always takes it off again, or the next
+ * thing drawn would be lit as a cellar. What it looks like has to be looked
+ * at. */
 (function () {
-  let on = false, other = 0;
-  const seen = [];
-  const had = globalThis.GLWorld;
-  globalThis.GLWorld = { available: true, setBayLit: function (k) { on = k; },
-                         queueMesh: function (cam, fr, mesh) { seen.push([mesh, on]); return true; } };
-  const frame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
-  const cam = { eye: { x: 0, y: 0, z: 1 } }, sun = { x: 0, y: 0, z: 1 };
-  const id = SITES[0], faces = R.portDoors(id).leaves.reduce(function (n, l) { return n + l.mesh.f.length + (l.ink ? l.ink.f.length : 0); }, 0);
-  const lit = function () { return seen.reduce(function (n, q) { return n + (q[1] ? q[0].f.length : 0); }, 0); };
-  let plain = -1, bay = -1, left = true;
-  try {
-    R.drawStationModel(null, cam, frame, 0.5, sun, id, null, null, null);
-    plain = lit(); seen.length = 0;
-    R.setDoorsBayLit(true);
-    R.drawStationModel(null, cam, frame, 0.5, sun, id, null, null, null);
-    bay = lit(); left = on; other = seen.filter(function (q) { return !q[1]; }).length;
-  } finally { R.setDoorsBayLit(false); globalThis.GLWorld = had; }
-  check(faces > 0 && plain === 0, 'nobody asked: no door is lit by its bay', plain + ' faces');
-  check(bay === faces && other > 0 && left === false, 'looked down at, every door is lit by its bay and nothing else is',
-        bay + '/' + faces + ' faces, ' + other + ' other meshes');
+  const fs = require('fs'), path = require('path');
+  const src = function (f) { return fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'); };
+  const got = [], had = globalThis.GLWorld;
+  globalThis.GLWorld = { setBayLit: function (z) { got.push(z); } };
+  try { R.setBayLit(-0.0076); R.setBayLit(null); } finally { globalThis.GLWorld = had; }
+  check(got.length === 2 && got[0] === -0.0076 && got[1] === null, 'the street\'s height reaches the renderer, and comes off', JSON.stringify(got));
+  const main = src('main.js'), gl = src('gl.js');
+  const on = main.indexOf('Render.setBayLit(street)'), draw = main.indexOf('Render.drawStationModel(', on), off = main.indexOf('Render.setBayLit(null)', draw);
+  check(on > 0 && draw > on && off > draw && off - on < 1500, 'set round the one port\'s own model and cleared after it', [on, draw, off].join(' '));
+  check(/vLoc\.z < uBay\.x/.test(gl) && /'uBay'/.test(gl) && /uniform3f\(meshUni\.uBay/.test(gl), 'the shader is told where the street is, every mesh', '');
+  /* The bays are under the street and something stands over it, at every
+   * site: with either false the split by height would mean nothing. */
+  const lift = Gen.bayGeometry({ radius: 1, shaftDepth: 1 }).lift;
+  const odd = SITES.filter(function (id) {
+    const z = R.portDoors(id).hull.v.map(function (v) { return v[2]; });
+    return !(z.some(function (q) { return q > -lift; }) && globalThis.PortLib[id].anchors.berths.every(function (b) { return b.mid[2] < -lift; }));
+  });
+  check(SITES.length > 0 && odd.length === 0, 'every site has its berths under the street and its town over it', odd.join(', ') || SITES.length + ' sites');
 })();
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

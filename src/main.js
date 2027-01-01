@@ -12549,6 +12549,13 @@
     var eye = cam && cam.eye ? cam.eye : Render.camEye(G.cam);
     return !!gb && V.dot(V.sub(eye, gb.entrance.pos), gb.up) < 0;
   }
+  /* How high that same street stands in the frame a ground port's model is
+   * drawn on, km, for the shader: the model hangs from the frame and not
+   * from the port's own middle (stationFrame). */
+  function streetKm(port, frame) {
+    var gb = Sim.groundBasis ? Sim.groundBasis(port, G.sys, G.t) : null;
+    return gb ? V.dot(V.sub(gb.entrance.pos, frame.pos), gb.up) : null;
+  }
   /* Where the eye would be, outside the port it is docked at? In orbit, off
    * the station's hull (Sim.insideStation, as cutawayFor asks); on the
    * ground, above the street. */
@@ -28347,14 +28354,15 @@
           /* A sea platform's mesh is in kilometres (Render.seaPlatformMesh),
            * and its domes are drawn on their own hinges after it. */
           if (Render.standsOf) Render.standsOf(b);
-          /* Looked down into from above the street, a ground port's doors
-           * are still underground, and lit by their bays (2027-01-01, gl.js
-           * setBayLit). Under the street they are lit as a room already. */
-          var doorsLit = !!gcut && !roomLit && !b.seaPlatform && !!Render.setDoorsBayLit;
-          if (doorsLit) Render.setDoorsBayLit(true);
+          /* Looked down into from above the street, a ground port's bays
+           * are still underground, and lit by their own lamps (2027-01-01,
+           * gl.js setBayLit). With the eye under the street as well they
+           * are lit as a room already. A sea platform has no street. */
+          var street = gcut && !roomLit && !b.seaPlatform && Render.setBayLit ? streetKm(b, frame) : null;
+          if (street !== null) Render.setBayLit(street);
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
-          if (doorsLit) Render.setDoorsBayLit(false);
+          if (street !== null) Render.setBayLit(null);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);
           /* A city site's town, where this port's seed put it (Render.citySpot).

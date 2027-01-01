@@ -40,14 +40,15 @@ before they update.
 
 ## Unreleased
 
-### Fixed (2027-01-01, the backs of ground port doors are lit)
+### Fixed (2027-01-01, ground port bays are lit by their own lamps)
 
-- **Shut doors are no longer black from behind.** Looking down into a ground
-  port's bay from above the street, its doors were lit by the sun, hundreds
-  of metres underground, and whichever side faced away from it went dark.
-  They are lit by the bay now, as bright on the back as on the front, and
-  the stripes and numbers read from both sides.
-- The bay's own walls, stations in orbit and the 2D fallback are as they were.
+- **Doors and walls in a ground port's bay are no longer black on one side.**
+  Looking down into the bay from above the street, everything in it was lit
+  by the sun, hundreds of metres underground, and whatever faced away from
+  it went dark. Below the street the bay's lamps light it now, every side
+  alike, and the stripes, numbers and window rows can be read.
+- The town above the street, stations in orbit and the 2D fallback are as
+  they were.
 - **Saves:** unaffected.
 
 ### Fixed (2026-12-31, ground port bays have doors that shut)
