@@ -2333,9 +2333,70 @@
     ship.surveySpin = Math.min(1, (ship.surveySpin || 0) + Math.max(0, dtReal || 0) / SURVEY_SPIN_S);
   }
 
+  /* ---- THE SURVEY POWER BOOST (2027-01-01) --------------------------------
+   * The owner's decision of 2026-12-31 and 2027-01-01: spare reactor power
+   * sent to the survey instruments improves the survey's yield, by a chance
+   * proportional to the extra power. What the yield is and how the chance
+   * is spent belong to survey.js (THE POWER BOOST, above its markAt); this
+   * is the power's side of it.
+   *
+   * The setting is `ship.surveyBoost`: 0 OFF, 1 HALF, 2 ALL of the SPARE
+   * power - what the reactor has left with everything fitted and the survey
+   * switch on. Saved, additive: a missing or odd value is OFF, which is
+   * what an older career and every NPC and fleet ship gets.
+   *
+   * ONLY THE INSTRUMENTS THAT KEEP A MAP take it, and only their draw is
+   * the figure the chance is judged against. A gravimeter keeps no coverage
+   * (gravity.js reads the world directly), so there is nothing of its to
+   * speed up - and counting its 6 MW would make a ship boost worse for
+   * carrying one. */
+  var SURVEY_BOOST = [0, 0.5, 1], BOOST_WORD = ['off', 'HALF', 'ALL'];
+  var MAP_KINDS = { survey: 1, magnet: 1, sounder: 1 };
+  function isMapItem(item) { return !!(item && MAP_KINDS[item.kind]); }
+  function boostLevel(ship) {
+    var l = ship ? ship.surveyBoost : 0;
+    return l === 1 || l === 2 ? l : 0;
+  }
+  /* The figures, and the reasons (doctrine 5):
+   *   spare  MW left with everything on        would  MW the setting asks for
+   *   sent   MW going to the instruments NOW   inst   MW the mapping instruments draw
+   *   block  why NO setting but OFF could be chosen on this ship, or ''
+   *   why    why nothing is being sent although the setting asks for it, or '' */
+  function surveyBoost(ship) {
+    var fs = fitSummary(ship), level = boostLevel(ship);
+    var would = fs.powerMap > 0 ? SURVEY_BOOST[level] * fs.powerSpare : 0;
+    var block = !surveyFitted(ship) ? 'no instrument fitted'
+              : !(fs.powerMap > 0) ? 'a gravimeter keeps no map'
+              : !(fs.powerSpare > 0) ? 'no spare reactor power' : '';
+    var why = !level ? '' : block ? block : !surveyOn(ship) ? 'survey is off, it takes effect when switched on' : '';
+    return { level: level, frac: SURVEY_BOOST[level], spare: fs.powerSpare, would: Math.round(would * 100) / 100,
+             sent: fs.powerBoost, inst: fs.powerMap, block: block, why: why };
+  }
+  /* Choose the setting. Refusals carry their reason (doctrine 5). OFF is
+   * never refused. It may be chosen with the switch off - it is a setting,
+   * like a thermostat - and then it says when it will take effect. */
+  function setSurveyBoost(ship, level) {
+    if (!ship) return { ok: false, why: 'no ship' };
+    if (level !== 0 && level !== 1 && level !== 2) return { ok: false, why: 'the survey boost is OFF, HALF or ALL' };
+    if (level === 0) { ship.surveyBoost = 0; return { ok: true, why: 'Survey boost off' }; }
+    if (!surveyFitted(ship)) return { ok: false, why: 'no survey instrument fitted to boost - a scanner, magnetometer or sounder' };
+    var fs = fitSummary(ship);
+    if (!(fs.powerMap > 0)) return { ok: false, why: 'a gravimeter keeps no map to speed up - the boost needs a scanner, magnetometer or sounder' };
+    if (!(fs.powerSpare > 0)) {
+      return { ok: false, why: 'no spare reactor power to send - the fit takes all ' + fs.powerCap.toFixed(1) + ' MW with the instruments on' };
+    }
+    ship.surveyBoost = level;
+    var mw = (SURVEY_BOOST[level] * fs.powerSpare).toFixed(1);
+    return { ok: true, why: 'Survey boost ' + BOOST_WORD[level] + ' - ' + mw + ' MW ' +
+             (surveyOn(ship) ? 'to the instruments' : 'once the instruments are switched on') };
+  }
+  /* The button: OFF, HALF, ALL and round again. A refusal leaves it where
+   * it was and says why. */
+  function cycleSurveyBoost(ship) { return setSurveyBoost(ship, (boostLevel(ship) + 1) % 3); }
+
   function fitSummary(ship) {
     var h = hullOf(ship), list = fittedList(ship);
-    var power = 0, mass = 0, bonus = 0, surveyP = 0;
+    var power = 0, mass = 0, bonus = 0, surveyP = 0, mapP = 0;
     /* A cool hand at the gunnery console runs the forward guns on less
      * (crew.js gunnery, 2026-10-25) — and Astra chose that it counts here,
      * at the yard, so a good one lets her fit more gun than the reactor
@@ -2348,12 +2409,26 @@
        * switch, above); their draw is kept apart so the yard can still
        * judge a fit as if it were on. */
       if (isSurveyItem(list[i].item)) surveyP += pw; else power += pw;
+      if (isMapItem(list[i].item)) mapP += pw;
       mass += budgetMass(ship, list[i].item);
       bonus += list[i].item.powerBonus || 0;      // reactors
     }
     var on = surveyOn(ship), powerOn = power + surveyP;
     if (on) power = powerOn;
     var cap = ((h && h.powerMW) || 0) + bonus;
+    /* THE SURVEY BOOST (2027-01-01, above): a share of what is SPARE with
+     * everything on, sent to the mapping instruments while the switch is
+     * on. It is drawn NOW, so it goes into `power` and every live reader
+     * sees it - the reactor rows, the field sweep's charge time, and the
+     * gun brown-out in fireGroup. It is deliberately NOT in powerOn: the
+     * yard (canFit) and the switch (setSurvey) judge the FIT, and a ship
+     * left on ALL would otherwise have every purchase refused for want of
+     * 0.0 MW. Being a share of the spare, it takes powerFree to zero at ALL
+     * and never below: an over-budget ship has nothing spare and sends
+     * nothing, so the boost cannot cause or deepen a brown-out. */
+    var spare = Math.max(0, cap - powerOn), lvl = boostLevel(ship);
+    var boostP = on && lvl && mapP > 0 ? SURVEY_BOOST[lvl] * spare : 0;
+    power += boostP;
     return {
       /* What she is drawing NOW: the survey instruments only if on. */
       powerUsed: Math.round(power * 100) / 100,
@@ -2367,6 +2442,13 @@
       surveyOn: on,
       powerUsedOn: Math.round(powerOn * 100) / 100,
       powerFreeOn: Math.round((cap - powerOn) * 100) / 100,
+      /* The boost's figures: what is spare with everything on, how much of
+       * it is going to the instruments now, and what the instruments that
+       * keep a map draw between them (no gravimeter). */
+      powerSpare: Math.round(spare * 100) / 100,
+      powerBoost: Math.round(boostP * 100) / 100,
+      powerMap: Math.round(mapP * 100) / 100,
+      boost: lvl,
       massUsed: Math.round(mass * 100) / 100,
       massCap: (h && h.fitMass) || 0,
       massFree: Math.round(((h && h.fitMass || 0) - mass) * 100) / 100,
@@ -12320,6 +12402,8 @@
     DISTRESS_DELAY_CIVIL: DISTRESS_DELAY_CIVIL,
     surveyQuiet: surveyQuiet, gravLevel: gravLevel,
     isSurveyItem: isSurveyItem, surveyFitted: surveyFitted, surveyOn: surveyOn, surveyRunning: surveyRunning,
+    SURVEY_BOOST: SURVEY_BOOST, isMapItem: isMapItem, boostLevel: boostLevel, surveyBoost: surveyBoost,
+    setSurveyBoost: setSurveyBoost, cycleSurveyBoost: cycleSurveyBoost,
     surveyState: surveyState, setSurvey: setSurvey, toggleSurvey: toggleSurvey, spinSurvey: spinSurvey,
     SURVEY_SPIN_S: SURVEY_SPIN_S, SURVEY_WARP: SURVEY_WARP,
     isArmedNpc: isArmedNpc, distressDelayFor: distressDelayFor,
