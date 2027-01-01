@@ -3177,7 +3177,7 @@
      NPC_SHED.pirate) means a pirate firing flat out is nowhere near
      cooking on its own; what tips one over is somebody else's heat on
      top. */
-  var NPC_GUN = { dmg: 5, range: 12, cooldown: 1.1, heat: 5, fx: 'pulse' };
+  var NPC_GUN = { dmg: 5, range: 12, cooldown: 1.1, heat: 5, fx: 'pulse', look: 'photon' };
 
   /* The Syndicate's own enforcement wing — a `police`-kind patrol flying
    * under the outlaw flag, spawned by the same loop as any legitimate
@@ -3192,7 +3192,7 @@
    * A player who sees one of these is not being mugged, they are being
    * policed by an organisation with better hardware than the law usually
    * has. */
-  var SYNDICATE_GUN = { dmg: 11, range: 18, cooldown: 0.85, heat: 9, fx: 'beam' };
+  var SYNDICATE_GUN = { dmg: 11, range: 18, cooldown: 0.85, heat: 9, fx: 'beam', look: 'muon' };
   /* THE MASS DRIVER IN THEIR HANDS (2026-11-02). Astra: "mass drivers are
    * a syndicate/navy only weapon." So the Syndicate's enforcement wing and
    * the navy — hunters included — carry one, and nobody else does. Their
@@ -3220,7 +3220,7 @@
    * is still up. A police missile is slower than a Hawk and burns out
    * sooner, so running early from far out is a real escape and running
    * late from close in is not. */
-  var POLICE_GUN = { dmg: 9, range: 16, cooldown: 0.9, heat: 7, fx: 'intermittent' };
+  var POLICE_GUN = { dmg: 9, range: 16, cooldown: 0.9, heat: 7, fx: 'intermittent', look: 'proton' };
   var POLICE_MISSILE = { dmg: 34, accel: 0.05, life: 40, fuse: 0.09, speed0: 0.12,
                          range: 30, every: 18, rack: 3 };
 
@@ -3240,7 +3240,7 @@
    * A shuttle stays unarmed, and that is a role rather than a weakness —
    * it is the hull nobody scans twice, which is exactly what you want when
    * the cargo is a sabotage device. */
-  var TRADER_GUN = { dmg: 2, range: 8, cooldown: 2.2, heat: 2, fx: 'pulse' };
+  var TRADER_GUN = { dmg: 2, range: 8, cooldown: 2.2, heat: 2, fx: 'pulse', look: 'popgun' };
 
   /* HOW AN NPC'S SHOT LOOKS (2026-11-01). NPC guns had no variety, so every
    * one of them was drawn the same way, and drawn badly: no birth time, a
@@ -3259,6 +3259,16 @@
      * thermal split in damagePlayer (THERMAL_SHARE) and quietly change what
      * a hit does to you. This is a picture, so it gets its own name. */
     return (gun && gun.fx) || 'pulse';
+  }
+  /* AND WHICH GUN IT IS, TO LOOK AT (2026-12-31, shotlook.js). The delivery
+   * above says bolt, burst or beam; this says whose. Each NPC gun row names
+   * its own `look` - a pirate's photon pulse, the law's two-tube proton
+   * burst, the Syndicate's muon beam, a freighter's popgun - and the navy's
+   * beam, hunters included, is the lance, for the reason given above.
+   * `look`, like `fx`, is a name nothing in the damage path reads. */
+  function npcShotLook(sp, gun) {
+    if (sp && (sp.hunter || sp.kind === 'navy')) return 'lance';
+    return global.ShotLook ? global.ShotLook.id(gun) : '';
   }
   /* `opt` (2026-11-02, the take-off streak): { src, t, fromVel }. BOTH ENDS
    * OF AN NPC'S TRACER ARE LIVE, the same correctness condition the
@@ -3280,7 +3290,11 @@
     return { from: from, to: to, target: target || null, color: color, variety: v,
              born: now, until: now + (v === 'beam' ? BEAM_FX_S : SHOT_FX_S), miss: !!miss,
              src: o.src || null, t0: o.t, fromVel: o.fromVel ? V.clone(o.fromVel) : null,
-             toVel: o.toVel ? V.clone(o.toVel) : null };
+             toVel: o.toVel ? V.clone(o.toVel) : null,
+             /* Whose gun it is to look at, and how spent it is on arrival
+              * (shotlook.js, 2026-12-31). Absent, it is drawn as it always
+              * was. */
+             look: o.look || '', falloff: o.falloff || 0, reach: o.reach || 0 };
   }
   /* A rescue tender is unarmed for the same reason an ambulance is: what
    * protects it is that shooting one is unthinkable and expensive, not
@@ -6044,10 +6058,15 @@
     var vel = spec.live ? spec.live.vel : V.zero();
 
     if (at) {
-      (G.explosions = G.explosions || []).push({
+      var blast = {
         pos: V.clone(at), at: (typeof performance !== 'undefined' ? performance.now() : 0),
         size: (spec.size || 0.06) * 30, vel: V.clone(vel), t: t
-      });
+      };
+      (G.explosions = G.explosions || []).push(blast);
+      /* Her own hull, in pieces, and the fire (wreck.js, 2026-12-31). A
+       * picture only: the plates and the salvage are still spawnDebris's,
+       * below. Without the module the blast is the plain one it was. */
+      if (global.Wreck) global.Wreck.from(G, sys, spec, blast, t);
 
       /* The hold spills. Same canisters the airlock makes, so the scoop,
        * the scanner and the expiry clock all already work on them. */
@@ -8977,7 +8996,15 @@
       to: hit ? V.clone(hit.pos) : (rockEnd || beamEnd),
       target: hit || (rockEnd ? { pos: rockEnd, rock: true, vel: V.clone(endVel || s.vel), t0: t } : null), range: gun.range,
       variety: gun.variety || 'pulse', side: mz.r < 0 ? -1 : 1,
-      color: gun.color, born: now, until: now + (gun.variety === 'beam' ? BEAM_FX_S : SHOT_FX_S)
+      color: gun.color, born: now, until: now + (gun.variety === 'beam' ? BEAM_FX_S : SHOT_FX_S),
+      /* WHOSE GUN, TO LOOK AT (shotlook.js, 2026-12-31): the particle's own
+       * shape, and `falloff` over `reach` - how much of this gun's range the
+       * shot covered - so the tracer dims down its run by exactly what
+       * damageAtRange took off the hit. Three more fields the renderer reads
+       * and nothing else does. */
+      look: global.ShotLook ? global.ShotLook.id(gun) : '',
+      falloff: gun.falloff || 0,
+      reach: gun.range > 0 ? Math.min(1, (hitDist < Infinity ? hitDist : gun.range) / gun.range) : 0
     });
 
     /* The hull pays for the shot, and this is the line that finally gives
@@ -9065,6 +9092,8 @@
 
     var cools = G.gunCool = G.gunCool || {};
     var fired = 0, lasers = 0;
+    /* What was heard this volley, one entry per KIND of gun (below). */
+    var heard = [];
     /* OVER BUDGET (2026-10-25). The yard never lets you fit past the
      * reactor, but a cool hand's saving counts there (crew.js gunnery), so
      * paying one off can leave a ship drawing more than she makes. Nothing
@@ -9110,19 +9139,54 @@
           G.misfireAt = t;
           hooks.say(e.item.name.toUpperCase() + ' FAILED TO CYCLE', 2.5);
         }
-        if (hooks && hooks.sound) hooks.sound('warn');
+        if (hooks && hooks.sound) { hooks.sound('warn'); hooks.sound('fizzle'); }
+        /* AND IT IS SEEN NOT TO (2026-12-31): a spray of sparks off the
+         * housing and no bolt. Until now a misfire was a line of text and a
+         * beep, on a gun whose whole character is that it lets you down. */
+        fizzleFx(G, s, e.item, e.key);
         continue;
       }
 
       fireOne(sys, G, t, e.item, e.key, hooks);
       fired++;
-      if (!e.item.kinetic) lasers++;           // a driver makes its own report
+      if (!e.item.kinetic) {                   // a driver makes its own report
+        lasers++;
+        var lk = (global.ShotLook ? global.ShotLook.id(e.item) : '') + '|' + (e.item.variety || 'pulse');
+        if (heard.indexOf(lk) < 0) heard.push(lk);
+      }
       breakCover(G, t);
     }
     /* One report for the volley. Three emitters cycling together should
-     * sound like a ship firing, not like three ships. */
-    if (lasers && hooks && hooks.sound) hooks.sound('laser');
+     * sound like a ship firing, not like three ships.
+     *
+     * ONE PER KIND OF GUN (2026-12-31, shotlook.js). It was one sawtooth for
+     * any laser at all. Now each particle has its own voice and each delivery
+     * its own rhythm, so a mixed group is heard as what it is - the photon's
+     * note over the pion's thump - while three of the SAME gun are still one
+     * report. Capped, because a capital's worth of hardpoints is still one
+     * ship firing. */
+    if (lasers && hooks && hooks.sound) {
+      for (var hi = 0; hi < heard.length && hi < MAX_VOLLEY_VOICES; hi++) {
+        var hp = heard[hi].split('|');
+        hooks.sound('shot', { look: hp[0], variety: hp[1] });
+      }
+    }
     return fired;
+  }
+
+  var MAX_VOLLEY_VOICES = 3;
+  /* A misfire's picture: an fx with no run, which the renderer draws as
+   * sparks at the muzzle (main.js drawCombatFx, `fizzle`). */
+  var FIZZLE_FX_S = 0.4;
+  function fizzleFx(G, s, item, key) {
+    var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    var mz = muzzleOf(s, key);
+    var at = muzzleWorld(s, mz);
+    (G.beams = G.beams || []).push({
+      from: at, muzzle: mz, fromShip: true, to: at, target: null, range: 0,
+      variety: 'fizzle', side: mz.r < 0 ? -1 : 1, color: item.color,
+      born: now, until: now + FIZZLE_FX_S, look: global.ShotLook ? global.ShotLook.id(item) : ''
+    });
   }
 
   /* Everything written before groups existed pulls the primary trigger. */
@@ -9180,7 +9244,7 @@
     });
     if (inc) {
       G.turretCoolUntil = t + tur.cooldown / man.rate;
-      (G.beams = G.beams || []).push(shotFx(V.clone(s.pos), V.clone(inc.pos), inc, tur.color, 'pulse', now, false, { src: s, t: t }));
+      (G.beams = G.beams || []).push(shotFx(V.clone(s.pos), V.clone(inc.pos), inc, tur.color, 'pulse', now, false, { src: s, t: t, look: 'turret' }));
       addHeat(G, (tur.heat || 0) * (tur.cooldown || 0));
       if (hooks && hooks.sound) hooks.sound('turret');
       /* Fire control is a subsystem (systems.js turretAim): up to 28%
@@ -9242,7 +9306,7 @@
     (G.beams = G.beams || []).push({
       from: muzzleWorld(s, turMz), muzzle: turMz, fromShip: true,
       to: V.clone(best.live.pos), target: best.live,
-      color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S
+      color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S, look: 'turret'
     });
     if (hooks && hooks.sound) hooks.sound('turret');
     /* The turret is bolted to the same hull and its waste heat goes the same
@@ -9291,7 +9355,7 @@
     G.lastFiredAt = t;
     var now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     var fx = { from: muzzleWorld(s, h.muz), muzzle: h.muz, fromShip: true, hand: true, aimL: h.aimL, range: tur.range,
-               color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S };
+               color: tur.color, variety: 'pulse', born: now, until: now + SHOT_FX_S, look: 'turret' };
     fx.to = V.addScaled(fx.from, h.dir, tur.range);
     (G.beams = G.beams || []).push(fx);
     if (hooks && hooks.sound) hooks.sound('turret');
@@ -10069,7 +10133,8 @@
       var connects = Math.random() < chance;
       (G.beams = G.beams || []).push(shotFx(V.clone(sp.live.pos), V.clone(s.pos), s,
         gun === TRADER_GUN ? '#ffc46b' : elite ? '#c86bff' : sp.hunter ? '#9fe8ff' : cop ? '#8fd0ff' : '#ff8a76',
-        npcShotVariety(sp, gun), now, !connects, { src: sp.live, t: t }));
+        npcShotVariety(sp, gun), now, !connects,
+        { src: sp.live, t: t, look: npcShotLook(sp, gun), falloff: gun.falloff || 0, reach: d / gun.range }));
       if (connects) {
         damagePlayer(G, gun.dmg, hooks, gun, V.clone(sp.live.pos), sp);
       }
@@ -12215,7 +12280,7 @@
     EQUIPMENT: EQUIPMENT, LEGACY_GUN: LEGACY_GUN,
     SLOT_ORDER: SLOT_ORDER, SLOT_LABEL: SLOT_LABEL, RESALE: RESALE,
     LASER_DELIVERY: LASER_DELIVERY, PARTICLE: PARTICLE,
-    shotFx: shotFx, npcShotVariety: npcShotVariety, SHOT_FX_S: SHOT_FX_S, BEAM_FX_S: BEAM_FX_S,
+    shotFx: shotFx, npcShotVariety: npcShotVariety, npcShotLook: npcShotLook, SHOT_FX_S: SHOT_FX_S, BEAM_FX_S: BEAM_FX_S,
     damageAtRange: damageAtRange,
     slotKeys: slotKeys, slotType: slotType, firstFreeSlot: firstFreeSlot,
     /* HOLD INTO A HARDPOINT (2026-11-20). */

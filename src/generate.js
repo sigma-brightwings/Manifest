@@ -1041,7 +1041,7 @@
       mpads.forEach(function (p) { movePadInland(Wi, world, p, all); });
       delete world._inlandNone;
       if (!opts.noSea && Wi.terrainOf && !Wi.terrainOf(world).lava && world.type !== 'desert') {
-        mpads.forEach(function (p) { if (p.coastal) makeSeaPlatform(p, world); });
+        mpads.forEach(function (p) { if (p.coastal) makeSeaPlatform(p, world, sys); });
       }
     }
     made.forEach(function (p) {
@@ -1123,6 +1123,165 @@
       made = made.concat(here);
     });
     return made;
+  }
+
+  /* ---- THE SEA TERMINAL OFF A CITY'S COAST (2026-12-29) -------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well" -
+   * and, shown that no sea platform has a coast (seaCitySite, above), chose
+   * both answers: a floating town at every platform there is, and a NEW
+   * sea platform standing off the land cities.
+   *
+   * BUILT, NOT CONVERTED, and last of everything, for the fab's reason:
+   * turning a ground port into a platform would put every career docked
+   * there in a different building a thousand kilometres away. So the city
+   * stays what and where it is and gets a platform of its own - id
+   * <city>sea, its own streams, settled by settleLatePorts as a resort is -
+   * and no port, market, route, worker or escort that was there before it
+   * moves (test/seaterminal.test.js generates with and without and
+   * compares; the universe pin lists them as added).
+   *
+   * WHERE: the nearest open sea to the city that will hold the rig.
+   *   - OPEN SEA is as far under the sea's level as a city has to stand
+   *     over it (Weather.digFloor, mirrored): sea in the picture at every
+   *     altitude, over the whole of the rig's reach and 200 m more. Not
+   *     under the ice, where there is one.
+   *   - INSIDE THE BAND on a twilight world, as every pad there is
+   *     (twilight.test holds them to it, for the sun's height).
+   *   - SEA_TERM_CLEAR_KM from any other platform, so two cities on one
+   *     gulf do not stand their rigs in each other's traffic.
+   * Found by rings out from the city, each 12% wider than the last, then
+   * closed in along the bearing that struck water: nearest to within a
+   * kilometre on that bearing and an eighth of the distance round it. A
+   * search, not a draw.
+   *
+   * HOW FAR IS "OFF THE COAST" - measured, because the first guess would
+   * have been wrong by an order of magnitude. This terrain's coasts are
+   * broad (the elevation field is planet-scale): over kawartha's 331
+   * cities on worlds with sea, the nearest open water is 47 km at best,
+   * 357 km for the median terran city and 1,365 for the median tundra
+   * one. Within 150 km: 11 cities. Within 250: 60. Within 500: 170. Past
+   * that the "coast" is another ocean. SEA_TERM_MAX_KM is 500, which is
+   * about half the cities; nearer and almost nothing qualifies.
+   *
+   * THE PAIR, additive on both: the terminal carries `seaTerminal`,
+   * `seaCityPort` (the city's id) and `seaCityKm`; the city carries
+   * `seaTerminalId`. No floating town - its city is the
+   * one ashore - so Gen.seaCity answers null for it and Gen.seaCityPort
+   * answers the city; Sim.seaCityBasis knows both kinds. Its first route
+   * is the hop to its city (addPortRoutes). */
+  var SEA_TERM_MAX_KM = 500;
+  var SEA_TERM_FROM_KM = 30;             // no coast anywhere is narrower than 37
+  var SEA_TERM_CLEAR_KM = 20;
+  var SEA_TERM_SUF = ['Roads', 'Seaport', 'Sea Terminal', 'Outer Harbour'];
+  function seaTerminalSite(W, w, city, platforms) {
+    var T = W.terrainOf(w), floor = W.digFloor(w);
+    if (floor === null || T.lava || w.type === 'desert') return null;
+    var wet = T.ocean - (floor - T.ocean), R = w.radius;
+    var q0 = qOfLatLon(city.lat, city.lon), tg = tangentsAt(q0);
+    var foot = seaLayout().reach + 0.2;
+    var band = w.kind === 'planet' ? w.habitableBand : null, ringLon = null;
+    if (band === 'terminator') {
+      var l = ((city.lon % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+      ringLon = (l < Math.PI ? 1 : -1) * (Math.PI / 2 - TWILIGHT_PAD_SUNWARD);
+    }
+    var others = platforms.map(function (o) { return qOfLatLon(o.lat, o.lon); });
+    function under(q) {
+      var ll = latLonOfQ(q);
+      return W.elevationAt(w, W.padDir(w, ll.lat, ll.lon)) <= wet;
+    }
+    function holds(q) {
+      var ll = latLonOfQ(q);
+      if (Math.abs(ll.lat) > 1.45) return false;
+      if (band === 'equator' && Math.abs(ll.lat) > TWILIGHT_BAND_LAT) return false;
+      if (ringLon !== null) {
+        var dl = Math.atan2(Math.sin(ll.lon - ringLon), Math.cos(ll.lon - ringLon));
+        if (Math.abs(dl) > TWILIGHT_RING_LON) return false;
+      }
+      if (!under(q)) return false;
+      var t2 = tangentsAt(q);
+      for (var k = 0; k < 8; k++) if (!under(stepFrom(q, t2, foot / R, k * Math.PI / 4))) return false;
+      if (W.terrainAt && W.terrainAt(w, W.padDir(w, ll.lat, ll.lon)).ice > 0.05) return false;
+      for (var o = 0; o < others.length; o++) if (angleBetween(q, others[o]) * R < SEA_TERM_CLEAR_KM) return false;
+      return true;
+    }
+    var max = Math.min(SEA_TERM_MAX_KM, Math.PI * R * 0.5), prev = SEA_TERM_FROM_KM / 1.12;
+    for (var d = SEA_TERM_FROM_KM; d <= max; prev = d, d *= 1.12) {
+      var n = 48;
+      for (var k = 0; k < n; k++) {
+        var bear = 2 * Math.PI * k / n;
+        if (!holds(stepFrom(q0, tg, d / R, bear))) continue;
+        /* Closed in along this bearing: the nearest point of it that holds. */
+        var lo = prev, hi = d;
+        while (hi - lo > 1) {
+          var mid = (lo + hi) / 2;
+          if (holds(stepFrom(q0, tg, mid / R, bear))) hi = mid; else lo = mid;
+        }
+        var ll = latLonOfQ(stepFrom(q0, tg, hi / R, bear));
+        return { lat: ll.lat, lon: ll.lon, km: hi };
+      }
+    }
+    return null;
+  }
+  function attachSeaTerminals(sys, opts) {
+    if (opts.empty || opts.noInland || opts.noSea || opts.noSeaTerminals) return [];
+    var W = inlandWeather();
+    if (!W || !W.terrainOf || !W.digFloor || !W.elevationAt) return [];
+    var made = [];
+    sys.bodies.slice().forEach(function (w) {     // a copy: attachPort adds to sys.bodies
+      if (w.kind !== 'planet' && w.kind !== 'moon') return;
+      if (W.digFloor(w) === null) return;
+      /* The cities: ground ports anyone can dock at. Not hers, not a
+       * site nobody lists (some are not built until a career finds them,
+       * and a terminal off one would appear the day it was). Nor a berth
+       * a restricted system keeps off the sheets (2026-12-31): its
+       * terminal would be an open market beside it, and a system whose
+       * every market is classified is meant to have no main port and no
+       * fuel contract for its link buoy (linkbuoy.test.js, Beta Noynx on
+       * seed tut-3, which a terminal there broke). */
+      var cities = (w.children || []).filter(function (c) {
+        return c.surface && !c.seaPlatform && typeof c.lat === 'number' && c.docking !== false &&
+               !c.playerStation && !c.classified && (sys.blackSites || []).indexOf(c) < 0;
+      });
+      cities.forEach(function (city) {
+        if (sys.byId[city.id + 'sea']) return;
+        var platforms = (w.children || []).filter(function (c) { return c.seaPlatform; });
+        var site = seaTerminalSite(W, w, city, platforms);
+        if (!site) return;
+        var rng = new RNG(sys.seed + '|seaterm|' + city.id);
+        var pad = makeSurfacePort(w, rng, 0, null, !w.habitableGlobal);
+        pad.id = city.id + 'sea';
+        /* Named for its city: "Kestrel Groundport" has "Kestrel Roads". */
+        var stem = String(city.name || '').split(' ');
+        if (stem.length > 1) stem.pop();
+        pad.name = stem.join(' ') + ' ' + rng.pick(SEA_TERM_SUF);
+        pad.lat = site.lat; pad.lon = site.lon;
+        makeSeaPlatform(pad, w, sys);
+        delete pad.seaCity;
+        pad.typeName = 'Sea Terminal';
+        pad.platformWhy = 'the sea terminal of ' + city.name + ', ' + Math.round(site.km) + ' km off its coast';
+        /* A TRADING PORT, whatever it would have rolled (the draw is still
+         * taken, Economy.buildPortMarket). Left to the roll, three of
+         * kawartha's 121 came up mining or reprocessing: a mine with no
+         * ground under it, where every surface mine is sited on its ore
+         * (ground.test, "a surface mining port stands on rich ground").
+         * And it is what a terminal is - the city's goods, across a quay. */
+        pad.forceRole = 'highport';
+        pad.seaTerminal = true;
+        pad.seaCityPort = city.id;
+        pad.seaCityKm = site.km;
+        city.seaTerminalId = pad.id;
+        var o2 = {};
+        for (var k in opts) o2[k] = opts[k];
+        o2.noInland = true;                      // it stands where it was put: on the water
+        settleLatePorts(sys, w, [pad], 'seaterm', city.faction || null, o2);
+        made.push(pad);
+      });
+    });
+    return made;
+  }
+  function seaCityPort(sys, port) {
+    return (sys && sys.byId && port && port.seaCityPort && sys.byId[port.seaCityPort]) || null;
   }
 
   /* ---- THE MICROCHIP FAB (2026-12-25) -------------------------------------
@@ -1347,6 +1506,15 @@
       /* Nor a works (2026-12-26): one can be the only civil port a system has,
        * and the buoy stands where it would without it. */
       if (Eco.WORKS && Eco.WORKS[p.market.role]) continue;
+      /* Nor a sea terminal (2026-12-31). The buoy is hung over the main
+       * port's world BEFORE the terminals are added, and a terminal is
+       * always a highport: where a system had no highport of its own, the
+       * terminal became the main port afterwards, and the buoy's fuel
+       * contract (missions.js) was sent to a rig on another world than the
+       * buoy stands over. Measured on kawartha: 6 of 221 claimed systems,
+       * all 6 on the wrong world. A terminal is its city's outwork, never
+       * the system's chief port. */
+      if (p.seaTerminal) continue;
       if (p.market.role === 'highport') return p;
       if (!first) first = p;
     }
@@ -1986,6 +2154,11 @@
      * pointed at - a belt and a ring are asked for their ore with no system
      * in hand (Survey.beltDeposits, ringDeposits). No draws. */
     stampMetallicity(sys, pre);
+    /* The sea terminals off the land cities (2026-12-29). After the lanes,
+     * the workers and the escorts as well as every port: each of those
+     * walks the port list, and a port added under them would hand an old
+     * system's working ships to different berths. Its own streams. */
+    attachSeaTerminals(sys, opts);
     return sys;
   }
 
@@ -3225,12 +3398,41 @@
    * sharing a pad a third of the time. Over eight, the extras hold off the
    * rig (Sim.dockPose) rather than stand two to a dome.
    *
-   * The tube is long because the ring has to be: eight domes round a hub,
-   * with room between neighbours for their petals to open (seaplatform
-   * .test measures the closest an open leaf comes to the next dome). */
-  var SEA_TUBE_KM = 0.120;          // hub wall to dome rim, along the tube
+   * THE TUBES ARE THREE LENGTHS, AND THE SHORT ONES ARE FOR YOU (2026-12-29).
+   * Astra: "The walking distance between the landing pad and the hub at the
+   * sea stations is too long - bigger ships should have to dock further
+   * out, or however it takes to get the player as close to the hub as
+   * possible in terms of berth number, as allowed by hull size."
+   *
+   * Every tube used to be 120 m, because eight domes on ONE ring need a
+   * ring that long for their petals to open beside each other - so the
+   * walk from an ordinary pad was 170 m of nothing, and no choice of berth
+   * could shorten it: every ordinary pad was the same distance out. The
+   * pads do not have to share a ring. Staggered, neighbours stand at
+   * different distances and their petals open past each other:
+   *
+   *   - the four DIAGONAL pads (1, 3, 5, 7) stand close in, 40 m of tube;
+   *   - the two ordinary pads east and west (2, 6) at 90 m;
+   *   - the two LARGE pads north and south (0, 4) furthest out, at 115 m,
+   *     which is where a dome 170 m across has to be for its leaves to
+   *     clear the pads either side of it.
+   *
+   * MEASURED, NOT CHOSEN (doctrine 6). What bounds each number is an open
+   * petal: a leaf swung out past vertical reaches some 30 m beyond its
+   * drum. 40 m is the shortest tube at which a diagonal pad's leaves clear
+   * the hub's block and derrick with metres to spare (at 30 m they touch);
+   * 90 and 115 are the shortest, in 5 m steps, that keep an open leaf 10 m
+   * off the neighbouring shut dome. seaplatform.test holds all of it: the
+   * leaf-to-dome gap, the leaf-to-hub gap, and the walk itself.
+   *
+   * Sim.assignBerth gives you a close pad whenever your hull is allowed
+   * one, and the timetable's ships take the others first (Sim.padOrder). */
+  var SEA_TUBE_KM = [0.115, 0.040, 0.090];   // hub wall to drum: large pad, close pad, the ordinary pads east and west
   var SEA_PADS = 8;
   function seaLarge(k) { return k === 0 || k === SEA_PADS / 2; }
+  /* The pads on the short tubes: the odd ones, on the diagonals. */
+  function seaNear(k) { return (((k % SEA_PADS) + SEA_PADS) % SEA_PADS) % 2 === 1; }
+  function seaTube(k) { return seaLarge(k) ? SEA_TUBE_KM[0] : seaNear(k) ? SEA_TUBE_KM[1] : SEA_TUBE_KM[2]; }
 
   function isSeaPlatform(port) { return !!(port && port.seaPlatform); }
 
@@ -3240,12 +3442,12 @@
   function seaPad(k) {
     var n = SEA_PADS, kk = ((k % n) + n) % n;
     var dome = seaLarge(kk) ? SEA_DOME_KM[0] : SEA_DOME_KM[1];
-    var ring = SEA_HUB_KM + SEA_TUBE_KM + dome;
+    var ring = SEA_HUB_KM + seaTube(kk) + dome;
     var a = Math.PI / 2 + kk * 2 * Math.PI / n;
     return {
       k: kk, a: a, x: Math.cos(a) * ring, y: Math.sin(a) * ring,
       ring: ring, dome: dome, rise: dome * SEA_DOME_RISE, large: seaLarge(kk),
-      deck: SEA_DECK_KM
+      tube: seaTube(kk), near: seaNear(kk), deck: SEA_DECK_KM
     };
   }
   /* The whole rig, for the mesh, the walk and the tests: one table. */
@@ -3254,7 +3456,9 @@
     for (var k = 0; k < SEA_PADS; k++) pads.push(seaPad(k));
     var reach = 0;
     pads.forEach(function (p) { reach = Math.max(reach, p.ring + p.dome); });
-    return { deck: SEA_DECK_KM, hub: SEA_HUB_KM, tube: SEA_TUBE_KM, pads: pads, reach: reach };
+    /* `tube` is the SHORTEST one - the least any dome stands off the hub.
+     * A pad's own is pads[k].tube. */
+    return { deck: SEA_DECK_KM, hub: SEA_HUB_KM, tube: Math.min.apply(null, SEA_TUBE_KM), pads: pads, reach: reach };
   }
   /* The bay table at a platform, in THIS port's pad radii. A platform has
    * no shaft (depth 0); its "mouth" is the open top of a dome, and the
@@ -4235,11 +4439,11 @@
       if (w.type === 'desert') return;
       (w.children || []).forEach(function (pad) {
         if (!pad.surface || !pad.coastal) return;
-        makeSeaPlatform(pad, w);
+        makeSeaPlatform(pad, w, sys);
       });
     });
   }
-  function makeSeaPlatform(pad, w) {
+  function makeSeaPlatform(pad, w, sys) {
     pad.seaPlatform = true;
     pad.seaRolledUnderground = !!pad.underground;
     pad.platformWhy = (pad.coastalWhy || 'no dry ground') + '; built as a sea platform instead';
@@ -4258,6 +4462,90 @@
      * open sky until the last few metres. */
     pad.dockCaptureRadius = Math.max(pad.radius * 6, 2.5);
     pad.dockMaxSpeed = 0.030;
+    pad.seaCity = seaCitySite(pad, sys);
+  }
+
+  /* ---- THE CITY A SEAPORT STANDS OFF (2026-12-29) ------------------------
+   *
+   * Astra: "Seaports should be set off the coast of a city port as well."
+   *
+   * MEASURED FIRST (doctrine 6), over all 512 kawartha systems, and the
+   * answer decided the shape. A port is a sea platform only BECAUSE
+   * placeInland found it no dry ground, so of 238 platforms 201 are on
+   * worlds with no land at all and the other 37 on twilight worlds whose
+   * band is all sea (nearest dry ground 746 to 6,540 km off, outside the
+   * band); five share a world with a land port, the nearest 6,800 km away.
+   * And from the land side: the elevation field is planet-scale, so the
+   * narrowest strip between ground dry enough to dig in (Weather.dryAt)
+   * and open sea is 37 km on any world and about 90 on a typical one - the
+   * nearest open water to any of the 331 cities on a world with sea is
+   * 47 km. A deck 28 m up sees 12 to 20 km. No land city can ever be in
+   * sight of a platform, and no platform has one to stand off.
+   *
+   * So the city is afloat, like the port: a town on pontoons a few
+   * kilometres over the water, in plain sight from every pad, for the
+   * shuttles and the boats to run to. THE PORT DOES NOT MOVE - not its
+   * site, its id, its name or its market - so nothing a save, a mission
+   * or the timetable holds can be wrong afterwards.
+   *
+   * FOUR KILOMETRES, centre to centre, and each end of that is a
+   * measurement. Not nearer: the capture envelope is 2.5 km (above; pad
+   * radii run 0.10 to 0.24 km, so six of them never exceed it) and ships
+   * turned away from a full deck hold within 0.8 km of the rig's middle
+   * (sim.js, the SEA_OFF branch), so at four the town's nearest edge is a
+   * kilometre clear of the envelope and of anything arriving. Not further: the port is drawn whichever
+   * way you face out to ten kilometres (main.js SEA_PORT_SEEN_KM), and on
+   * the smallest world that has a platform (2,512 km) the sea's horizon
+   * from the deck is 11.9 km - at four, the town's own decks are above it
+   * on every world, not just its towers.
+   *
+   * NO DRAWS. The bearing and the town's seed are a hash of the system's
+   * seed and the port's id, so the pass still takes nothing from any stream, and the same port
+   * has the same town in every run. Additive: nothing that predates this
+   * reads `seaCity`, and a system built without it (an old fixture) has
+   * no town and nothing that minds.
+   *
+   * The table, in KILOMETRES in the port's own frame (east, north, the
+   * frame seaPad's x and y are in):
+   *   x, y     the town's centre off the port's;
+   *   r        its reach about that centre - every deck is inside it;
+   *   bearing  the way from the port to the town, radians from east;
+   *   seed     0..1, what Render.seaCityMesh lays the town out from.
+   * Gen.seaCity(port) answers with it, plus the two places traffic wants,
+   * in the same frame: `quay`, the boat landing on the town's port-facing
+   * side at the water, and `pad`, the shuttle deck over the town's middle
+   * with `padZ` its height off the sea. */
+  var SEA_CITY_KM = 4.0;            // centre to centre
+  var SEA_CITY_R = 0.50;            // the town's reach: its breakwaters' ends are at 0.48
+  var SEA_CITY_QUAY = 0.40;         // the boat landing, out from its centre toward the port
+  var SEA_CITY_PAD_Z = 0.060;       // the shuttle deck, above the sea
+  function seaCityHash(id) {
+    var s = 'sea-city|' + String(id), h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    /* Stirred to the end (murmur3's finaliser): port ids differ in their
+     * last character or two ('b36', 'b39'), FNV alone leaves that in a few
+     * bits, and the first cut of this put 16 of 53 towns in one octant. */
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0; h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35) >>> 0; h ^= h >>> 16;
+    return h >>> 0;
+  }
+  function seaCitySite(pad, sys) {
+    /* The system's seed with the id: ids are per system ('b36' is a port
+     * in dozens of them), and on the id alone all of those towns stood on
+     * the same bearing in the same layout. */
+    var key = String(sys && sys.seed !== undefined ? sys.seed : '') + '|' + pad.id;
+    var h = seaCityHash(key), h2 = seaCityHash('layout|' + key);
+    var bearing = h / 4294967296 * 2 * Math.PI;
+    return { x: Math.cos(bearing) * SEA_CITY_KM, y: Math.sin(bearing) * SEA_CITY_KM,
+             r: SEA_CITY_R, bearing: bearing, seed: h2 / 4294967296 };
+  }
+  function seaCity(port) {
+    var c = port && port.seaPlatform && port.seaCity;
+    if (!c) return null;
+    var ux = Math.cos(c.bearing), uy = Math.sin(c.bearing);
+    return { x: c.x, y: c.y, r: c.r, bearing: c.bearing, seed: c.seed, dist: Math.hypot(c.x, c.y),
+             quay: { x: c.x - ux * SEA_CITY_QUAY, y: c.y - uy * SEA_CITY_QUAY },
+             pad: { x: c.x, y: c.y }, padZ: SEA_CITY_PAD_Z };
   }
 
   function markCoastal(W, w, pad, band) {
@@ -6642,7 +6930,10 @@
        * once stars stage 2 put four ports and a pad over Mirven II). The
        * pair is the station; it goes first, then the rest as before. */
       if (B.parentBody === port.parentBody) {
-        var own = !!(port.playerStation && B.playerStation === port.playerStation);
+        /* ...and a sea terminal's own city likewise (attachSeaTerminals):
+         * the ferry to the coast is the one route it must not lose. */
+        var own = !!(port.playerStation && B.playerStation === port.playerStation) ||
+                  !!(port.seaCityPort && port.seaCityPort === B.id);
         pairs.push({ b: B, local: true, score: own ? 2e9 : 1e9 });
         return;
       }
@@ -7397,7 +7688,9 @@
     shaftBay: shaftBay,
     stationBay: stationBay,
     seaBay: seaBay, seaPad: seaPad, seaLayout: seaLayout, isSeaPlatform: isSeaPlatform,
-    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge,
+    seaCityPort: seaCityPort, SEA_TERM_MAX_KM: SEA_TERM_MAX_KM,
+    seaCity: seaCity, SEA_CITY: { km: SEA_CITY_KM, r: SEA_CITY_R, quay: SEA_CITY_QUAY, padZ: SEA_CITY_PAD_Z },
+    makeSeaPlatforms: makeSeaPlatforms, SEA_DECK_KM: SEA_DECK_KM, SEA_PADS: SEA_PADS, seaLarge: seaLarge, seaNear: seaNear,
     berthOffset: berthOffset,
     tableBerthOffset: tableBerthOffset,
     modelledBerths: modelledBerths,

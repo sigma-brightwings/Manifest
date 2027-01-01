@@ -129,6 +129,9 @@
 <script src="src/fieldlines.js"></script>
 <!-- What weapon fire leaves on a hull: hot metal, breaches (scars.js). -->
 <script src="src/scars.js"></script>
+<!-- What each kind of gun looks and sounds like when it fires. A table,
+     before combat.js, which names a look on every shot it draws. -->
+<script src="src/shotlook.js"></script>
 <script src="src/combat.js"></script>
 <!-- Which key and mouse button fires which missile mount (2026-12-24). Pure;
      main.js listens, combat.js fires, and it is a preference, not a save. -->
@@ -203,6 +206,8 @@
 <script src="src/descent.js"></script>
 <!-- The light round a ship meeting air at speed, and her trail (2026-12-29). Reads Sim and GLWorld at call time. -->
 <script src="src/plasma.js"></script>
+<!-- A ship coming apart: her hull in pieces, and the fire (2026-12-31). Reads Sim, Render and GLWorld at call time. -->
+<script src="src/wreck.js"></script>
 <script src="src/tithe.js"></script>
 <!-- One port's market over a month, for the fitting and the concourse terminal (2026-11-03). -->
 <script src="src/tradeanalyser.js"></script>
@@ -328,6 +333,9 @@
 <script src="src/lore.js"></script>
 <script src="src/catalogue.js"></script>
 <script src="src/doorstencil.js"></script>
+<!-- The boats and aircraft round a sea platform: where each is, on rails
+     (pure; reads Gen, Sim and Weather at call time). Render draws them. -->
+<script src="src/seatraffic.js"></script>
 <script src="src/render.js"></script>
 <!-- The weather field, on the CPU. Before gl.js, which reads its own
      shader constants out of it so the picture and the forecast cannot

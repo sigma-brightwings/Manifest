@@ -155,5 +155,22 @@ console.log('--- landed, no pod ---');
   check('and N where you stand still works', r2.ok && G2.drones.length === 1, r2.ok ? r2.text : r2.why);
 })();
 
+/* N FROM ORBIT (2026-12-31): the ground key does it from up there, on the
+ * best ground read, and is refused for the drop's own reasons. */
+console.log('--- N in orbit ---');
+(function () {
+  var G = fresh('orbit'), best = Cl.bestCell(G, sys, world, 0), r = Cl.act(G, sys, t0);
+  check('N over your claim drops a drone', r.ok && G.drones.length === 1 && G.ship.drones === 0, r.ok ? r.text : r.why);
+  check('on the best ground the survey has read', G.drones[0] && Sv.cellOfLatLon(G.drones[0].at.lat, G.drones[0].at.lon) === best &&
+        Sv.localGrade(world, sys, G.drones[0].cid, best) >= Sv.localGrade(world, sys, G.drones[0].cid, rich) - 1e-9);
+  check('a second press with empty racks says so', /no drones aboard/.test(Cl.act(G, sys, t0).why));
+  G = fresh('orbit'); G.claims = {};
+  check('no claim: it says a desk files one', /no live claim/.test(Cl.act(G, sys, t0).why));
+  G = fresh('far');
+  check('too far: it says land or orbit', /land on your claim, or orbit/.test(Cl.act(G, sys, t0).why), Cl.act(G, sys, t0).why);
+  G = fresh('orbit'); G.surveys[key].cells = Sv.packCells(new Uint8Array(Sv.NCELL));
+  check('nothing mapped: nothing dropped, nothing spent', !Cl.act(G, sys, t0).ok && G.ship.drones === 1);
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -108,6 +108,8 @@
   /* A berth's lock module (bayFitQuads): the stretch of the spine behind
    * a berth's door, as it stands in the station's own bay. */
   var GATE_LEN = 12;           // m along the spine
+  var LIFT_LEN = 8;            // m: the same, where it is the head of a lift
+  var CAR_D = 2.6;             // m: the lift's car, front to back
   var GATE_WALL = 0.3;         // m of plating round it
   var GATE_SIGN_UP = 0.6;      // m from its roof to the foot of the berth's sign
   var DOOR_TIME_S = 0.9;       // s: shut to open
@@ -251,7 +253,7 @@
       /* A bay's door is on the line of its stand (2026-12-21): the gangway
        * from it runs straight to the park point, wherever in the bay's
        * floor that is. */
-      var dAlong = br.bay ? Math.max(br.z0 + 2.2, Math.min(br.z1 - 2.2, br.park.Z0)) : (br.z0 + br.z1) / 2;
+      var dAlong = br.bay ? Math.max(br.z0 + 2.2, Math.min(br.z1 - 2.2, br.bay.way ? toStation(br.park, 0, br.bay.gateAt).z : br.park.Z0)) : (br.z0 + br.z1) / 2;
       var bd = door(spine, br, 'x', wallX, dAlong, (br.hangar || br.bay) ? 3.2 : DOOR_W + (br.size === 'L' ? 1.2 : 0), DOOR_H + 0.3);
       /* A SLIDING DOOR, where the berth is the station's own: shut until
        * somebody walks up to it (updateDoors), so a bay is a room of its
@@ -644,6 +646,32 @@
       br.ship = hs;
       item('mine', hx, tz, 'Your ship  ·  ' + (hs.name || 'ship'), { ship: hs, berth: br.id });
       spawn = { x: hx + 1.4, z: tz, yaw: Math.PI / 2 };
+    }
+
+    /* THE PAD SHUTTLE (2026-12-29). Astra: "give all seaport terminals a
+     * transit system that can drop the player back off at their ship."
+     * A stop in the concourse beside your tube's door, and one inside your
+     * dome beside its door: E at either and the car runs the tube with
+     * you in it - out by your ramp, where you stepped off her (`spawn`,
+     * which seaplatform.test holds standable for every hull), or in the
+     * concourse. Both ways, because a ride that only goes one way is a
+     * door that only opens from one side.
+     *
+     * It is the station's berth lift over again (kind `padshuttle`, drawn
+     * by liftQuads, ridden by main.js startPadShuttle in the dark the
+     * same way), so there is nothing new to learn and no new key. It rides
+     * to YOUR pad whichever that is, the far large ones included: the
+     * plan is laid from your pad (sea.mine), so the stop cannot send you
+     * to somebody else's. `run` is how far the car goes, in metres, for
+     * the ride's length. Only where you have a ship here to ride to. */
+    if (spawn && hs) {
+      var run = tubeLen + gap + dim.w / 2, padNo = (sea.mine || 0) + 1;
+      var hubAt = { x: -cw / 2 + 2.2, z: tz + 3.6, yaw: Math.PI / 2 };
+      var padAt = { x: spawn.x, z: spawn.z, yaw: spawn.yaw };
+      item('padshuttle', -cw / 2 + 0.7, tz + 3.6, '\u25BC  Pad shuttle  \u00B7  to your ship, pad ' + padNo,
+           { lift: 'pad', wall: 'x0', run: run, arrive: padAt });
+      item('padshuttle', br.x1 - 0.7, tz + 3.6, '\u25B2  Pad shuttle  \u00B7  to the hub',
+           { lift: 'hub', wall: 'x1', run: run, arrive: hubAt });
     }
 
     /* THE OTHER PADS' TUBES, as stubs on the hub's walls with the hatch at
@@ -1403,6 +1431,9 @@
       var yaw = heading(near[c][1], near[c][2]);
       if (yaw === null || seen[near[c][3] + ',' + near[c][4]] || !toTube(near[c][3], near[c][4])) continue;
       plan.spawn = { x: near[c][1], z: near[c][2], yaw: yaw };
+      /* The pad shuttle lets you out where you step off her, and that
+       * has just moved (seaLayout laid the stop before her hull was armed). */
+      plan.items.forEach(function (it) { if (it.kind === 'padshuttle' && it.lift === 'pad') it.arrive = { x: plan.spawn.x, z: plan.spawn.z, yaw: plan.spawn.yaw }; });
       return;
     }
   }
@@ -2065,7 +2096,7 @@
       if (it.term) termQuads(it, quads);
       else if (it.counter && !it.prop) boxQuads(it.counter, 0, 1.05, it.kind === 'bar' ? '#6b4a33' : '#3f5560', quads);
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift' || it.kind === 'padshuttle') liftQuads(it, quads);
       if (it.kind === 'deckway') deckwayQuads(it, r, quads);
       /* A fault aboard (faults.js, 2026-12-30): the flat view has no wall
        * mark (shipdeck.js faultMark is the card's), so a small box at the
@@ -2236,11 +2267,12 @@
       /* A station's own berth has no hatch in its wall: the ship is in
        * the room (and who that is changes; this mesh is built once). */
       if ((it.ship || it.other) && !it.bay) hatchQuads(it, r, quads);
-      if (it.kind === 'berthlift' || it.kind === 'fablift') liftQuads(it, quads);
+      if (it.kind === 'berthlift' || it.kind === 'fablift' || it.kind === 'padshuttle') liftQuads(it, quads);
       if (it.kind === 'deckway') deckwayQuads(it, r, quads);
     });
     var bayIds = {};
-    if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; });
+    /* From the spine, a lift's door opens on its car. */
+    if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; if (b.door && b.bay.link === 'lift' && !b.bay.airless) carQuads(b.door, b.side < 0 ? -1 : 1, quads); });
     if (plan.dress) Object.keys(plan.dress).forEach(function (id) {
       if (bayIds[id]) return;
       plan.dress[id].forEach(function (q) { quads.push(q); });
@@ -2436,14 +2468,21 @@
    * to be opened; and where there is a wall (a ground pad site's, 10 m
    * astern) it is nearer than a hull is long. Hence a module of its own,
    * on whichever side of the stand has the room (bay.turn).
+   * AND SINCE 2026-12-31 THE MODULE IS THE END OF SOMETHING. It stood alone
+   * with the spine behind its door, a room bigger than itself. "No wall"
+   * is only true astern: where there is a flat one in reach on the beam the
+   * module stands against it, at the end of a covered walkway (wayQuads);
+   * anywhere else it is the head of a lift (carQuads).
    * One mesh per berth, in the plan's metres; main.js draws each in the
    * frame that stands its bay on the real berth (bayFrame). */
   function bayFitQuads(plan, br, out) {
     var d = br.door;
     if (!d) return;
     var into = br.side < 0 ? -1 : 1, wx = d.at, zc = (d.z0 + d.z1) / 2, hw = (d.z1 - d.z0) / 2;
-    var z0 = zc - GATE_LEN / 2, z1 = zc + GATE_LEN / 2, H = BAY_SPINE_H + GATE_WALL, lo = -0.45;
-    var far = wx - into * SPINE_W, back = far - into * GATE_WALL;
+    var lift = !!(br.bay && br.bay.link === 'lift' && !br.bay.airless), way = br.bay && br.bay.way, len = lift ? LIFT_LEN : GATE_LEN;
+    var z0 = zc - len / 2, z1 = zc + len / 2, H = BAY_SPINE_H + GATE_WALL, lo = -0.45;
+    /* Against an uneven wall its back goes on to the wall's furthest. */
+    var far = wx - into * SPINE_W, back = far - into * (GATE_WALL + (way ? way.deep + 0.3 : 0));
     var spine = plan.rooms.filter(function (r) { return r.id === d.a || r.id === d.b; }).filter(function (r) { return r !== br; })[0];
     var pal = palFor(plan, spine || br), shell = '#4d565f', dark = '#2c3238';
     function X(x, y, za, zb, yb) { return [[x, y, za], [x, y, zb], [x, yb, zb], [x, yb, za]]; }
@@ -2471,6 +2510,10 @@
      * wall and deckhead in the spine's colours, its light, and the
      * corridor going on dark either way. */
     var e = 0.02;
+    if (lift) {
+      carQuads(d, -into, out);
+      strokeText(out, function (u, v, dd) { return [wx + into * dd, v, zc + 2.9 + into * u]; }, 'LIFT', 0, 1.7, 0.5, 0.03, '#4dff7a', br.id);
+    } else {
     out.push({ pts: Yq(e, wx, far, z0 + e, z1 - e), col: pal.floor });
     out.push({ pts: Yq(BAY_SPINE_H, wx, far, z0 + e, z1 - e), col: pal.ceil });
     out.push({ pts: X(far + into * e, 0, z0 + e, z1 - e, BAY_SPINE_H), col: shade(pal.wall, 0.85) });
@@ -2478,6 +2521,8 @@
     out.push({ pts: Zq(z1 - e, wx, far, 0, BAY_SPINE_H), col: shade(pal.wall, 0.35) });
     var mx = wx - into * SPINE_W / 2;
     out.push({ pts: Yq(BAY_SPINE_H - 0.02, mx - 0.25, mx + 0.25, z0 + 1, z1 - 1), col: '#e8f4ff', lit: true, bias: -0.05 });
+    }
+    if (way) wayQuads(br, wx, into, zc, out);
     /* The sign's two posts, roof to the sign's foot. */
     [zc - 1.6, zc + 1.6].forEach(function (pz) {
       boxQuads([Math.min(wx, wx - into * 0.16), pz - 0.08, Math.max(wx, wx - into * 0.16), pz + 0.08], H, H + GATE_SIGN_UP + 0.1, dark, out);
@@ -2522,6 +2567,57 @@
       });
     }
   }
+  /* THE LIFT BEHIND A BERTH'S DOOR (2026-12-31). A berth's door should not
+   * open on a corridor its shed could not hold: where there is no
+   * wall to walk to, the shed is the head of a lift, and behind its doors is
+   * the car. Drawn on both sides of the door, `into` being the side the car
+   * is on; stepping in is the ride (main.js walkIntoLift). */
+  function carQuads(d, into, out) {
+    var g = d.at + into * 0.1, b = d.at + into * CAR_D, z0 = d.z0 - 0.1, z1 = d.z1 + 0.1, h = d.h + 0.15, wall = '#5b6670';
+    function X(x, y, za, zb, yb, c, lit, bias) { out.push({ pts: [[x, y, za], [x, y, zb], [x, yb, zb], [x, yb, za]], col: c, lit: !!lit, bias: bias }); }
+    function Z(z, y, yb, c) { out.push({ pts: [[g, y, z], [b, y, z], [b, yb, z], [g, yb, z]], col: c }); }
+    function Y(y, xa, xb, za, zb, c, lit, bias) { out.push({ pts: [[xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb]], col: c, lit: !!lit, bias: bias }); }
+    Y(0.03, g, b, z0, z1, '#3b434b');
+    Y(h, g, b, z0, z1, '#444d56');
+    X(b, 0, z0, z1, h, wall);
+    Z(z0, 0, h, shade(wall, 0.8)); Z(z1, 0, h, shade(wall, 0.8));
+    var zm = (z0 + z1) / 2, f = b - into * 0.02, xm = (g + b) / 2;
+    X(f, 1.0, z0 + 0.15, z1 - 0.15, 1.1, '#9aa5b0', false, -0.02);
+    [0, 1, 2, 3].forEach(function (i) { X(f, 1.35 + i * 0.22, zm - 0.09, zm + 0.09, 1.49 + i * 0.22, i ? '#8fd8ff' : '#4dff7a', true, -0.05); });
+    Y(h - 0.03, xm - 0.45, xm + 0.45, zm - 0.9, zm + 0.9, '#e8f4ff', true, -0.05);
+  }
+  /* THE COVERED WALKWAY from the stand to the lock against the station's wall
+   * (main.js standFit). Waist-high sides, posts and a lit roof, open between,
+   * so the bay and the ship are in view all the way along; and a wider end at
+   * the lock, for its door and the lift's panel beside it. */
+  function wayQuads(br, wx, into, zc, out) {
+    var wy = br.bay.way, mouth = wx + into * (br.bay.gate - wy.x), porch = wx + into * wy.porchLen, H = 3.1, T = 0.12, side = '#4d565f', post = '#3a424a';
+    function box(xa, xb, za, zb, y0, y1, c) { boxQuads([Math.min(xa, xb), Math.min(za, zb), Math.max(xa, xb), Math.max(za, zb)], y0, y1, c, out); }
+    function flat(xa, xb, za, zb, y, c, lit) { out.push({ pts: [[xa, y, za], [xb, y, za], [xb, y, zb], [xa, y, zb]], col: c, lit: !!lit, bias: lit ? -0.05 : undefined }); }
+    [[mouth, porch, wy.half], [porch, wx, wy.porch]].forEach(function (s, n) {
+      var a = s[0], b = s[1], h = s[2];
+      box(a, b, zc - h, zc + h, -0.4, 0.03, '#59626b');
+      flat(a, b, zc - h, zc + h, 0.034, '#59626b');
+      box(a, b, zc - h, zc + h, H, H + 0.14, '#48515a');
+      flat(a, b, zc - 0.14, zc + 0.14, H - 0.02, '#e8f4ff', true);
+      [-1, 1].forEach(function (q) {
+        box(a, b, zc + q * h, zc + q * (h - T), 0, 1.05, side);
+        flat(a, b, zc + q * (h - T - 0.02), zc + q * (h - T - 0.14), 0.045, '#d9a521', true);
+        var n2 = Math.max(1, Math.round(Math.abs(b - a) / 4));
+        for (var i = 0; i <= n2; i++) {
+          var x = a + (b - a) * i / n2, w = (b > a ? 1 : -1) * 0.14;
+          box(i === n2 ? x - w : x, i === n2 ? x : x + w, zc + q * h, zc + q * (h - T), 1.05, H, post);
+        }
+        if (n) box(a, a + (b > a ? 1 : -1) * T, zc + q * wy.half, zc + q * h, 0, 1.05, side);
+      });
+    });
+  }
+  /* The end of a berth's walkway on its stand, a pace in from the kerb: where
+   * the crew turn (npc.js route). */
+  function wayMouth(br) {
+    var into = br.side < 0 ? -1 : 1;
+    return { x: br.door.at + into * (br.bay.gate - br.bay.way.x + 1.2), z: (br.door.z0 + br.door.z1) / 2 };
+  }
   function bayMesh(plan, k) {
     var br = plan.bays && plan.bays[k];
     if (!br) return null;
@@ -2537,7 +2633,7 @@
     var m = { v: [], f: [], c: [] };
     (plan.bays || []).forEach(function (br) {
       var d = br.door;
-      if (!d || !(d.open > 0.02)) return;
+      if (!d || !(d.open > 0.02) || br.bay.link === 'lift') return;
       var half = (d.z1 - d.z0) / 2, vis = half * (1 - d.open), n = m.v.length;
       m.v.push([d.at, 0, d.z0 + vis], [d.at, 0, d.z1 - vis], [d.at, d.h, d.z1 - vis], [d.at, d.h, d.z0 + vis]);
       m.f.push([n, n + 1, n + 2], [n, n + 2, n + 3]); m.c.push('#000000', '#000000');
@@ -2756,7 +2852,7 @@
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
     layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh, FACTION_PAL: FACTION_PAL,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
-    bayMesh: bayMesh, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
+    bayMesh: bayMesh, wayMouth: wayMouth, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,
     start: start, step: step, look: look, facing: facing, draw: draw,
     sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor, viewSky: viewSky, VIEW_LIMB: VIEW_LIMB,
