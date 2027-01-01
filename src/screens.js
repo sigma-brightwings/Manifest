@@ -5892,6 +5892,18 @@
 
     var ink = r.disabled ? '#8fa9b4' : (r.hot ? '#ffd36b' : '#b4f0ff');
     var items = [{ s: String(r.label).trim(), font: 'bold ' + (side ? 15 : 13) + 'px ui-monospace, monospace', color: ink, lh: side ? 20 : 17 }];
+    /* Another ship than the one the showroom strip would sell (2027-01-01;
+     * yardKey, ON HULLS, for why the two can differ). */
+    if (G.yardTab === 'hull' && r.hull && !r.disabled && !r.hot && Combat.HULLS[G.yardHull]) {
+      items.push({ s: 'The buttons below are for the ' + Combat.HULLS[G.yardHull].name + '. Click this row, or press Enter on it, to choose her.',
+                   font: 'bold 12px ui-monospace, monospace', color: '#ffd36b', lh: 16, before: side ? 8 : 3 });
+    }
+    /* The coloured figures first, then the row's own words (2027-01-01).
+     * They went last until the second review, and on a hull that changes
+     * everything the last two, acceleration and hold, were under the fold
+     * of the card. A row that cannot be pressed keeps its reason first. */
+    var deltas = yardDeltaItems(r, side);
+    if (!r.disabled) { deltas.forEach(function (it) { items.push(it); }); deltas = []; }
     if (r.sub) {
       var parts = side ? String(r.sub).split(/\s+·\s+/) : [String(r.sub)];
       for (var i = 0; i < parts.length; i++) {
@@ -5900,13 +5912,13 @@
                      color: r.disabled ? '#9fb4bd' : '#c9d8e6', lh: side ? 18 : 16, before: i ? (side ? 5 : 0) : (side ? 10 : 3) });
       }
     }
-    yardDeltaItems(r, side).forEach(function (it) { items.push(it); });
+    deltas.forEach(function (it) { items.push(it); });
     textFrame(ctx, 'yard-card', tx, ty, tw, th, items);
     return drew;
   }
 
   /* ---- GREEN AND RED NUMBERS (2027-01-01) ---------------------------------
-   * The owner's decision of 2026-12-31: under the row's own words the card
+   * The owner's decision of 2026-12-31: the card
    * says what going through with it would change on the ship - her hull
    * points, shield, jump reach, top speed in cruise, free reactor power,
    * free fit mass, acceleration and hold - each as a signed number, green
@@ -6026,6 +6038,16 @@
       var dir = k < sel ? -1 : 1;
       k = Math.max(0, Math.min(n - 1, k));
       if (rows[k]) yardStand(yd, rows, k, true, dir);
+      /* ON HULLS AN ARROW CHOOSES THE SHIP IT STOPS ON (2027-01-01). The
+       * card gave the figures of the ship under the cursor while TRADE IN
+       * still bought the last one clicked. Choosing spends nothing, so the
+       * deal comes with the cursor. Not while an order sheet is up: its
+       * rows are under the built ones, and an arrow on the way down to
+       * them would change whose sheet it is. Nor for the pointer, which
+       * crosses other rows on its way to the button: there the card says
+       * whose the buttons are (drawYardCard). */
+      var hr = rows[yd.sel];
+      if (G.yardTab === 'hull' && !G.yardBuild && hr && hr.hull && hr.preview && !hr.disabled) hr.fn();
       yd.follow = true; return true;
     }
     if (key === 'arrowdown') return to(sel + 1);

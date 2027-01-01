@@ -33334,6 +33334,7 @@
     ].concat(mountHelp(), [
       ['B', 'fire the marked rack again  (respawns when crashed)'],
       ['B  (docked)', 'the yard, in a window: fitting, buying, hulls, crew, fleet, industry'],
+      ['', 'in it: arrows, Enter, Tab; V shows your ship where the window is narrow'],
       ['Shift+B', 'mark the next rack'],
       ['Backspace', 'a missile hung on its rail: drop that rack, before it cooks off'],
       ['J', 'heat sink: takes heat out of the hull now, and most of what you make for 6 s'],

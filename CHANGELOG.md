@@ -90,6 +90,12 @@ before they update.
   ids as well as their new ones so that old saves still load, and the
   shelf was reading every name. It was one gun each time, at one price:
   one row now.
+- **On HULLS the card and the TRADE IN button could be about two different
+  ships.** The card follows the cursor and the button kept the last ship
+  clicked. The arrow keys now choose the ship they stop on. The pointer
+  only looks, since it crosses other rows on its way to the button, and the
+  card then names the ship the buttons are for. An order sheet that is up
+  is not changed by the arrows.
 - **Enter after the wheel could press a row that was not on the page.**
 - **The wheel turned the list under an open item or crate card.**
 - **Esc held down** shut the card, then the window, then opened the pause

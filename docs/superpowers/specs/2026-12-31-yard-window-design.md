@@ -253,6 +253,20 @@ and colour; it has not been looked at in the Electron window. The drawing
 of the ship in three views is checked for scale, containment and overlap
 of the views, not for how it reads to the eye.
 
+### After the look in Electron (2027-01-01)
+
+The cursor stood on one hull and the showroom strip, with TRADE IN on it,
+was still another's. Having the strip follow the cursor outright was
+rejected: the pointer moves the cursor, and it crosses other rows on its way
+down to the button, so the ship would change under the hand. So the arrows
+choose a hull on the floor as they stop on it, the pointer only previews,
+and the card names the ship the buttons are for whenever the two differ.
+While an order sheet is up the arrows leave it alone, because its rows are
+reached by passing the other built hulls.
+
+The coloured figures now come before the row's other words on the card,
+which keeps acceleration and hold in view on most hulls.
+
 ## Calls that are mine, and what each costs if wrong
 
 1. **A dark port opens the window on INDUSTRY only.** The brief names

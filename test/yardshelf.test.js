@@ -771,5 +771,57 @@ dockAt(longest); longest.dark = true;
 longest.dark = false; G.message = null; G.closeYard(); dockAt(rich);
 size(1440, 900);
 
+console.log('\nD7. on HULLS the card and the deal beside TRADE IN are about one ship');
+/* Found in the look of 2027-01-01: the cursor was on the Mule Freighter,
+ * the card gave the Mule's figures, and TRADE IN under it still bought
+ * the Wren Shuttle, the last one clicked. */
+(function () {
+  var withHulls = ports.filter(function (p) { return Combat.hullsAt(p, G.t).filter(function (id) { return id !== G.ship.hullId; }).length >= 3; })[0];
+  ok('(a floor with three hulls on it)', !!withHulls);
+  if (!withHulls) return;
+  dockAt(withHulls); G.closeYard(); G.yardBuild = false; G.yardHull = null; G.openYard('hull'); H.frame(16);
+  function floor() { return Sc.yardRows().map(function (r, k) { return { r: r, k: k }; }).filter(function (q) { return q.r.hull && !q.r.disabled && q.r.preview; }); }
+  function cardText() { var c = Sc.yardLayout().card; return yardBoxes().filter(function (b) { return b.x0 >= c.x && b.x1 <= c.x + c.w && b.y0 >= c.y && b.y1 <= c.y + c.h; }).map(function (b) { return b.s; }).join(' '); }
+  var f = floor(), bad = [], said = 0;
+  keydown('Home');
+  for (var k = 0; k < 40 && G.yard.sel < f[f.length - 1].k; k++) {
+    keydown('ArrowDown'); H.frame(16);
+    var r = Sc.yardRows()[G.yard.sel];
+    if (r.hull && r.preview) { said++; if (G.yardHull !== r.hull) bad.push(r.hull + ' against ' + G.yardHull); }
+  }
+  ok('the arrows choose the ship they stop on', said === f.length && bad.length === 0, said + ' of ' + f.length + (bad.length ? ': ' + bad[0] : ''));
+  ok('and the card does not speak of another', !/buttons below are for/i.test(cardText()));
+  /* The pointer crosses other rows on its way down to the button, so it
+   * looks and does not choose; the card then says whose the button is. */
+  var was = G.yardHull, L = Sc.yardLayout(), to = floor().filter(function (q) { return q.r.hull !== was; })[0];
+  ev('mousemove', L.list.x + 40, L.list.y + (to.k - G.yardScroll) * L.pitch + 8); H.frame(16); H.frame(16);
+  ok('the pointer passing over a row does not change the ship on the deal', G.yard.sel === to.k && G.yardHull === was, 'sel ' + G.yard.sel + ', ' + G.yardHull);
+  ok('and the card names the ship the buttons are for', cardText().toUpperCase().indexOf('THE BUTTONS BELOW ARE FOR THE ' + Combat.HULLS[was].name.toUpperCase()) >= 0, cardText().slice(0, 130));
+  click(L.list.x + 40, L.list.y + (to.k - G.yardScroll) * L.pitch + 8); H.frame(16); H.frame(16);
+  ok('a click chooses her, and the line goes', G.yardHull === to.r.hull && !/buttons below are for/i.test(cardText()), String(G.yardHull));
+  if (shipyard) {
+    dockAt(shipyard); G.closeYard(); G.openYard('hull'); H.frame(16);
+    var tb = Combat.orderList(G, shipyard).filter(function (e) { return !e.why; })[0];
+    G.yardHull = tb.id; G.yardBuild = true; H.frame(16);
+    keydown('Home');
+    for (k = 0; k < 60; k++) keydown('ArrowDown');
+    H.frame(16);
+    ok('an order sheet that is up is not changed by the arrows on the way to it', G.yardBuild === true && G.yardHull === tb.id, G.yardHull + ' ' + G.yardBuild);
+  }
+  G.yardBuild = false; G.yardOrder = null; G.yardHull = null; G.closeYard(); dockAt(rich);
+})();
+
+console.log('\nD8. what a purchase changes is read before what it comes with');
+(function () {
+  dockAt(rich); G.closeYard(); G.openYard('buy'); H.frame(16);
+  var k = Sc.yardRows().map(function (r, n) { return r.preview && !r.disabled && r.sub ? n : -1; }).filter(function (n) { return n >= 0; })[0];
+  G.yard.sel = k; H.frame(16); H.frame(16);
+  var c = Sc.yardLayout().card, bs = yardBoxes().filter(function (b) { return b.x0 >= c.x && b.x1 <= c.x + c.w; });
+  var d = bs.filter(function (b) { return b.ink === '#7fe0a0' || b.ink === '#ff7a6b'; })[0];
+  var first = Sc.yardRows()[k].sub.split(/\s+·\s+/)[0].trim(), w = bs.filter(function (b) { return b.s.trim() === first; })[0];
+  ok('the coloured figures stand above the row\'s other words', !!d && !!w && d.y0 < w.y0, (d ? d.s + ' at ' + Math.round(d.y0) : 'none') + ', ' + (w ? w.s + ' at ' + Math.round(w.y0) : first + ' not found'));
+  G.closeYard();
+})();
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

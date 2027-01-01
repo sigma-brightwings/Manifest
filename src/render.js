@@ -20259,7 +20259,7 @@
     return { s: s, stacked: st, top: top, side: side };
   }
   /* AND FROM AHEAD (2027-01-01). The yard's window shows the ship you are
-   * in: "in profile, with top and front views" (the owner, 2026-12-31), by
+   * in from her side, above and ahead (the owner's decision of 2026-12-31), by
    * this drawing and not a second one. So a third view may be asked for,
    * her beam across and her height up, at the same scale as the other two.
    * Three arrangements are tried and the one that draws her largest is
