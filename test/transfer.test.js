@@ -385,7 +385,18 @@ console.log('--- the airlock, then the lift ---');
    * its top at the keel, not above it. It was up to 0.42 radii above. */
   var seen = {}, rides = 0, hoisted = 0, above = 0, worstR = 0, worstAt = '';
   var frame = { pos: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 }, fwd: { x: 0, y: 0, z: 1 } };
-  for (var s6 = 0; s6 < gal.stars.length; s6++) {
+  /* Two rounds. The stations in the game first; then with the retired
+   * cylinders let back in, because since 2027-01-01 they are the only models
+   * with a platform under a high bay door (test/bayhoist.test.js). */
+  var live6 = 0, back6 = {};
+  for (var s7 = 0; s7 < gal.stars.length * 2; s7++) {
+    var s6 = s7 % gal.stars.length;
+    if (s7 === gal.stars.length) {
+      live6 = rides;
+      Object.keys(Render.PORT_HELD_BACK).forEach(function (k) {
+        if (/^cylinder/.test(k)) { back6[k] = Render.PORT_HELD_BACK[k]; delete Render.PORT_HELD_BACK[k]; }
+      });
+    }
     var sy6 = Gen.generateSystem(gal.stars[s6].seed, optsFor(gal.stars[s6]));
     (sy6.ports || []).forEach(function (p) {
       var id = Render.portModelFor(p);
@@ -424,7 +435,8 @@ console.log('--- the airlock, then the lift ---');
     });
   }
   Render.setMoverRiders([]);
-  check('there are ridden lifts to check', rides > 0, rides + ' samples');
+  Object.keys(back6).forEach(function (k) { Render.PORT_HELD_BACK[k] = back6[k]; });
+  check('there are ridden lifts to check', live6 > 0, live6 + ' samples in the game, ' + (rides - live6) + ' at retired models');
   check('the platforms under the high bay doors among them', hoisted > 100, hoisted + ' samples');
   check('and no car is ever above the keel of the hull it carries', above === 0,
         above + ' above, worst ' + worstR.toFixed(3) + ' radii at ' + worstAt);
