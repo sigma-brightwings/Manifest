@@ -175,7 +175,9 @@ var checked = 0;
   var far = plan.bays.filter(function (br) { return br !== mb; })[0];
   ok(!far || far.door.shut, tag + 'and nobody else\'s opens with it');
   var panes = Walk.doorPanes(plan);
-  var lifted = mb.bay.link === 'lift';
+  /* A station with its own walk has stairs behind the door, not a lift's car
+   * (stationwalks.js, 2027-01-02), and the bay is seen up them. */
+  var lifted = mb.bay.link === 'lift' && !plan.shape;
   ok(vac || lifted ? !(panes && panes.f.length) : panes && panes.f.length > 0, tag + (vac ? 'so there is no pane to see it through' : lifted ? 'it opens on a lift\'s car, so the bay is not seen through it from the corridor' : 'the open doorway is a pane the bay is seen through from the corridor'));
   G.walk.x = 0; G.walk.z = dz + 12;
   for (i = 0; i < 40; i++) Walk.updateDoors(plan, G.walk, 0.05, {});

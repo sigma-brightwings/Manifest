@@ -734,9 +734,12 @@
     var bar = plan.rooms.filter(function (r) { return r.kind === 'bar'; })[0], hall = plan.rooms.filter(function (r) { return r.kind === 'crewhall'; })[0];
     var wordL = bar ? '< BAR' : '', wordR = hall ? 'CREW >' : '';
     var signZ = (plan.boards || []).some(function (b) { return b.room === room.id; }) ? z0 + 1.0 : z0 + 3.2;
+    if (plan.shape && global.WalkDress) global.WalkDress.doorNames(K, plan, room);
+    else {
     if (wordL) hangingSign(K, cx - 3.2, signZ, 'z', 1, wordL, '', 0.4, '#ff3fa4', null, H);
     if (wordR) hangingSign(K, cx + 3.2, signZ, 'z', 1, wordR, '', 0.4, '#5aff9c', null, H);
     hangingSign(K, cx, signZ, 'z', -1, '^ BERTHS', '', 0.4, '#3ff0ff', null, H);
+    }
 
     ceilingPipes(K, room, ['x0', 'x1'], H);
     return { quads: K.quads, solids: solids, seats: seats, noStrip: true };
@@ -1193,8 +1196,9 @@
       neonText(K, P, 'FREIGHT', uc, 3.25, 0.45, SIGN_D + 0.015, S.adOut || '#3ff0ff');
       K.box(c[0] + 0.15, 1.05, (c[1] + c[3]) / 2 - 0.3, c[0] + 0.21, 1.45, (c[1] + c[3]) / 2 + 0.3, '#24282c');
     });
-    hangingSign(K, cx, z0 + 3.5, 'z', 1, '^ CONCOURSE', '', 0.36, S.adOut || '#3ff0ff', null, H);
-    hangingSign(K, cx, z1 - 3.5, 'z', -1, '^ BERTHS', '', 0.36, S.adOut || '#3ff0ff', null, H);
+    if (plan.shape && global.WalkDress) global.WalkDress.doorNames(K, plan, room);
+    else hangingSign(K, cx, z0 + 3.5, 'z', 1, '^ CONCOURSE', '', 0.36, S.adOut || '#3ff0ff', null, H);
+    if (!plan.shape) hangingSign(K, cx, z1 - 3.5, 'z', -1, '^ BERTHS', '', 0.36, S.adOut || '#3ff0ff', null, H);
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }
 
@@ -1235,6 +1239,9 @@
     var dir = 0, tw = w, tc = uc;
     if (t.x !== undefined) {
       var A = P(uc, 0, 0), U = P(uc + 1, 0, 0);
+      /* On a deck of another shape the way there is round a corner: toward
+       * the door that the way goes through, then. */
+      if (ctx.way) { var wd = ctx.way(t); if (wd) t = { x: (wd.x0 + wd.x1) / 2, z: (wd.z0 + wd.z1) / 2 }; }
       dir = (t.x - A[0]) * (U[0] - A[0]) + (t.z - A[2]) * (U[2] - A[2]) >= 0 ? 1 : -1;
       tw = w - 0.55 * scale; tc = uc - dir * 0.275 * scale;
     }
@@ -1253,6 +1260,10 @@
   var AD_WALLS = { corridor: ['x0', 'x1'], cargohall: ['x0', 'z0', 'z1'], lport: ['z1', 'x0', 'x1'], crewhall: ['x0'], berth: ['z0', 'z1'] };
   function placeAds(K, plan, room, rng, ctx) {
     var sides = AD_WALLS[room.kind];
+    if (room.walk && room.x1 - room.x0 > room.z1 - room.z0) sides = ['z0', 'z1'];
+    if (sides && room.view) sides = sides.filter(function (s) { return s !== room.view.side; });
+    if (room.walk && Math.min(room.x1 - room.x0, room.z1 - room.z0) < 3.4) sides = null;
+    ctx.way = plan.shape && global.StationWalks ? function (t) { return global.StationWalks.firstDoor(plan, room.id, t.room); } : null;
     /* A station's own berth (room.bay) is a hangar whoever is in it: its
      * ads must not come and go with your ship. */
     var hangar = room.hangar || room.bay;
@@ -1402,8 +1413,9 @@
       hangingSign(K, cx, room.z1 - 5, 'z', 1, '^ REACTOR', '^ DATA', 0.24, col, null, H);
     }
     if (room.id === 'service-n') {
-      hangingSign(K, 11, cz, 'x', -1, 'REACTOR >', '^ DATA', 0.24, col, null, H);
-      hangingSign(K, 3.4, cz, 'x', 1, '< REACTOR', '^ CONCOURSE', 0.24, col, null, H);
+      var sx = plan.backX || 0;
+      hangingSign(K, sx + 11, cz, 'x', -1, 'REACTOR >', '^ DATA', 0.24, col, null, H);
+      hangingSign(K, sx + 3.4, cz, 'x', 1, '< REACTOR', sx ? '^ WAY OUT' : '^ CONCOURSE', 0.24, col, null, H);
     }
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }
@@ -1739,10 +1751,10 @@
   function adContext(plan, opts) {
     var ctx = {};
     plan.rooms.forEach(function (r) {
-      if (r.kind === 'bar' && !ctx.bar) ctx.bar = { name: fontOnly(r.adName || 'BAR').slice(0, 24).trim() || 'BAR', x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
+      if (r.kind === 'bar' && !ctx.bar) ctx.bar = { room: r.id, name: fontOnly(r.adName || 'BAR').slice(0, 24).trim() || 'BAR', x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
     });
     plan.items.forEach(function (it) {
-      if (it.kind === 'yard' && !ctx.outfit) ctx.outfit = { line: 'SHIPYARD', x: it.x, z: it.z };
+      if (it.kind === 'yard' && !ctx.outfit) ctx.outfit = { room: 'concourse', line: 'SHIPYARD', x: it.x, z: it.z };
     });
     if (!ctx.outfit && opts.outfitter) {
       var nm = fontOnly(opts.outfitter).slice(0, 14).trim();
@@ -1751,6 +1763,30 @@
     return ctx;
   }
 
+  /* NOTHING STANDS IN A DOORWAY. The rooms were furnished for one deck,
+   * whose doors were always in the same walls; on a deck of another shape
+   * (stationwalks.js) a door can be where a stack of containers or a row of
+   * lockers goes. Whatever is solid within a pace and a half of one comes
+   * out, with everything drawn on it. */
+  function clearWays(plan, room, d) {
+    var gone = [];
+    plan.doors.forEach(function (w) {
+      if (w.a !== room.id && w.b !== room.id) return;
+      var x = w.axis === 'x', m = 1.5, z = x ? [w.at - m, w.z0 - 0.35, w.at + m, w.z1 + 0.35] : [w.x0 - 0.35, w.at - m, w.x1 + 0.35, w.at + m];
+      d.solids = d.solids.filter(function (b) {
+        if (b[2] <= z[0] || b[0] >= z[2] || b[3] <= z[1] || b[1] >= z[3]) return true;
+        gone.push([b[0] - 0.3, b[1] - 0.3, b[2] + 0.3, b[3] + 0.3]);
+        return false;
+      });
+    });
+    function inGone(x, z) { return gone.some(function (b) { return x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]; }); }
+    if (!gone.length) return;
+    d.quads = d.quads.filter(function (q) {
+      if (q.pts.every(function (p) { return p[1] < 0.02; }) || q.pts.every(function (p) { return p[1] > room.y1 - 0.9; })) return true;
+      return !gone.some(function (b) { return q.pts.every(function (p) { return p[0] >= b[0] && p[0] <= b[2] && p[2] >= b[1] && p[2] <= b[3]; }); });
+    });
+    d.seats = d.seats.filter(function (s) { return !inGone(s.x, s.z); });
+  }
   function apply(plan, seed, opts) {
     opts = opts || {};
     useStyle(opts.livery || plan.livery);
@@ -1758,9 +1794,10 @@
     plan.seats = plan.seats || [];
     try {
       plan.rooms.forEach(function (room) {
-        var fn = DRESSERS[room.kind];
+        var fn = room.walk && global.WalkDress ? global.WalkDress.walk : DRESSERS[room.kind];
         if (!fn) return;
         var d = fn(plan, room, stream('dress|' + (seed || '') + '|' + plan.portId + '|' + room.id));
+        if (plan.shape) clearWays(plan, room, d);
         plan.dress[room.id] = d.quads;
         if (d.noStrip) room.noStrip = true;
         if (d.name) {
@@ -1790,7 +1827,10 @@
     return plan;
   }
 
-  var Dressing = { apply: apply, applyBack: applyBack, barName: barName, FONT: FONT, DRESSERS: DRESSERS, STYLES: STYLES, wallSpans: wallSpans };
+  var Dressing = { apply: apply, applyBack: applyBack, barName: barName, FONT: FONT, DRESSERS: DRESSERS, STYLES: STYLES, wallSpans: wallSpans,
+    /* The kit, for the rooms walkdress.js furnishes. */
+    TOOLS: { Kit: Kit, shade: shade, wallPoint: wallPoint, wallLen: wallLen, wallPlate: wallPlate, tube: tube, neonText: neonText, textWidth: textWidth, sideOfDoor: sideOfDoor, doorU: doorU,
+             grime: grime, ceilingPipes: ceilingPipes, hangingSign: hangingSign, lockers: lockers, vending: vending, style: function () { return S; } } };
   global.Dressing = Dressing;
   if (typeof module !== 'undefined' && module.exports) module.exports = Dressing;
 })(typeof window !== 'undefined' ? window : globalThis);

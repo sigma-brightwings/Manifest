@@ -213,12 +213,42 @@
     (opts.ships || []).forEach(function (s) { if (s.current && s.hangar) hs = s; });
     var hangarSize = hs ? sizeClass(hs.size) : null, hangarDone = false, hangar = null;
 
+    var berthRooms = [], spine, cargo, conc, bar, hall, lobby = null, back = null;
+    var SW = bays && opts.shape && global.StationWalks;
+    if (SW) {
+      /* A PLAN BY THE KIND OF STATION (2027-01-02, stationwalks.js): the same
+       * rooms and the same berths, laid out as this kind of building is. */
+      var pitchS = Math.min(1.6, 16 / bays.length);
+      var bt = SW.build({
+        shape: opts.shape, bays: bays, room: room, door: door, lobbyLen: Math.max(6, pitchS * bays.length + 1.6),
+        dims: function (i) { return bayDims(bays[i].floor, bays[i].turn); },
+        berth: function (i, x0, side, zc, dim) {
+          var bay = bays[i], br = room('berth' + i, 'berth', x0, x0 + dim.w, zc - dim.d / 2, zc + dim.d / 2, dim.h, 'Berth ' + (i + 1) + '  ·  ' + (bay.sizeName || order[i]));
+          br.size = order[i]; br.side = side; br.index = i;
+          placeBay(br, bay);
+          if (hs && i === mineAt) { hangar = placeShip(br, bayHangar(hs.hangar, bay)); hangarDone = true; }
+          br.at0 = br.at1 = bayDoorZ(br, bay);
+          return br;
+        },
+        doorOf: function (i, side, dim) {
+          var br = { side: side, x0: 0, x1: dim.w, z0: -dim.d / 2, z1: dim.d / 2 };
+          placeBay(br, bays[i]);
+          return bayDoorZ(br, bays[i]);
+        },
+        berthDoor: function (br, from, dz) {
+          var bd = door(from, br, 'x', br.side < 0 ? br.x1 : br.x0, dz, br.stair ? 2 * SW.STAIR.half - 0.1 : 3.2, DOOR_H + 0.3);
+          bd.id = br.id + '-door'; bd.slide = true; bd.open = 0; bd.shut = true; bd.berth = br.index; br.door = bd;
+        }
+      });
+      berthRooms = bt.berths; spine = bt.main; cargo = bt.cargo; conc = bt.conc; bar = bt.bar; hall = bt.hall; lobby = bt.lobby; back = bt.back;
+      lobby.pitch = pitchS;
+      if (opts.view) bar.view = barView(bar, bar.x0 + 2);
+    } else {
     /* The L port at the south end, the spine running north from it. */
     var lport = room('lport', 'lport', -10, 10, -16, 0, 7, 'L docking port');
     /* Berths alternate sides up the spine, biggest nearest the L port. */
     var z = 2, spineLen;
     var west = [], east = [];
-    var berthRooms = [];
     for (var i = 0; i < order.length; i++) {
       var sz = order[i], dim = BERTH_ROOM[sz] || BERTH_ROOM.L;
       var bay = bays ? bays[i] : null;
@@ -245,7 +275,7 @@
     /* Taller where the berths are the station's own: each door carries a
      * sign over it saying whose ship is behind it (signQuads), and four
      * lines of that want more wall than 3.4 m leaves over a door. */
-    var spine = room('spine', 'corridor', -SPINE_W / 2, SPINE_W / 2, 0, spineLen, bays ? BAY_SPINE_H : SPINE_H, 'Spine');
+    spine = room('spine', 'corridor', -SPINE_W / 2, SPINE_W / 2, 0, spineLen, bays ? BAY_SPINE_H : SPINE_H, 'Spine');
     door(lport, spine, 'z', 0, 0, BIG_DOOR_W > SPINE_W ? SPINE_W - 0.4 : BIG_DOOR_W, DOOR_H + 0.4);
     berthRooms.forEach(function (br) {
       var wallX = br.side < 0 ? br.x1 : br.x0;
@@ -268,7 +298,7 @@
      * comes and goes here, and the freight office (`freight`, the market
      * by another door) is on its east wall. */
     var CARGO_W = 24, CARGO_D = 18;
-    var cargo = room('cargo', 'cargohall', -CARGO_W / 2, CARGO_W / 2, spineLen, spineLen + CARGO_D, 9, 'Cargo hall');
+    cargo = room('cargo', 'cargohall', -CARGO_W / 2, CARGO_W / 2, spineLen, spineLen + CARGO_D, 9, 'Cargo hall');
     door(spine, cargo, 'z', spineLen, 0, SPINE_W - 0.4, DOOR_H + 0.4);
     var hub = spineLen + CARGO_D;
     /* THE BERTH LIFTS. Real bays are big - measured over kawartha's
@@ -279,7 +309,6 @@
      * (and the only way a body on the deck goes); the lift is the quick
      * one. A lobby off the cargo hall's west wall with a call panel for
      * every berth, and a panel beside the door inside every bay. */
-    var lobby = null;
     if (bays) {
       var pitch = Math.min(1.6, (CARGO_D - 2) / bays.length), lobbyLen = Math.max(6, pitch * bays.length + 1.6);
       var lz0 = spineLen + (CARGO_D - lobbyLen) / 2;
@@ -290,15 +319,16 @@
 
     /* The concourse, north of the cargo hall, and what is in it. */
     var cw = 26, cd = 20;
-    var conc = room('concourse', 'concourse', -cw / 2, cw / 2, hub, hub + cd, 6, 'Concourse');
+    conc = room('concourse', 'concourse', -cw / 2, cw / 2, hub, hub + cd, 6, 'Concourse');
     door(cargo, conc, 'z', hub, 0, 4.4, DOOR_H + 0.8);
-    var bar = room('bar', 'bar', -cw / 2 - 12, -cw / 2, hub + 4, hub + 16, 3.6, 'The bar');
+    bar = room('bar', 'bar', -cw / 2 - 12, -cw / 2, hub + 4, hub + 16, 3.6, 'The bar');
     door(conc, bar, 'x', -cw / 2, hub + 10, 2.4, DOOR_H);
     /* THE BAR'S WINDOW (2026-12-22): at a station in orbit, where there is
      * a planet under the deck to look at. See barView. */
     if (opts.view) bar.view = barView(bar, -cw / 2 - 10);
-    var hall = room('crewhall', 'crewhall', cw / 2, cw / 2 + 10, hub + 3, hub + 13, 3.4, 'Crew hall');
+    hall = room('crewhall', 'crewhall', cw / 2, cw / 2 + 10, hub + 3, hub + 13, 3.4, 'Crew hall');
     door(conc, hall, 'x', cw / 2, hub + 8, 2.0, DOOR_H);
+    }
 
     /* Things to use, each a spot you stand near and face. */
     function item(kind, x, zz, label, extra) {
@@ -307,32 +337,34 @@
       items.push(it);
       return it;
     }
-    item('market', 6, hub + cd - 1.2, 'Market desk', { counter: [3, hub + cd - 1.4, 9, hub + cd] });
-    if (opts.yard) item('yard', -6, hub + cd - 1.2, 'Shipyard counter', { counter: [-9, hub + cd - 1.4, -3, hub + cd] });
+    var kx = (conc.x0 + conc.x1) / 2, kz = conc.z1;
+    item('market', kx + 6, kz - 1.2, 'Market desk', { counter: [kx + 3, kz - 1.4, kx + 9, kz] });
+    if (opts.yard) item('yard', kx - 6, kz - 1.2, 'Shipyard counter', { counter: [kx - 9, kz - 1.4, kx - 3, kz] });
     /* The freight office, on the cargo hall's east wall: the same trade
      * as the market desk, at the window the freight goes past. */
-    item('freight', CARGO_W / 2 - 1.6, spineLen + 5, 'Freight office', { counter: [CARGO_W / 2 - 1.0, spineLen + 3, CARGO_W / 2, spineLen + 7] });
+    item('freight', cargo.x1 - 1.6, cargo.z0 + 5, 'Freight office', { counter: [cargo.x1 - 1.0, cargo.z0 + 3, cargo.x1, cargo.z0 + 7] });
     /* The bar counter stands 1.3 m off its wall (2026-10-31), so the
      * bartender works behind it and the back bar (dressing.js) is behind
      * them; it used to be flush to the wall, with the bartender on the
      * customers' side. */
-    item('bar', -cw / 2 - 9.4, hub + 10, 'The bar', { counter: [-cw / 2 - 10.7, hub + 6, -cw / 2 - 10, hub + 14],
-                                                       post: { x: -cw / 2 - 11.3, z: hub + 10, yaw: Math.PI / 2 } });
-    item('crew', cw / 2 + 8.8, hub + 8, 'Crew hall board', { counter: [cw / 2 + 9.4, hub + 5, cw / 2 + 10, hub + 11] });
+    var bz = (bar.z0 + bar.z1) / 2, hz = (hall.z0 + hall.z1) / 2;
+    item('bar', bar.x0 + 2.6, bz, 'The bar', { counter: [bar.x0 + 1.3, bz - 4, bar.x0 + 2, bz + 4],
+                                                       post: { x: bar.x0 + 0.7, z: bz, yaw: Math.PI / 2 } });
+    item('crew', hall.x1 - 1.2, hz, 'Crew hall board', { counter: [hall.x1 - 0.6, hz - 3, hall.x1, hz + 3] });
     /* THE DEPARTURES BOARD (2026-11-18, concourse.js): on the concourse's
      * south wall, over the door in from the cargo hall (3.2 m high), where
      * the whole concourse sees it between the pillars - the first place
      * tried, east of the door, was half behind the east pillar from the
      * middle of the room. walk.js only says where it hangs; dressing.js
      * frames it and main.js writes the live timetable on it. */
-    var boards = [{ id: 'departures', room: conc.id, x0: -4.2, x1: 4.2, y0: 3.45, y1: 5.75, z: hub + 0.16 }];
-    item('departures', 3.4, hub + 1.6, 'Departures and arrivals', { board: 'departures' });
+    var boards = [{ id: 'departures', room: conc.id, x0: kx - 4.2, x1: kx + 4.2, y0: 3.45, y1: 5.75, z: conc.z0 + 0.16 }];
+    item('departures', kx + 3.4, conc.z0 + 1.6, 'Departures and arrivals', { board: 'departures' });
     /* THE NOTICEBOARD (2026-11-19): the contract board as paper on the
      * same wall, at eye height west of the door, one slip per contract
      * this port is letting (main.js writes them from Missions.boardAt). E
      * opens the board itself, the way the freight office does. */
-    boards.push({ id: 'notices', kind: 'notices', room: conc.id, x0: -7.4, x1: -4.4, y0: 0.95, y1: 2.45, z: hub + 0.1 });
-    item('notices', -5.9, hub + 1.3, 'Noticeboard', { board: 'notices', labelY: 2.95 });
+    boards.push({ id: 'notices', kind: 'notices', room: conc.id, x0: kx - 7.4, x1: kx - 4.4, y0: 0.95, y1: 2.45, z: conc.z0 + 0.1 });
+    item('notices', kx - 5.9, conc.z0 + 1.3, 'Noticeboard', { board: 'notices', labelY: 2.95 });
 
     /* The lift panels: fixed things, in the plan before the dressing so
      * the dressing leaves them room. Whose ship each one names is written
@@ -409,10 +441,11 @@
       var hx = br.side < 0 ? br.x0 + 0.9 : br.x1 - 0.9;
       item('other', hx, (br.z0 + br.z1) / 2, 'Board  ·  ' + (o.name || 'ship'), { other: o, berth: br.id });
     });
-    if (!spawn) spawn = { x: 0, z: -6, yaw: 0 };
+    if (!spawn) spawn = SW ? { x: (spine.x0 + spine.x1) / 2, z: spine.z0 + 3, yaw: 0 } : { x: 0, z: -6, yaw: 0 };
 
     var plan = { portId: portId, rooms: rooms, doors: doors, items: items, spawn: spawn, boards: boards };
     if (hangar) plan.hangar = hangar;
+    if (SW) { plan.shape = opts.shape; plan.backX = back.ox; if (opts.view) SW.windows(plan); }
     if (bays) { plan.bays = berthRooms; plan.lobby = lobby; plan.mineAt = mineAt; }
     /* Whose port it is (generate.js stampLiveries: civ, navy or syn, and
      * pir should one ever fly it): the walls' colours here, and the whole
@@ -424,7 +457,7 @@
      * own seeded stream, so this changes nothing above. */
     if (global.Dressing && global.Dressing.apply) global.Dressing.apply(plan, opts.seed || '', { livery: plan.livery, outfitter: opts.outfitter || null });
     placeTradeTerminal(plan, opts.seed || '');
-    backRooms(plan, opts.seed || '', cargo, conc);
+    backRooms(plan, opts.seed || '', cargo, conc, back);
     /* WHO IS IN, LAST - after the dressing, as the trade terminal is, and
      * for the same reason: a berth's crates and lamps must not move
      * because somebody berthed in it. Everything setBerth writes is inside
@@ -474,7 +507,7 @@
    * out of every route. */
   var SERVICE_W = 2.8, SERVICE_H = 3.0, SERVICE_DOOR_H = 2.1;
   var CRAWL_W = 1.3, CRAWL_H = 1.4, CRAWL_HATCH_H = 1.2;
-  function backRooms(plan, seed, cargo, conc) {
+  function backRooms(plan, seed, cargo, conc, at) {
     var added = [];
     function room(id, kind, x0, x1, z0, z1, h, label, extra) {
       var r = { id: id, kind: kind, x0: x0, x1: x1, z0: z0, z1: z1, y0: 0, y1: h, label: label, back: true };
@@ -498,21 +531,25 @@
     function item(kind, x, z, label, counter) {
       plan.items.push({ kind: kind, x: x, z: z, label: label, counter: counter });
     }
-    var X = cargo.x1, S = cargo.z0, H = conc.z1;            // the hall's east wall, its south end; the concourse's north wall
+    /* `at` (stationwalks.js): where the block stands on a deck of another
+     * shape, `ox` its middle line, and the room its far door opens on - the
+     * concourse here, a corridor there. */
+    at = at || { ox: 0, X: cargo.x1, S: cargo.z0, H: conc.z1, out: conc };
+    var X = at.X, S = at.S, H = at.H, ox = at.ox, aside = at.out !== conc;            // the hall's east wall, its south end; the concourse's north wall
     var ex = X + 12.4, e1 = ex + SERVICE_W;                  // the long leg, outside the crew hall
     /* The service way, in three legs round the back of the crew hall. */
     var a = room('service', 'service', X, e1, S + 8, S + 8 + SERVICE_W, SERVICE_H, 'Service way');
     var b = room('service-e', 'service', ex, e1, a.z1, H, SERVICE_H, 'Service way');
-    var c = room('service-n', 'service', -1.4, e1, H, H + SERVICE_W, SERVICE_H, 'Service way');
+    var c = room('service-n', 'service', aside ? at.out.x1 : ox - 1.4, e1, H, H + SERVICE_W, SERVICE_H, 'Service way');
     door(cargo, a, 'x', X, S + 8 + SERVICE_W / 2, 1.8, SERVICE_DOOR_H).word = 'SERVICE';
     door(a, b, 'z', a.z1, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
     door(b, c, 'z', H, (ex + e1) / 2, SERVICE_W - 0.4, 2.6);
-    door(conc, c, 'z', H, 0.4, 1.6, SERVICE_DOOR_H).word = 'SERVICE';
+    (aside ? door(at.out, c, 'x', at.out.x1, H + SERVICE_W / 2, 1.8, SERVICE_DOOR_H) : door(conc, c, 'z', H, ox + 0.4, 1.6, SERVICE_DOOR_H)).word = 'SERVICE';
     /* The reactor hall: the core in a flooded well in the middle of the floor. The
      * well is on the floor's own 2 m tiles (roomQuads leaves them out). */
-    var rx = room('reactorhall', 'reactorhall', 4, 22, c.z1, c.z1 + 16, 10, 'Reactor hall',
-                  { pit: [8, c.z1 + 4, 16, c.z1 + 12] });
-    door(c, rx, 'z', c.z1, 7, 2.4, 2.5);
+    var rx = room('reactorhall', 'reactorhall', ox + 4, ox + 22, c.z1, c.z1 + 16, 10, 'Reactor hall',
+                  { pit: [ox + 8, c.z1 + 4, ox + 16, c.z1 + 12] });
+    door(c, rx, 'z', c.z1, ox + 7, 2.4, 2.5);
     /* The data center, off the long leg. */
     var dz = H - 16;
     var dc = room('datacenter', 'datacenter', e1, e1 + 12, dz, dz + 14, 4.4, 'Data center');
@@ -525,7 +562,7 @@
     door(d2, d1, 'x', cx, cz + CRAWL_W / 2, CRAWL_W, CRAWL_H, true);
     door(rx, d2, 'x', rx.x1, cz + CRAWL_W / 2, 1.1, CRAWL_HATCH_H, true);
     /* The two consoles, each with its back to what it runs. */
-    item('reactorctl', 12, rx.z0 + 2.3, 'Reactor control console', [10.4, rx.z0 + 2.7, 13.6, rx.z0 + 3.5]);
+    item('reactorctl', ox + 12, rx.z0 + 2.3, 'Reactor control console', [ox + 10.4, rx.z0 + 2.7, ox + 13.6, rx.z0 + 3.5]);
     item('admin', e1 + 6, dz + 5.8, 'Station administration console', [e1 + 4.2, dz + 6.2, e1 + 7.8, dz + 7.0]);
     /* The traffic control board: the concourse's timetable again, where the
      * people who keep it read it (dressing.js infoBoards, main.js
@@ -1155,6 +1192,11 @@
     return [Math.min.apply(null, cs.map(function (q) { return q.x; })), Math.min.apply(null, cs.map(function (q) { return q.z; })),
             Math.max.apply(null, cs.map(function (q) { return q.x; })), Math.max.apply(null, cs.map(function (q) { return q.z; }))];
   }
+  /* Where along its wall a berth's door is: on the line of the stand, or of
+   * the walkway off it. */
+  function bayDoorZ(br, bay) {
+    return Math.max(br.z0 + 2.2, Math.min(br.z1 - 2.2, bay.way ? toStation(br.park, 0, bay.gateAt).z : br.park.Z0));
+  }
   function placeBay(br, bay) {
     /* `bay.turn` (2026-12-21): which side of the stand the station's lock
      * is on - 0 astern of her, a quarter turn either way for a lock on her
@@ -1490,7 +1532,8 @@
    * something. No room and no door over you is the open air. */
   function hopTop(plan, x, z, dy) {
     var top = Infinity, r = roomAt(plan, x, z);
-    if (r) top = r.low ? 0 : typeof r.y1 === 'number' && r.y1 > 0 ? r.y1 - CROWN : Infinity;
+    if (r && r.kind === 'stair') top = global.StationWalks.stairHead(Math.abs(x - (r.side < 0 ? r.x0 : r.x1))) - CROWN;
+    else if (r) top = r.low ? 0 : typeof r.y1 === 'number' && r.y1 > 0 ? r.y1 - CROWN : Infinity;
     for (var i = 0; i < plan.doors.length; i++) {
       var d = plan.doors[i];
       if (x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1 || Math.abs((d.axis === 'z' ? z : x) - d.at) > 0.35) continue;
@@ -1627,6 +1670,7 @@
     corridor:  { floor: '#2e333a', wall: '#48505b', ceil: '#23282f', trim: '#5fb8c9' },
     berth:     { floor: '#30343a', wall: '#434a53', ceil: '#22262c', trim: '#d9a521' },
     concourse: { floor: '#3a3631', wall: '#5a5248', ceil: '#2a2622', trim: '#7fd6c0' },
+    place:     { floor: '#7b8189', wall: '#c2cad2', ceil: '#767e87', trim: '#7fd6c0' },
     bar:       { floor: '#2f2620', wall: '#4b3a30', ceil: '#211a16', trim: '#ff9f5a' },
     crewhall:  { floor: '#2e3330', wall: '#46504a', ceil: '#222724', trim: '#9fc7d2' },
     cargohall: { floor: '#2c3034', wall: '#3e444b', ceil: '#1c2024', trim: '#d9a521' },
@@ -1658,8 +1702,15 @@
     pir:  { floor: '#2b2420', wall: '#3d3027', ceil: '#1a1410', trim: '#ff5a3c',
             bar: { floor: '#231a14', wall: '#33251c', ceil: '#140e0a', trim: '#ff5a3c' } }
   };
+  /* A long walk in the colours of the kind of station it is in
+   * (stationwalks.js): a ring's is where the passengers are, a cradle's is
+   * where the work is. */
+  var WALK_PAL = {
+    ring:   { floor: '#7a8088', wall: '#d2d8de', ceil: '#858e97', trim: '#8fd8ff' },
+    cradle: { floor: '#4c544d', wall: '#8b957f', ceil: '#485048', trim: '#e08a2c' }
+  };
   function palFor(plan, room) {
-    var base = PAL[room.kind] || PAL.corridor, f = FACTION_PAL[plan && plan.livery];
+    var base = (room.kind === 'corridor' || room.kind === 'stair') && plan && WALK_PAL[plan.shape] || PAL[room.kind] || PAL.corridor, f = FACTION_PAL[plan && plan.livery];
     if (!f) return base;
     var o = room.kind === 'bar' ? f.bar : f;
     return { floor: o.floor, wall: o.wall, ceil: o.ceil, trim: o.trim || base.trim };
@@ -1816,6 +1867,7 @@
   function viewQuads(room, out, pal) {
     var v = room.view;
     if (!v) return;
+    if (v.flat) { flatView(room, v, out, pal); return; }
     var zW = v.z - 0.02, zF = v.z - v.out, a = v.x0, b = v.x1, yT = v.top, yB = v.foot;
     var frameC = shade(pal.wall, 0.45);
     /* At height y, where the glass is across the room. */
@@ -1840,6 +1892,40 @@
     [a, b].forEach(function (x) {
       out.push({ pts: [[x, yB, zF], [x, yB, zW], [x, yT, zW]], col: shade(pal.wall, 0.8) });
     });
+  }
+
+  /* A WINDOW FLAT IN A WALL (2027-01-02, stationwalks.js): the lounges off a
+   * long walk, and the ring's own walk. `spans` along the wall, `y0` to `y1`
+   * up it. The pane stands a hand off the wall in the room, so that the
+   * wall behind it is further than it is (as the bar's); and what is there
+   * when the sky is not being drawn is dark glass, not wall. */
+  function flatView(room, v, out, pal) {
+    var ax = v.side[0] === 'x', s = v.side[1] === '0' ? 1 : -1, at = room[v.side], frameC = shade(pal.wall, 0.45);
+    function q(d, a, b, y0, y1, o) {
+      o.pts = [[a, y0], [b, y0], [b, y1], [a, y1]].map(function (p) { return ax ? [at + s * d, p[1], p[0]] : [p[0], p[1], at + s * d]; });
+      out.push(o);
+    }
+    v.spans.forEach(function (sp) {
+      var a = sp[0], b = sp[1], g = 0.09, n = Math.max(1, Math.round((b - a) / 2.2));
+      q(0.03, a, b, v.y0, v.y1, { col: '#05080d' });
+      q(0.06, a, b, v.y0, v.y1, { col: PANE_GLASS_2D, pane: true });
+      q(0.075, a, b, v.y0 - g, v.y0, { col: frameC }); q(0.075, a, b, v.y1, v.y1 + g, { col: frameC });
+      for (var k = 0; k <= n; k++) { var m = a + (b - a) * k / n; q(0.075, m - g / 2, m + g / 2, v.y0 - g, v.y1 + g, { col: frameC }); }
+    });
+  }
+  /* The room whose window the sky is drawn for, from here: your own, or on a
+   * long walk the nearest lounge you can see into. */
+  function viewRoom(plan, x, z) {
+    var here = roomAt(plan, x, z), best = null, bd = 16;
+    if (!here || here.view) return here && here.view ? here : null;
+    if (!here.walk) return null;
+    plan.doors.forEach(function (d) {
+      var id = d.a === here.id ? d.b : d.b === here.id ? d.a : null, r = id && plan.rooms.filter(function (q) { return q.id === id; })[0];
+      if (!r || !r.view || !r.view.flat) return;
+      var n = Math.hypot((d.x0 + d.x1) / 2 - x, (d.z0 + d.z1) / 2 - z);
+      if (n < bd) { bd = n; best = r; }
+    });
+    return best;
   }
 
   function roomQuads(plan, room, out) {
@@ -2009,6 +2095,7 @@
    * radius from there. Pure arithmetic, so it is tested without a screen. */
   var VIEW_LIMB = 10 * Math.PI / 180;
   function viewOut(v) {
+    if (v.planet) v = { side: v.planet };            // a flat window has the planet on the deck's own planet side
     return v.side === 'z0' ? [0, 0, -1] : v.side === 'x1' ? [1, 0, 0] : v.side === 'x0' ? [-1, 0, 0] : [0, 0, 1];
   }
   function viewSky(F, room, toPlanet, angR) {
@@ -2232,6 +2319,7 @@
     plan.rooms.forEach(function (r) {
       if (inner && r.bay) return;
       var from = quads.length;
+      if (inner && r.kind === 'stair') { stairQuads(plan, r, 0, quads); return; }
       roomQuads(plan, r, quads);
       /* The room's own floor, in its own material (gl.js surfMat): tiles
        * in the concourse and the crew hall, boards in the bar. The rest
@@ -2272,7 +2360,7 @@
     });
     var bayIds = {};
     /* From the spine, a lift's door opens on its car. */
-    if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; if (b.door && b.bay.link === 'lift' && !b.bay.airless) carQuads(b.door, b.side < 0 ? -1 : 1, quads); });
+    if (inner) plan.bays.forEach(function (b) { bayIds[b.id] = true; if (b.door && !b.stair && b.bay.link === 'lift' && !b.bay.airless) carQuads(b.door, b.side < 0 ? -1 : 1, quads); });
     if (plan.dress) Object.keys(plan.dress).forEach(function (id) {
       if (bayIds[id]) return;
       plan.dress[id].forEach(function (q) { quads.push(q); });
@@ -2375,7 +2463,8 @@
       if (br.sign) {
         /* Over the door on the spine (the spine is on the side the bay is
          * not), and over it inside, where a bay has the height. */
-        signOn(out, wallP(d.at, -into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H - 0.12, 0.2, d.a === br.id ? d.b : d.a);
+        if (br.hall) signOn(out, wallP(br.hall.at, -into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H - 0.12, 0.2, br.hall.a);
+        else signOn(out, wallP(d.at, -into, zc), br.sign.lines, br.sign.col, BAY_SPINE_H - 0.12, 0.2, d.a === br.id ? d.b : d.a);
         /* The one in the bay stands on the roof of the berth's lock
          * (bayFitQuads; GATE_SIGN_UP over it, on two posts), its foot at
          * one height whatever it says: letters 0.7 m tall, the size that
@@ -2389,6 +2478,14 @@
       var lf = out.length;
       doorLeaves(out, d);
       for (var q2 = lf; q2 < out.length; q2++) out[q2].leaf = br.index;
+      /* At the head of a stair the door is over the deck it is reached from:
+       * the leaves as the bay has them, and again as the stair does. */
+      if (br.stair) {
+        var up = [];
+        doorLeaves(up, d);
+        for (q2 = lf; q2 < out.length; q2++) out[q2].bay = br.index;
+        up.forEach(function (q) { q.pts = q.pts.map(function (p) { return [p[0], p[1] + br.level, p[2]]; }); q.dup = q.dup || false; q.stair = true; out.push(q); });
+      }
     });
     plan._live = out;
     plan._liveMesh = null;
@@ -2479,7 +2576,7 @@
     var d = br.door;
     if (!d) return;
     var into = br.side < 0 ? -1 : 1, wx = d.at, zc = (d.z0 + d.z1) / 2, hw = (d.z1 - d.z0) / 2;
-    var lift = !!(br.bay && br.bay.link === 'lift' && !br.bay.airless), way = br.bay && br.bay.way, len = lift ? LIFT_LEN : GATE_LEN;
+    var lift = !!(br.bay && br.bay.link === 'lift' && !br.bay.airless), way = br.bay && br.bay.way, stair = br.stair || null, len = lift ? LIFT_LEN : GATE_LEN;
     var z0 = zc - len / 2, z1 = zc + len / 2, H = BAY_SPINE_H + GATE_WALL, lo = -0.45;
     /* Against an uneven wall its back goes on to the wall's furthest. */
     var far = wx - into * SPINE_W, back = far - into * (GATE_WALL + (way ? way.deep + 0.3 : 0));
@@ -2494,11 +2591,18 @@
     out.push({ pts: X(wx, lo, zc + hw, z1, H), col: shell });
     out.push({ pts: X(wx, d.h, zc - hw, zc + hw, H), col: shell });
     out.push({ pts: X(wx, lo, zc - hw, zc + hw, 0), col: dark });
-    out.push({ pts: X(back, lo, z0, z1, H), col: shade(shell, 0.8) });
+    /* Over a stair the back wall stops where the flight's own ceiling is, and
+     * there is no floor in the middle: the flight goes down through it. */
+    var sh = stair ? global.StationWalks.STAIR.half : 0;
+    if (stair) {
+      out.push({ pts: X(back, lo, z0, zc - sh, H), col: shade(shell, 0.8) }, { pts: X(back, lo, zc + sh, z1, H), col: shade(shell, 0.8) },
+               { pts: X(back, 0.25, zc - sh, zc + sh, H), col: shade(shell, 0.8) });
+    } else out.push({ pts: X(back, lo, z0, z1, H), col: shade(shell, 0.8) });
     out.push({ pts: Zq(z0, wx, back, lo, H), col: shade(shell, 0.9) });
     out.push({ pts: Zq(z1, wx, back, lo, H), col: shade(shell, 0.9) });
     out.push({ pts: Yq(H, wx, back, z0, z1), col: shade(shell, 1.1) });
-    out.push({ pts: Yq(lo, wx, back, z0, z1), col: dark });
+    if (stair) out.push({ pts: Yq(lo, wx, back, z0, zc - sh), col: dark }, { pts: Yq(lo, wx, back, zc + sh, z1), col: dark });
+    else out.push({ pts: Yq(lo, wx, back, z0, z1), col: dark });
     /* A hazard frame round the doorway and a lit strip over it, a
      * centimetre and a half proud of the face. */
     var pf = wx + into * 0.015;
@@ -2510,7 +2614,15 @@
      * wall and deckhead in the spine's colours, its light, and the
      * corridor going on dark either way. */
     var e = 0.02;
-    if (lift) {
+    if (stair) {
+      /* The flight, and across the foot of it the walk it goes down to. */
+      stairQuads(plan, stair, -br.level, out);
+      var hx = br.hall.at, fx = hx - into * global.StationWalks.W, y0 = -br.level, yh = y0 + BAY_SPINE_H;
+      out.push({ pts: Yq(y0 + e, hx, fx, zc - 7, zc + 7), col: pal.floor }, { pts: Yq(yh, hx, fx, zc - 7, zc + 7), col: pal.ceil });
+      out.push({ pts: X(fx, y0, zc - 7, zc + 7, yh), col: shade(pal.wall, 0.85) }, { pts: X(fx + into * 0.01, y0 + 1, zc - 7, zc + 7, y0 + 1.12), col: pal.trim });
+      out.push({ pts: Zq(zc - 7, hx, fx, y0, yh), col: shade(pal.wall, 0.35) }, { pts: Zq(zc + 7, hx, fx, y0, yh), col: shade(pal.wall, 0.35) });
+      strokeText(out, function (u, v, dd) { return [wx + into * dd, v, zc + 2.9 + into * u]; }, 'LIFT', 0, 1.7, 0.5, 0.03, '#4dff7a', br.id);
+    } else if (lift) {
       carQuads(d, -into, out);
       strokeText(out, function (u, v, dd) { return [wx + into * dd, v, zc + 2.9 + into * u]; }, 'LIFT', 0, 1.7, 0.5, 0.03, '#4dff7a', br.id);
     } else {
@@ -2566,6 +2678,44 @@
                    col: shade('#3f474f', n % 2 ? 0.8 : 1) });
       });
     }
+  }
+  /* THE STAIR DOWN FROM A BERTH'S DOOR TO THE DECK (stationwalks.js STAIR),
+   * `up` added to every height: 0 as the deck has it, less the stair's rise
+   * as the bay does. Seen from both ends of it. */
+  function stairQuads(plan, st, up, out) {
+    var ST = global.StationWalks.STAIR, FL = global.StationWalks.stairFloor, HD = global.StationWalks.stairHead, pal = palFor(plan, st);
+    var s = st.side < 0 ? 1 : -1, x0 = st.side < 0 ? st.x0 : st.x1, za = st.z0, zb = st.z1, N = 16, tread = ST.run / N, i;
+    function q(pts, col, lit, bias) { out.push({ pts: pts.map(function (p) { return [x0 + s * p[0], p[1] + up, p[2]]; }), col: col, lit: !!lit, bias: bias }); }
+    function floor(a, b, y, col) { q([[a, y, za], [b, y, za], [b, y, zb], [a, y, zb]], col); }
+    floor(0, ST.top, ST.rise, shade(pal.floor, 1.1));
+    for (i = 0; i < N; i++) {
+      var t = ST.top + i * tread, y = ST.rise * (1 - (i + 1) / N), yu = ST.rise * (1 - i / N);
+      q([[t, y, za], [t, y, zb], [t, yu, zb], [t, yu, za]], shade(pal.floor, 0.7));
+      floor(t, t + tread, y, shade(pal.floor, i % 2 ? 1.05 : 1.2));
+      q([[t + tread - 0.05, y + 0.006, za + 0.06], [t + tread, y + 0.006, za + 0.06], [t + tread, y + 0.006, zb - 0.06], [t + tread - 0.05, y + 0.006, zb - 0.06]], '#d9a521', false, -0.02);
+    }
+    floor(ST.top + ST.run, ST.len, 0, pal.floor);
+    /* Walls and ceiling, in lengths short enough to follow the slope. */
+    var cut = [0, ST.top, ST.top + ST.run / 2, ST.top + ST.run, ST.headRun, ST.len].sort(function (a, b) { return a - b; });
+    for (i = 0; i + 1 < cut.length; i++) {
+      var a = cut[i], b = cut[i + 1];
+      if (b - a < 0.01) continue;
+      [za, zb].forEach(function (z, k) {
+        var m = k ? -1 : 1, lit = k ? 0.92 : 0.78;
+        q([[a, FL(a) - 0.2, z], [b, FL(b) - 0.2, z], [b, HD(b), z], [a, HD(a), z]], shade(pal.wall, lit));
+        q([[a, FL(a) + 0.02, z + m * 0.02], [b, FL(b) + 0.02, z + m * 0.02], [b, FL(b) + 0.1, z + m * 0.02], [a, FL(a) + 0.1, z + m * 0.02]], '#ffe2b0', true, -0.05);
+        /* The handrail, and its face. */
+        q([[a, FL(a) + 0.95, z + m * 0.02], [b, FL(b) + 0.95, z + m * 0.02], [b, FL(b) + 0.95, z + m * 0.12], [a, FL(a) + 0.95, z + m * 0.12]], pal.trim);
+        q([[a, FL(a) + 0.88, z + m * 0.12], [b, FL(b) + 0.88, z + m * 0.12], [b, FL(b) + 0.95, z + m * 0.12], [a, FL(a) + 0.95, z + m * 0.12]], shade(pal.trim, 0.7));
+      });
+      q([[a, HD(a), za], [b, HD(b), za], [b, HD(b), zb], [a, HD(a), zb]], pal.ceil);
+      var zm = (za + zb) / 2;
+      q([[a + 0.1, HD(a + 0.1) - 0.02, zm - 0.18], [b - 0.1, HD(b - 0.1) - 0.02, zm - 0.18], [b - 0.1, HD(b - 0.1) - 0.02, zm + 0.18], [a + 0.1, HD(a + 0.1) - 0.02, zm + 0.18]], '#e8f4ff', true, -0.05);
+    }
+    /* Round the door at the head of it. */
+    var dz = (zb - za) / 2 - (ST.half - 0.05), top = ST.rise + DOOR_H + 0.3;
+    q([[0.01, top, za], [0.01, top, zb], [0.01, HD(0), zb], [0.01, HD(0), za]], shade(pal.wall, 0.85));
+    if (dz > 0.01) [[za, za + dz], [zb - dz, zb]].forEach(function (w) { q([[0.01, ST.rise, w[0]], [0.01, ST.rise, w[1]], [0.01, top, w[1]], [0.01, top, w[0]]], '#d9a521'); });
   }
   /* THE LIFT BEHIND A BERTH'S DOOR (2026-12-31). A berth's door should not
    * open on a corridor its shed could not hold: where there is no
@@ -2633,9 +2783,10 @@
     var m = { v: [], f: [], c: [] };
     (plan.bays || []).forEach(function (br) {
       var d = br.door;
-      if (!d || !(d.open > 0.02) || br.bay.link === 'lift') return;
+      if (!d || !(d.open > 0.02) || (br.bay.link === 'lift' && !br.stair)) return;
       var half = (d.z1 - d.z0) / 2, vis = half * (1 - d.open), n = m.v.length;
-      m.v.push([d.at, 0, d.z0 + vis], [d.at, 0, d.z1 - vis], [d.at, d.h, d.z1 - vis], [d.at, d.h, d.z0 + vis]);
+      var y = br.level || 0;
+      m.v.push([d.at, y, d.z0 + vis], [d.at, y, d.z1 - vis], [d.at, y + d.h, d.z1 - vis], [d.at, y + d.h, d.z0 + vis]);
       m.f.push([n, n + 1, n + 2], [n, n + 2, n + 3]); m.c.push('#000000', '#000000');
     });
     return m.f.length ? m : null;
@@ -2852,7 +3003,7 @@
     hangarToShip: toShip, hangarToStation: toStation, HANGAR_MARGIN: HANGAR_MARGIN, armHangar: armHangar,
     layout: layout, standable: standable, roomAt: roomAt, roomOf: roomOf, itemRoom: itemRoom, quadsToMesh: quadsToMesh, FACTION_PAL: FACTION_PAL,
     setBerth: setBerth, updateDoors: updateDoors, liveMesh: liveMesh, liveQuads: liveQuads,
-    bayMesh: bayMesh, wayMouth: wayMouth, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
+    bayMesh: bayMesh, viewRoom: viewRoom, wayMouth: wayMouth, doorPanes: doorPanes, GATE_D: SPINE_W + GATE_WALL,
     BAY_SPINE_H: BAY_SPINE_H, DOOR_REACH_M: DOOR_REACH_M,
     start: start, step: step, look: look, facing: facing, draw: draw,
     sizeClass: sizeClass, meshFor: meshFor, panesFor: panesFor, viewSky: viewSky, VIEW_LIMB: VIEW_LIMB,

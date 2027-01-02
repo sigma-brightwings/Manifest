@@ -40,6 +40,34 @@ before they update.
 
 ## Unreleased
 
+### Added (2027-01-02, stations that differ on the inside)
+
+- **Your bay is built for what the station does.** At all seven kinds of
+  orbital station there is now something round your berth: containers and a
+  crane at a spine, glazed waiting halls at a ring, scaffold and engine bells
+  at a cradle, tanks and columns at a refinery, half-built hulls at a
+  shipyard, gas vessels at a skimmer, clean rooms at a fab. You land in it,
+  and it is the same place when you get up from the helm and walk out. No
+  ship's way in or out passes through any of it. A ring's heavy bay is the
+  head of its lift and has no room for any.
+- **Spine, ring and cradle stations have their own walks.** A spine has one
+  long corridor with the concourse half way along. A ring has a loop you can
+  walk all the way round, with windows. A cradle has four arms that meet at
+  the concourse. The other kinds keep the corridor they had for now.
+- **Places to pass on the way.** Lounges, noodle bars, locker rooms,
+  workshops, sleeping pods and gardens, with people in them.
+
+### Changed (2027-01-02)
+
+- **At those three you walk from your ship to the concourse.** Your berth has
+  a door and a flight of stairs down to the corridor. The lift is still there
+  if you would rather take it.
+
+### Saves (2027-01-02)
+
+- Careers carry on. Your berth, its number and every shop are where they
+  were; only the corridors between them are new.
+
 ### Fixed (2027-01-01, the spine stations' lower bays were upside down)
 
 - **The ships' corridor meets the floor of the bay.** At the spine stations'
