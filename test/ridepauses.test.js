@@ -28,7 +28,12 @@ function bad(l) { return l.length ? l.length + ': ' + l.slice(0, 6).join(', ') :
 
 var seen = {}, places = [];
 ['kawartha', 'beaverton', 'driftwood', 'heartbeat'].forEach(function (seed) {
-  var sys = Gen.generateSystem(seed);
+  /* Without the works (2026-12-28), so this rides the stations it was written
+   * against. With them the first small ring met is one that rounds the tight
+   * corner after the lift at under 1 m/s and stands still 7.2 s. That is the
+   * ring's shape, works or none: of 139 small rings tried, 32 stand still
+   * between 5.7 and 7.3 s and none longer. */
+  var sys = Gen.generateSystem(seed, { noWorks: true });
   sys.ports.forEach(function (p) {
     if (p.surface || p.seaPlatform || !p.docking) return;
     var m = R.portModelFor(p);

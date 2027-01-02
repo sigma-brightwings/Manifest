@@ -85,7 +85,7 @@ T.press(G, 'end', { now: 1 }); T.press(G, 'end', { now: 2 });
 frames(3);
 check('the ship picker is up', !!G.menu && G.menu.page === 'startpick', G.menu && G.menu.page);
 G.menu.sel = global.Start.DIFFICULTIES.indexOf('hard');
-H.key('Enter'); frames(3);
+H.key('Enter'); H.key('Enter'); frames(3);            // and the suggested war rules
 check('keeping the Talon closes it', !G.menu && !G.startPending && G.ship.hullId === 'talon', G.menu && G.menu.page);
 var pat = Fleet.byId(G, 'fs-halloway');
 check('and the Patience is on the next clamp', !!pat && tut.given && tut.step === 'handover' && Fleet.berthedWithYou(G, pat));

@@ -1840,6 +1840,88 @@ orbits.
 - **Tests:** `test/ridetimetable.test.js`, in the berths group.
 - **Saves:** unaffected; the timetable was never saved.
 
+### Added (2026-12-26, the four works, and wars that use things up)
+
+Ship parts and munitions are now made somewhere, by works a captain can own from
+end to end. Wars use up fuel and what ships and stations are built from, so
+prices climb, and starving an enemy of supplies matters.
+
+- **Three goods.** Rocket motors, ship parts and munitions, each priced at 2.2
+  times what goes into it. Mines buy motors, yards and big ports buy parts,
+  carriers and licensed factories buy munitions.
+- **Four works.** A foundry on the ground beside an airless world's mine turns
+  ore into alloys. A powder mill, over a world with no other port, turns
+  chemicals and alloys into motors. A parts works, over the shipyard's world,
+  turns alloys, rare metals and microchips into ship parts. An arsenal, where
+  the garrison is, turns motors, alloys and microchips into munitions. Three
+  systems in four have at least one (`tools/measure-works.cjs`). They wear
+  ordinary station buildings for now; the boards outside say what they are.
+- **Your own.** Four new station crates found one from a Crawler, or add its
+  line to a station you have. A foundry has to be on the ground, a powder mill
+  has to have its world to itself, and an arsenal wants a real licence. Half
+  the line sells to her market and pays you by the week. The other half is
+  yours to take. How it is fed is up to the war rules, below.
+- **Missile crates.** A tonne of munitions, opened at a shipyard's counter,
+  fills a rack of Hawks or Starlings, or your decoys and heat sinks. The radar
+  seekers take two tonnes a rack.
+- **Wars use things up.** While two empires fight, every port in both is
+  short of alloys, ship parts, munitions, motors, fissiles, microchips and fuel,
+  and pays more for them. Over the contested star munitions pay about 1.9
+  times the usual and alloys 1.6; near home about 1.5 and 1.35
+  (`tools/measure-warfront.cjs`). It takes ninety days to wear off afterwards.
+- **Supply lines (2027-01-01).** What a war uses up is shown as four lines a
+  side: fuel, alloys and parts, motors, and missiles. Each has the port it
+  comes from and the days it has left. Sell a side what a line carries and it
+  has more days. Buy out the port that feeds it, or stop the ships bound there,
+  and the line is cut: it takes two weeks to come from the next port, if there
+  is one. Each side raids the other's lines too, with ten days' warning, and a
+  pilot who stops the raiders holds the line open. A line that runs dry
+  hurts that side's odds for as long as it is dry, and its goods cost more.
+  One pilot can move a war's odds by 12 points at most, which is the limit
+  wars already had. A war you do nothing about comes out as it always did.
+- **The war board.** `W` on the star chart while a war is on, or the button
+  there: both sides' lines, the days on each, where each comes from, and what
+  cuts or fills the one you pick. `Enter` plots its port.
+- **Loads for the war.** A port at war posts a job for the line its side is
+  shortest of: bring so many tonnes, from anywhere, in twenty days. It pays a
+  quarter over the counter's price.
+- **War rules,** picked when a career starts and changed under Options, THIS
+  CAREER. The wars are the same under all three. *Supply lines* (suggested) is
+  the above, and a works of your own buys her own feed, which you pay for when
+  you take what it made. *Headlines* leaves out the lines: wars are news and
+  prices, and your works sell your half for you. *Quartermaster* adds the
+  tonnes, and you fill your works' bins from your hold.
+
+### Changed (2026-12-26)
+
+- **A factory you own answers to shortages** as everybody else's has since the
+  microchips: short of chips, or of motors at an arsenal, she earns less that
+  week, and the station page says what she is short of.
+- **A freighter you rob or destroy leaves her port short,** and so does one a
+  ship on your wing destroys for you. Buying her cargo
+  already did and shooting her did not.
+- **Ships that trade for you meet the war's prices too,** a trading house's
+  hulls and your own on the Trade order: they buy and sell at what the board
+  says. A run booked just after a load meets the war it would have met.
+
+### Fixed (2026-12-26)
+
+- A second trade fitted to a station of yours while she was open could leave
+  its new shelves with no size at all, so nothing on them had a price.
+- A station you founded counted her Crawler at 450,000 cr, the price before
+  the November repricing. She counts at what one costs now, 700,000, so upkeep
+  is 500 cr a week higher and buying a lost station back costs more.
+- A contract to bring goods was refused for want of hold space to a ship that
+  already had them aboard, fuel for a dark relay among them.
+
+### Saves (2026-12-26)
+
+- An existing career loads. New stations appear in some systems. No station,
+  ship, timetable or patrol that was there moves. Prices shift a little where
+  a works' ships now call, as they did for the microchip fabs. If an empire
+  you trade in is at war, its prices will have changed a good deal.
+- An existing career is under Supply lines until you pick another under Options.
+
 ## 1.9.1-a "Stellated Vessels" (2026-12-26)
 
 This is the build of 1.9.1 for playing before it is tagged, so it carries the

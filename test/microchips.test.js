@@ -17,6 +17,8 @@ var CargoKit = require(S + 'cargokit.js');
 var pass = 0, fail = 0;
 function ok(c, m) { if (c) { pass++; } else { fail++; console.log('FAIL  ' + m); } }
 
+/* Without the four works (2026-12-26), whose ships call at the fabs too:
+ * works.test.js is theirs. */
 /* ---- where they are ------------------------------------------------------ */
 function near(seed, n) {
   var g = Galaxy.build(seed);
@@ -26,7 +28,7 @@ function near(seed, n) {
      * and a terminal's ferries run to every port over its world, a fab
      * included - so with them the "nothing else moves" comparison below
      * would be reading the terminals' ships, not the fab's doing. */
-    .map(function (st) { return { seed: st.seed, opts: function () { return Object.assign({}, Galaxy.systemOpts(g, st), { noSeaTerminals: true }); } }; });
+    .map(function (st) { return { seed: st.seed, opts: function () { return Object.assign({}, Galaxy.systemOpts(g, st), { noWorks: true, noSeaTerminals: true }); } }; });
 }
 var stars = [];
 for (var s = 0; s < 12; s++) stars = stars.concat(near('chips' + s, 6));

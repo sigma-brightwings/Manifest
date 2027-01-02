@@ -270,7 +270,7 @@
       var stA = T.stockAt(G, starId, A, cid, t, 1, P);
       if (!(stA >= 2)) continue;
       /* The top of the book: one tonne unsliced. */
-      var ask = T.lotValue(A, cid, stA, 1, +1, false, P.mul);
+      var ask = T.lotValue(A, cid, stA, 1, +1, false, P.mul, t);
       if (!(ask > 0)) continue;
       for (var pi = 0; pi < ports.length; pi++) {
         var B = ports[pi], leg0 = base[pi];
@@ -297,7 +297,7 @@
           last = qty;
           var travel = F.legTimes(ghostOf(rec, A.id, cid, qty), leg0.distance).cruise;
           if (!timed(travel)) { out.stuck = true; continue; }
-          var buyV = T.lotValue(A, cid, stA, qty, +1, true, P.mul);
+          var buyV = T.lotValue(A, cid, stA, qty, +1, true, P.mul, t);
           if (buyV === null) continue;
           var cost = Math.round(buyV);
           /* A lot that costs nothing or less is never a run (a shelf
@@ -306,7 +306,7 @@
           if (!(cost > 0) || cost > spend) continue;
           var stB = T.stockAt(G, starId, B, cid, t + turn + travel, 1, P);
           if (stB === null) continue;
-          var sellV = T.lotValue(B, cid, stB, qty, -1, true, P.mul);
+          var sellV = T.lotValue(B, cid, stB, qty, -1, true, P.mul, t + turn + travel);
           if (sellV === null) continue;
           var proceeds = Math.round(sellV), profit = proceeds - cost, net = profit - berth;
           if (net < Math.max(TUNE.floorMin, TUNE.floorFrac * cost)) continue;

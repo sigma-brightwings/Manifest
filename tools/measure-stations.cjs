@@ -12,6 +12,7 @@ require('../src/holdings.js');
 const Galaxy = require('../src/galaxy.js');
 const Cn = require('../src/construction.js');
 const S = require('../src/stations.js');
+require('../src/works.js');
 const Gen = global.Gen;
 const g = Galaxy.build('kawartha');
 const LOADS = {
@@ -19,7 +20,11 @@ const LOADS = {
   refinery: ['refinery', 'warehouse', 'quarters'],
   mining: ['oreworks', 'warehouse', 'quarters'],
   hab: ['habring', 'berth', 'berth', 'quarters'],
-  shipyard: ['slipway', 'repair', 'quarters']
+  shipyard: ['slipway', 'repair', 'quarters'],
+  foundry: ['foundry', 'warehouse', 'quarters'],
+  powdermill: ['powderline', 'warehouse', 'quarters'],
+  partsworks: ['partsline', 'warehouse', 'quarters'],
+  arsenal: ['armsline', 'warehouse', 'quarters']
 };
 const res = {};
 let n = 0;

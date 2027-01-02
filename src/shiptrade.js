@@ -279,6 +279,28 @@
     return { port: dest, at: when.at, qty: qty };
   }
 
+  /* A ship you robbed or destroyed never makes her delivery either (2026-12-26).
+   * Buying her cargo already left her port short and shooting her did not,
+   * which made the peaceful way to choke a port the only one that worked.
+   * `spec` is the ship as combat has her; `lost` is [{ cid, qty }]. Returns
+   * what a war made of it, in words, or null. */
+  function lostCargo(G, sys, spec, lost, t) {
+    var r = spec && spec.liftedFrom, told = null;
+    if (!r || !(r.period > 0) || r.oneWay || !lost || !lost.length) return null;
+    var into = ((t - (r.t0 || 0)) % r.period + r.period) % r.period, out = into < r.cruise + (r.layover || 0) / 2;
+    var to = sys.byId[out ? r.to : r.from], man = out ? r.out : r.back;
+    lost.forEach(function (l) {
+      if (!(l.qty > 0) || !(man || []).some(function (m) { return m.cid === l.cid; })) return;
+      if (shortDelivery(G, sys, { to: to, route: r, outbound: out }, l.cid, l.qty, t)) told = warCut(G, sys, l.cid, l.qty, t) || told;
+    });
+    return told;
+  }
+  /* What a side at war was about to be brought, and now will not be. */
+  function warCut(G, sys, cid, qty, t) {
+    var F = global.Warfront;
+    return F ? F.word(G.galaxy, F.supplied(G.galaxy, G, sys, cid, -qty, t)) : null;
+  }
+
   /* Put the saved shortfalls back on this system's markets, and forget the
    * ones that have long since faded. Called when a system is entered.
    *
@@ -590,7 +612,11 @@
              ' for ' + total.toLocaleString('en-US') + ' cr.';
       /* And her destination goes without it. */
       var short = shortDelivery(G, sys, contact, cid, qty, t);
-      if (short) text += '  ' + (short.port.name || 'Her port') + ' will be ' + qty + ' t short.';
+      if (short) {
+        text += '  ' + (short.port.name || 'Her port') + ' will be ' + qty + ' t short.';
+        var told = warCut(G, sys, cid, qty, t);
+        if (told) text += '  ' + told + '.';
+      }
     } else {
       if (!row.held) return no('You have no ' + row.name.toLowerCase() + ' aboard.');
       if (row.sellEach === null) {
@@ -669,7 +695,7 @@
     refusal: refusal, board: board, consequence: consequence,
     deal: deal, maxBuy: maxBuy, maxSell: maxSell, prune: prune,
     PURSE: PURSE, DEFAULT_PURSE: DEFAULT_PURSE,
-    arrivalOf: arrivalOf, shortDelivery: shortDelivery, attach: attach,
+    arrivalOf: arrivalOf, shortDelivery: shortDelivery, lostCargo: lostCargo, attach: attach,
     SHORT_FORGET: SHORT_FORGET
   };
 

@@ -49,7 +49,9 @@
     livestock: 'livestock',
     waste: 'cask', fissile: 'cask',
     computers: 'secure', chips: 'secure', aicores: 'secure', luxuries: 'secure', fusion: 'secure',
-    timber: 'lumber'
+    timber: 'lumber',
+    /* Rockets and seekers travel locked; ship parts are crates of machines. */
+    motors: 'secure', munitions: 'secure', shipparts: 'freight'
   };
   function kindFor(cid) { return KIND_OF[cid] || 'freight'; }
 

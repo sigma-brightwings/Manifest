@@ -443,6 +443,7 @@
     G.wasDocked = false;
     /* Which start this career chose, kept for the save (additively — an
      * older career has none, and reads as the start it actually had). */
+    G.warRules = (start && start.war) || (global.Supply ? global.Supply.DEFAULT : null);
     G.start = start ? { difficulty: start.difficulty || 'hard', focus: start.focus || null } : null;
     var plan = (start && global.Start) ? global.Start.plan(start.difficulty, start.focus) : null;
     var where = focusStartPort(plan);
@@ -541,6 +542,9 @@
     /* And the isotope refineries' RTG fuel (comsats.js), after the
      * system's traffic is built, so no route moves. Idempotent. */
     if (global.Comsats) global.Comsats.attachRefineries(G.systemCache[star.id]);
+    /* And the wars its empire is in (warfront.js), which is why its shelves
+     * are thin. Idempotent; nothing at all in peacetime. */
+    if (global.Warfront) global.Warfront.apply(G.galaxy, G, G.systemCache[star.id], star, G.t || 0);
     /* And the deliveries you bought off ships bound for this star
      * (shiptrade.js attach, 2026-12-28). They were put on a system's
      * shelves only when you entered it, so a system built here for a
@@ -1887,6 +1891,9 @@
     if (!m) return false;
     var key = e.key.toLowerCase();
     m.list = jumpCandidates();
+    /* W: the war's supply lines over the chart (2027-01-01), which has the
+     * arrows and Enter while it is up. */
+    if (global.Screens && global.Screens.warBoardKey && !e.shiftKey && global.Screens.warBoardKey(key)) return true;
     if (key === 'arrowdown') { m.sel = Math.min(m.list.length - 1, m.sel + 1); return true; }
     if (key === 'arrowup') { m.sel = Math.max(0, m.sel - 1); return true; }
     if (key === 'pagedown') { m.sel = Math.min(m.list.length - 1, m.sel + 10); return true; }
@@ -5778,6 +5785,7 @@
        * (2027-01-01): it used to stay up over whatever came next. */
       if (G.showCatalogue) { G.showCatalogue = false; return true; }
       if (G.showHelp) { G.showHelp = false; return true; }
+      if (modeId() === 'galaxy' && G.starMap && G.starMap.war && global.Screens.warBoardKey('escape')) return true;
       /* The panels page goes back to the Options row that opened it
        * (2027-01-01). Held, the key's repeats would go on to close the
        * menu it has just come back to, so they are swallowed the way the
@@ -9097,8 +9105,17 @@
      * a thruster stays lit behind a menu that has stopped listening to it. */
     G.keys = {};
     G.ship.thrust = V.zero();
+    /* The wars on this board before the first price is read off it. */
+    if (global.Warfront) global.Warfront.apply(G.galaxy, G, G.sys, G.here, G.t, true);
     closeYard();                    // one desk at a time (2026-12-31)
     G.market = { port: port, sel: 0 };
+  }
+  /* War goods bought or sold at a port of an empire at war count for that
+   * side or against it (warfront.js). */
+  function warTrade(cid, tonnes) {
+    if (!global.Warfront) return;
+    var w = global.Warfront.word(G.galaxy, global.Warfront.supplied(G.galaxy, G, G.sys, cid, tonnes, G.t));
+    if (w) say(w, 7);
   }
 
   /* ---- THE YARD'S WINDOW (2026-12-31) -------------------------------------
@@ -9430,6 +9447,7 @@
       /* What it cost, for the trade panel's profit (Economy.costBuy). */
       if (Eco.costBuy) Eco.costBuy(G.ship, cid, tonnes, cost);
       Eco.applyTrade(port, cid, tonnes, G.t);
+      warTrade(cid, -tonnes);
       logTrade((cost < 0 ? 'Collected ' : 'Bought ') + tonnes + 't ' + row.name +
                '  ' + fmtCredits(-cost));
       if (global.Tutorial) global.Tutorial.note(G, 'buy', { cid: cid, tonnes: tonnes, cr: cost });
@@ -9497,6 +9515,7 @@
       G.ship.cargo[cid] = heldTonnes(cid) - qty;
       if (G.ship.cargo[cid] <= 1e-9) delete G.ship.cargo[cid];
       Eco.applyTrade(port, cid, -qty, G.t);
+      warTrade(cid, qty);
       logTrade((gain < 0 ? 'Disposed of ' : hotSold > 0 ? 'Fenced ' : 'Sold ') + qty + 't ' + row.name +
                '  ' + fmtCredits(gain - cut.taken) +
                (cut.taken > 0 ? '  ·  ' + cut.taken + ' cr to ' + cut.who +
@@ -12266,6 +12285,7 @@
     /* Stations you founded open on the day, wherever you are; a forged
      * licence here is looked at once a week (stations.js). */
     if (global.Stations && G.stations && G.stations.length) Stations.update(G, G.sys, G.t, HOOKS);
+    if (global.Warfront) global.Warfront.tick(G, HOOKS);
     /* Thefts from other prospectors' drones are reported when the owner
      * next comes round - on the clock, wherever you are. */
     if (global.Claims && G.thefts && G.thefts.length) global.Claims.tickThefts(G, G.t, HOOKS);
@@ -31422,6 +31442,18 @@
     ctx.font = 'bold 15px ui-monospace, monospace';
     ctx.fillStyle = '#ffe6a8';
     ctx.fillText(port.name, px + 20, py + 30);
+    /* THE WAR, if this port's empire is in one (warfront.js, 2026-12-26):
+     * why the prices are what they are, and what it wants most. Beside the
+     * name, clipped to what the credits at the other end leave. */
+    var warLine = global.Warfront ? global.Warfront.line(G.galaxy, G.sys, G.t) : null;
+    if (warLine) {
+      var warX = px + 20 + ctx.measureText(port.name).width + 16;
+      ctx.font = 'bold 14px ui-monospace, monospace';
+      var warRoom = px + pw - 36 - ctx.measureText(fmtCredits(G.ship.credits)).width - warX;
+      ctx.font = 'bold 11px ui-monospace, monospace';
+      ctx.fillStyle = '#ff7a6a';
+      if (warRoom > 60) ctx.fillText(clipText(warLine, Math.floor(warRoom / 6.7)), warX, py + 30);
+    }
     ctx.font = 'bold 12px ui-monospace, monospace';
     ctx.fillStyle = '#7fd6c0';
     /* CLIPPED TO THE ROOM THE OTHER HALF LEAVES. This line is left-aligned
@@ -31431,7 +31463,7 @@
      * sharing a row, neither of them asking how much of it was left. */
     var subLine = (port.underground ? 'Underground bay'
                    : port.seaPlatform ? 'Sea platform'
-                   : port.surface ? 'Surface starport' : port.market.roleName) +
+                   : port.surface && !(Eco.WORKS && Eco.WORKS[port.market.role]) ? 'Surface starport' : port.market.roleName) +
                   '  ·  ' + port.parentBody.name +
                   '  ·  development ' + Math.round(port.market.dev * 100) + '%';
     var rightLine = 'hold ' + Sim.cargoMass(G.ship).toFixed(0) + '/' + G.ship.cargoCap +
@@ -31537,13 +31569,17 @@
        * said on the row, with how much of its output it is managing. Kept out
        * of the ask column by the waste note's rule: measured, and stepped down
        * to the short form or to nothing where the room runs out. */
-      if (r.pace !== undefined && r.pace < 0.95) {
+      var slowed = r.pace !== undefined && r.pace < 0.95;
+      if (slowed || r.war > 0.08) {
         var pw0 = px + 44 + ctx.measureText(r.name).width + 8;
         var askP = ctx.measureText(r.buy === null ? '—' : fmtCredits(r.buy)).width;
         ctx.font = '10px ui-monospace, monospace';
         if (r.sig) pw0 += ctx.measureText('IMPORT').width + 8;
-        var pct = Math.round(r.pace * 100) + '%', slow = ['short of chips: making ' + pct, 'short of chips ' + pct, 'slow ' + pct];
-        ctx.fillStyle = '#ffb86b';
+        var pct = Math.round(r.pace * 100) + '%', of = 'short of ' + (r.short || 'chips'), slow = [of + ': making ' + pct, of + ' ' + pct, 'slow ' + pct];
+        /* A shelf the war has been at says so, where the factory behind it is
+         * running well: the shortage is the more useful thing to know. */
+        if (!slowed) slow = [Math.round(r.war * 100) + '% gone to the war', 'gone to the war', 'war'];
+        ctx.fillStyle = slowed ? '#ffb86b' : '#ff7a6a';
         for (var pi = 0; pi < slow.length; pi++) {
           if (pw0 + ctx.measureText(slow[pi]).width <= px + 330 - askP - 14) { ctx.fillText(slow[pi], pw0, y); break; }
         }
@@ -32933,7 +32969,11 @@
   }
 
   function backFromPick(m) {
-    if (m.pick && m.pick.stage === 'focus') {
+    if (m.pick && m.pick.stage === 'war') {
+      var was = m.pick.start, hard = was.difficulty === 'hard';
+      m.pick = hard ? { stage: 'difficulty', difficulty: null } : { stage: 'focus', difficulty: was.difficulty };
+      m.sel = Math.max(0, hard ? global.Start.DIFFICULTIES.indexOf('hard') : global.Start.FOCI.indexOf(was.focus));
+    } else if (m.pick && m.pick.stage === 'focus') {
       m.sel = Math.max(0, global.Start.DIFFICULTIES.indexOf(m.pick.difficulty));
       m.pick = { stage: 'difficulty', difficulty: null };
     } else {
@@ -32945,6 +32985,13 @@
    * which is outfit() — the same code a direct start is built by — with
    * the profit on top. The fleet is not touched: the Patience comes round
    * after this, at this dock, as one of it (tutorial.js HANDOVER). */
+  function askWar(start) {
+    var Su = global.Supply, m = G.menu;
+    if (!Su) { takeStart(start); return; }
+    m.note = null;
+    m.pick = { stage: 'war', difficulty: start.difficulty, start: start };
+    m.sel = Math.max(0, Su.RULES.map(function (r) { return r.id; }).indexOf(Su.rules(G)));
+  }
   function takeStart(start) {
     var S = global.Start, m = G.menu;
     var port = G.ship.docked ? G.sys.byId[G.ship.docked] : null;
@@ -32964,6 +33011,7 @@
           (soldT ? '  ·  ' + Math.round(soldT) + 't that would not fit sold here' : ''), 12);
       if (global.Journal) global.Journal.add(G, 'start', S.arrivalLine(Object.assign({}, plan, { credits: G.ship.credits }), port));
     }
+    if (start.war) G.warRules = start.war;
     G.startPending = false;
     if (G.tutorial) G.tutorial.picked = true;
     G.menu = null;
@@ -32973,6 +33021,12 @@
   function startPickItems(m) {
     var S = global.Start, pk = m.pick;
     var port = G.ship && G.ship.docked ? G.sys.byId[G.ship.docked] : null;
+    if (pk.stage === 'war') {
+      return global.Supply.RULES.map(function (r) {
+        return { label: r.name, hint: r.id === global.Supply.DEFAULT ? 'suggested' : '', sub: r.say,
+                 run: function () { takeStart({ difficulty: pk.start.difficulty, focus: pk.start.focus, war: r.id }); } };
+      }).concat([{ label: '\u25c2 Back', hint: 'change the ship', run: function () { backFromPick(m); } }]);
+    }
     var back = pk.stage === 'focus'
       ? { label: '\u25c2 Back', hint: 'pick a difficulty', run: function () { backFromPick(m); } }
       : { label: '\u25c2 Later', hint: 'Esc menu has it  ·  or the next dock', run: function () { backFromPick(m); } };
@@ -32983,7 +33037,7 @@
         return {
           label: S.DIFF_NAME[d], hint: words[d], sub: d === 'hard' ? S.keepLine(G) : S.diffLine(d),
           run: function () {
-            if (d === 'hard') { takeStart({ difficulty: 'hard', focus: null }); return; }
+            if (d === 'hard') { askWar({ difficulty: 'hard', focus: null }); return; }
             m.pick = { stage: 'focus', difficulty: d };
             m.sel = 0;
           }
@@ -32998,7 +33052,7 @@
         hint: q.ok ? S.hintLine(plan, q.credits) : 'shut',
         sub: q.ok ? S.rowLine(plan) : q.why,
         dim: !q.ok,
-        run: function () { takeStart({ difficulty: pk.difficulty, focus: f }); }
+        run: function () { (q.ok ? askWar : takeStart)({ difficulty: pk.difficulty, focus: f }); }
       };
     }).concat([back]);
   }
@@ -33010,6 +33064,7 @@
     var port = G.ship && G.ship.docked ? G.sys.byId[G.ship.docked] : null;
     var any = S.quote(G, S.plan('easy', 'trade'), port, G.t);
     var tail = any.ok ? '  \u00b7  run profit ' + fmtCredits(any.profit) + ' on top' : '';
+    if (m.pick.stage === 'war') return 'LESSONS DONE  \u25b8  ' + S.DIFF_NAME[m.pick.difficulty].toUpperCase() + '  \u25b8  HOW WARS ARE SHOWN, LATER ON  \u00b7  Options can change it';
     if (m.pick.stage === 'difficulty') return 'LESSONS DONE  \u25b8  DIFFICULTY' + tail;
     return 'LESSONS DONE  \u25b8  ' + S.DIFF_NAME[m.pick.difficulty].toUpperCase() + '  \u25b8  FOCUS' + tail;
   }
@@ -33168,6 +33223,17 @@
       { kind: 'action', label: 'Cockpit filter key',
         key: G.menu && G.menu.viewCapture ? 'press a key\u2026' : global.GlassView ? global.GlassView.words(G) : '',
         run: function () { G.menu.viewCapture = true; G.menu.note = 'Press the key you want, with Shift or without. Esc leaves it as it was.'; } },
+
+      /* THIS CAREER'S, and in its save, unlike every row above: so it is not
+       * on the title card's page, where there is no career to set. The war
+       * is the same war under all three (supply.js); what a works of yours
+       * has made is settled under the old rule first (works.js follow). */
+      (G.menu && G.menu.fromTitle) || !global.Supply ? null : { kind: 'head', label: 'THIS CAREER' },
+      (G.menu && G.menu.fromTitle) || !global.Supply ? null :
+      { kind: 'choice', label: 'War rules', key: '',
+        options: global.Supply.RULES.map(function (r) { return r.name; }),
+        get: function () { return Math.max(0, global.Supply.RULES.findIndex(function (r) { return r.id === global.Supply.rules(G); })); },
+        set: function (i) { G.warRules = (global.Supply.RULES[i] || {}).id || global.Supply.DEFAULT; } },
 
       { kind: 'head', label: 'REFERENCE' },
       { kind: 'action', label: 'Keybindings', key: 'H',
@@ -33618,14 +33684,14 @@
     /* The shell sizes itself in 30 px rows; these are 48. Sized to the
      * rows, the note line and the key hint, no more: the first version
      * asked for two rows too many and left a hole under Later. */
-    var box = menuShell(ctx, w, h, 'CHOOSE YOUR SHIP', startPickHeading(m),
+    var box = menuShell(ctx, w, h, m.pick.stage === 'war' ? 'CHOOSE YOUR WAR RULES' : 'CHOOSE YOUR SHIP', startPickHeading(m),
                         Math.ceil(items.length * rowH / 30));
     box.top += 8;                    // clear of the heading line
     drawTwoLineRows(ctx, box, items, m.sel, rowH, function (i) { m.sel = i; items[i].run(); });
     ctx.save();
     ctx.font = 'bold 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(160,185,220,0.55)';
-    ctx.fillText(m.pick.stage === 'focus' ? '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc back'
+    ctx.fillText(m.pick.stage !== 'difficulty' ? '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc back'
                                           : '\u25b2 \u25bc move  \u00b7  Enter chooses  \u00b7  \u25c2 Esc later',
                  box.x + 30, box.y + box.h - 20);
     ctx.restore();
@@ -34308,6 +34374,8 @@
       ['drag', 'turns the map  ·  shift-drag or a right-drag pans it'],
       ['C', 'centres on you, Shift+C on the selection; an edge arrow'],
       ['', 'points to it off-chart'],
+      ['W', 'while a war is on: both sides\' supply lines, and the days left of each'],
+      ['', '↑ ↓ picks a line, ← → the other side, Enter lays a course to where it starts'],
       ['L / K', 'level the map  /  stretch its height, Shift+K less'],
       ['V', 'view the selected star  ·  Shift+V your own'],
       ['', ''],

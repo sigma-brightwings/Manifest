@@ -62,9 +62,19 @@
       blurb: 'crushers and a receiving bay for mining traffic' },
     { id: 'market',    size: 'L',  name: 'Market hall',      price: 130000, days: 4, serves: ['market'],
       blurb: 'a trade floor: the station buys and sells' },
+    /* The four works (2026-12-26, Economy.WORKS). Priced with the other L
+     * lines; the munitions line a step up, for the vault round it. */
+    { id: 'foundry',   size: 'L',  name: 'Foundry line',     price: 150000, days: 4, serves: ['foundry'],
+      blurb: 'arc furnaces and a caster: ore in, structural alloys out' },
+    { id: 'powderline', size: 'L', name: 'Powder line',      price: 145000, days: 4, serves: ['powdermill'],
+      blurb: 'mixers and presses, in rooms that are meant to blow outward' },
+    { id: 'partsline', size: 'L',  name: 'Parts line',       price: 155000, days: 4, serves: ['partsworks'],
+      blurb: 'machine tools: alloys and rare metals in, ship parts out' },
+    { id: 'armsline',  size: 'L',  name: 'Munitions line',   price: 165000, days: 4, serves: ['arsenal'],
+      blurb: 'motors and boards in, missile crates out, under licence' },
     { id: 'habring',   size: 'L',  name: 'Hab ring',         price: 120000, days: 4, serves: ['hab'],
       blurb: 'quarters and a concourse: passengers come and go' },
-    { id: 'warehouse', size: 'M',  name: 'Warehouse',        price: 80000, days: 2, serves: ['market', 'mining', 'refinery'],
+    { id: 'warehouse', size: 'M',  name: 'Warehouse',        price: 80000, days: 2, serves: ['market', 'mining', 'refinery', 'foundry', 'powdermill', 'partsworks', 'arsenal'],
       blurb: 'deep storage behind the market' },
     { id: 'repair',    size: 'M',  name: 'Repair dock',      price: 95000, days: 2, serves: ['shipyard', 'market'],
       blurb: 'hull repairs for whoever docks' },
@@ -174,6 +184,10 @@
     { id: 'mining',   name: 'Mining station',   defining: 'oreworks', needs: ['warehouse'] },
     { id: 'hab',      name: 'Passenger hab',    defining: 'habring',  needs: ['berth', 'berth'] },
     { id: 'shipyard', name: 'Shipyard',         defining: 'slipway',  needs: ['repair'] },
+    { id: 'foundry',  name: 'Foundry',          defining: 'foundry',    needs: ['warehouse'] },
+    { id: 'powdermill', name: 'Powder mill',    defining: 'powderline', needs: ['warehouse'] },
+    { id: 'partsworks', name: 'Parts works',    defining: 'partsline',  needs: ['warehouse'] },
+    { id: 'arsenal',  name: 'Arsenal',          defining: 'armsline',   needs: ['warehouse'] },
     { id: 'shipyardXL', name: 'XL shipyard',    defining: 'slipway',  needs: ['repair'], crawlers: 2 }
   ];
   var HAB_CRATE = 'quarters';

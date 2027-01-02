@@ -39,7 +39,12 @@
   var INDUSTRY = { refinery: 1, shipyard: 1, agri: 1, mining: 1, reprocessing: 1 };
   var STATE_ASSET = {
     milfuel: 'a milfuel factory runs under licence — it is not the harbour\'s to sell',
-    carrier: 'a fleet carrier is a warship; the navy does not sell those'
+    carrier: 'a fleet carrier is a warship; the navy does not sell those',
+    /* The four works (2026-12-26): a captain who wants one founds it. */
+    foundry: 'this foundry is not for sale — found your own from a Crawler with a foundry crate',
+    powdermill: 'this mill is not for sale — found your own from a Crawler with a powder line crate',
+    partsworks: 'this works is not for sale — found your own from a Crawler with a parts line crate',
+    arsenal: 'an arsenal belongs to whoever holds its licence — found your own from a Crawler with a munitions line crate'
   };
 
   /* Which kind of plant this is, for comparing like with like. */

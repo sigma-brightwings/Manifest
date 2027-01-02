@@ -69,7 +69,8 @@
   /* Her type to the market's role. The skimmer is a refinery that draws
    * from the giant below; the hab is a highport. */
   var ROLE_FOR = { market: 'orbital', refinery: 'refinery', skimmer: 'refinery',
-                   mining: 'mining', hab: 'highport', shipyard: 'shipyard' };
+                   mining: 'mining', hab: 'highport', shipyard: 'shipyard',
+                   foundry: 'foundry', powdermill: 'powdermill', partsworks: 'partsworks', arsenal: 'arsenal' };
 
   function C() { return global.Construction; }
   function starOf(G, sys) { return (sys && sys.starId) || (G.here && G.here.id) || null; }
@@ -292,6 +293,10 @@
     var hp = Sim.bodyPosition(host, sys, t);
     var alt = V.dist(s.pos, hp);
     var ports = sys.ports || [], i;
+    /* Each works has a place it can go, whichever crate is the one that
+     * founds her (works.js). */
+    var badSite = worksSiteRefusal(ids, kind, host, sys, null);
+    if (badSite) return badSite;
     if (kind === 'surface') {
       if (!landable(host)) return 'nothing stands on ' + host.name + ' - no ground to build on';
       if (alt > host.radius * LOW_OVER) return 'too high over ' + host.name + ' to put her down - come within ' +
@@ -320,6 +325,25 @@
     }
     if (L && L.needed(sys) && !L.holds(G, sys) && !((G.forgedBlanks || 0) > 0)) {
       return 'no licence for this system - ' + (L.refusal(G, sys) || 'buy one on the authority channel');
+    }
+    if (ids.indexOf('armsline') >= 0) return arsenalRefusal(G, sys);
+    return null;
+  }
+  /* Nobody looks twice at the paper behind a market hall. They look at the
+   * one behind a munitions line, so a forged blank will not open an arsenal.
+   * Where no power issues licences there is nobody to look. */
+  function arsenalRefusal(G, sys) {
+    var L = global.Licence;
+    if (!L || !L.needed(sys)) return null;
+    var h = L.rec(G, sys);
+    return h && !h.forged ? null : 'an arsenal needs a real licence, not a forged one - buy it on the authority channel';
+  }
+  function worksSiteRefusal(crateIds, kind, host, sys, ownIds) {
+    var Wk = global.Works;
+    if (!Wk) return null;
+    for (var i = 0; i < crateIds.length; i++) {
+      var why = DEFINES[crateIds[i]] ? Wk.siteRefusal(DEFINES[crateIds[i]], kind, host, sys, ownIds) : null;
+      if (why) return why;
     }
     return null;
   }
@@ -377,7 +401,8 @@
 
   /* ---- founding ------------------------------------------------------------ */
   var STEMS = { market: 'Exchange', refinery: 'Works', skimmer: 'Skimworks', mining: 'Orehead',
-                hab: 'Hab', shipyard: 'Yard' };
+                hab: 'Hab', shipyard: 'Yard',
+                foundry: 'Foundry', powdermill: 'Powder Mill', partsworks: 'Parts Works', arsenal: 'Arsenal' };
   function nameFor(G, type, host) {
     var n = list(G).length;
     return host.name + ' ' + (STEMS[type] || 'Station') + (n ? ' ' + (n + 1) : '');
@@ -457,7 +482,7 @@
     Gen.attachPort(sys, host, port);
     if (Eco && Eco.buildPortMarket) {
       Eco.buildPortMarket(port, host, sys, new RNG('ps-market|' + seedOf(st)));
-      if (Eco.signature) Eco.signature(port.market.rows);   // a major and a minor each way, as every port
+      stockTrade(port, sys);   // a major and a minor each way, as every port
       port.market.roleName = st.typeName;
       if (st.type === 'skimmer') port.plant = 'skimmer';
       else if (st.type === 'refinery') port.plant = 'refinery';
@@ -483,6 +508,20 @@
     if (st.racketHere === undefined) st.racketHere = racketApplies({}, sys);
     return port;
   }
+  /* What a works adds to a market just built, and what everybody's factories
+   * buy (2026-12-26). One copy, because the forecast has to build the same
+   * station the founding will. The chips and the works' goods go on after
+   * the signature at any station that is not a works, so no price at a
+   * station somebody already owns moves. */
+  function stockTrade(port, sys) {
+    var Eco = global.Economy, w = Eco.WORKS && Eco.WORKS[port.forceRole];
+    if (w) { Eco.worksMade(sys, port, ownShare()); Eco.chipsBought(port); }
+    if (Eco.signature) Eco.signature(port.market.rows);
+    if (!w && Eco.chipsBought) Eco.chipsBought(port);
+    if (w) Eco.feedOnContract(port);
+    if (Eco.worksWanted) Eco.worksWanted(port);
+  }
+  function ownShare() { return 1 - (global.Works ? global.Works.OWN_SHARE : 0); }
   /* The body she is, not yet in any system. */
   function portFor(st, host) {
     var Gen = global.Gen, RNG = global.RNG;
@@ -587,7 +626,7 @@
     shadow.ports.push(port);
     try {
       Eco.buildPortMarket(port, host, shadow, new RNG('ps-market|' + seedOf(st)));
-      if (Eco.signature) Eco.signature(port.market.rows);
+      stockTrade(port, shadow);
       if (kind === 'surface') {
         var upF = upPortFor(st, host);
         upF.id = 'ps-forecast-up';
@@ -640,6 +679,8 @@
         });
       });
     }
+    /* Your own works run by this career's war rules (works.js). */
+    if (global.Works) list(G).forEach(function (st) { global.Works.follow(G, st, t); });
     /* Her week, wherever you are: money moves by wire. */
     settle(G, t, hooks).forEach(function (l) { out.push(l); });
     var rh = racketApplies(G, sys);
@@ -713,12 +754,18 @@
   var TANK_WEEKS = 6;              // she keeps this much burn in her tank
   var OPEN_TANK_WEEKS = 2;         // and opens with this much: the Crawler's own
   var FORECLOSE_WEEKS = 8;
-  var CRAWLER_PRICE = 450000;
+  /* Her hull, at what one costs. It was typed in here as 450,000 and stayed
+   * there when every hull was repriced (2026-11-13), so a station's upkeep
+   * and her buy-back price were counting a Crawler nobody sells. */
+  function crawlerPrice() {
+    var H = global.Combat && global.Combat.HULLS;
+    return (H && H.crawler && H.crawler.price) || 700000;
+  }
 
   function buildCost(st) {
     /* A port dug out of an outpost (outposts.js) cost what its dig did. */
     if (st.dug) return st.cost || 0;
-    var Cn = C(), cr = CRAWLER_PRICE;
+    var Cn = C(), cr = crawlerPrice();
     (st.crates || []).forEach(function (id) { var c = Cn.BY_ID[id]; if (c) cr += c.price; });
     return cr;
   }
@@ -743,6 +790,7 @@
     var fp = null;
     try { fp = Eco && Eco.price ? Eco.price(port, 'fissile', t) : null; } catch (e) { fp = null; }
     var fisBase = Eco && Eco.BY_ID && Eco.BY_ID.fissile ? Eco.BY_ID.fissile.base : 980;
+    var was = st.books;
     st.books = {
       trade: gross,
       visits: visits,
@@ -750,6 +798,10 @@
       fuelPrice: (fp && fp.buy) || fisBase,
       at: t
     };
+    noteWorks(st, port, null);
+    /* The last shortage seen stands until a week is settled with her system
+     * at hand: her books are taken afresh every time it is handed out. */
+    if (was && was.slowed) { st.books.slowed = was.slowed; st.books.shortOf = was.shortOf; }
     if (st.tank === undefined) {
       st.tank = st.books.burn * 7 * OPEN_TANK_WEEKS + ((st.stock && st.stock.fissile) || 0);
       if (st.stock) delete st.stock.fissile;
@@ -757,6 +809,30 @@
     if (st.paidTo === undefined) st.paidTo = opensAt(st);
     if (st.balance === undefined) st.balance = 0;
     return st.books;
+  }
+  /* THE WORKS IN HER BOOKS (2026-12-26). `works` is the owner's half of each
+   * line, tonnes a day (works.js). `slowed` is the share of her trade that
+   * is goods made with chips or motors, and `pace` how fast those factories
+   * run: Astra's rule that a shortage slows a factory holds for hers too, so
+   * a week short of chips earns less. Both are read off her own market. */
+  function noteWorks(st, port, t) {
+    var Eco = global.Economy, m = port && port.market, b = st.books;
+    if (!Eco || !Eco.outputPace || !m || !b) return;
+    var own = null;
+    for (var role in (m.worksBy || {})) { own = own || {}; own[role] = m.worksBy[role] * (1 - ownShare()) / ownShare(); }
+    if (own) b.works = own; else delete b.works;
+    if (t === null) return;                 // opening day: what she can do, before anything has run short
+    var slow = 0, lost = 0, all = 0;
+    for (var cid in m.rows) {
+      var c = Eco.BY_ID[cid], r = m.rows[cid];
+      if (!c || c.waste) continue;
+      all += (r.prod + r.cons) * c.base * r.local;
+      if (!(r.prod > 0)) continue;
+      var v = r.prod * c.base * r.local, p = Eco.outputPace(port, cid, t);
+      if (p.pace < 1) { slow += v; lost += v * (1 - p.pace); b.shortOf = p.short; }
+    }
+    b.slowed = all > 0 ? lost / all : 0;
+    if (!(slow > 0)) delete b.shortOf;
   }
   /* Her crew from the Crawler at their own day rates, and the staff each
    * crate takes to run: an L hall six people, an M module three, an S
@@ -780,7 +856,8 @@
   function incomeWeek(st) {
     var b = st.books;
     if (!b) return { market: 0, berths: 0 };
-    return { market: Math.round(MARGIN * Math.sqrt(Math.max(0, b.trade)) * incomeMul(st)),
+    return { market: Math.round(MARGIN * Math.sqrt(Math.max(0, b.trade * (1 - (b.slowed || 0)))) * incomeMul(st)) +
+                     (global.Works ? global.Works.soldWeek(st) : 0),
              berths: Math.round(b.visits * BERTH_FEE * relayMul(st)) };
   }
   /* What a week looks like, from her books, before fuel. */
@@ -804,7 +881,11 @@
     var tot = { income: 0, costs: 0, fuelBought: 0, wired: 0, dark: 0, weeks: weeks };
     var b = st.books;
     tot.racket = 0; tot.sabotaged = 0; tot.warned = false;
+    /* Where her system is at hand, each week is counted at that week's own
+     * shortages; otherwise at the last ones seen. */
+    var here = sysOfStar(G, st.star), herPort = here && here.byId && here.byId[portId(st)];
     for (var w = 0; w < weeks; w++) {
+      if (herPort) noteWorks(st, herPort, st.paidTo + (w + 0.5) * WEEK);
       var lit = !st.dark;
       var inc = incomeWeek(st);
       var income = lit ? inc.market + inc.berths : 0;
@@ -953,7 +1034,8 @@
                fuelcell: 'three more weeks of reactor tank',
                battery: 'holds off the Syndicate\'s enforcers', relay: '15% more ships call',
                market: 'a second trade', refinery: 'a second trade', skimrig: 'a second trade',
-               oreworks: 'a second trade', habring: 'a second trade', slipway: 'a second trade' };
+               oreworks: 'a second trade', habring: 'a second trade', slipway: 'a second trade',
+               foundry: 'a second trade', powderline: 'a second trade', partsline: 'a second trade', armsline: 'a second trade' };
   function unloadRefusal(G, sys, st, t) {
     var s = G.ship, Cn = C();
     if (!st || st.seized) return 'not yours';
@@ -961,6 +1043,10 @@
     if (!Cn.aboard(s).length) return 'her cubes hold no station crates';
     if (st.star !== starOf(G, sys)) return st.name + ' is in another system';
     if (!isOpen(st, t)) return st.name + ' is still being built';
+    var ids = Cn.aboard(s).map(function (a) { return a.crateId; });
+    var badSite = worksSiteRefusal(ids, st.kind, hostOf(st, sys), sys, portIds(st)) ||
+                  (ids.indexOf('armsline') >= 0 ? arsenalRefusal(G, sys) : null);
+    if (badSite) return badSite;
     if (portIds(st).indexOf(s.docked) >= 0) return null;
     var cs = crawlerState(st, sys, t);
     if (!cs) return 'cannot find her';
@@ -1043,9 +1129,11 @@
    *                    rating is 3% on her crew's unpack and ferry rates,
    *                    to half again at most. */
   var DEFINES = { market: 'market', refinery: 'refinery', skimrig: 'skimmer', oreworks: 'mining',
-                  habring: 'hab', slipway: 'shipyard' };
+                  habring: 'hab', slipway: 'shipyard',
+                  foundry: 'foundry', powderline: 'powdermill', partsline: 'partsworks', armsline: 'arsenal' };
   var TYPE_NAME = { market: 'Market station', refinery: 'Refinery', skimmer: 'Skimmer station',
-                    mining: 'Mining station', hab: 'Passenger hab', shipyard: 'Shipyard' };
+                    mining: 'Mining station', hab: 'Passenger hab', shipyard: 'Shipyard',
+                    foundry: 'Foundry', powdermill: 'Powder mill', partsworks: 'Parts works', arsenal: 'Arsenal' };
   function crewMul(crew) {
     var r = 0;
     (crew || []).forEach(function (c) { r += (c && c.rating) || 0; });
@@ -1093,8 +1181,24 @@
     for (var c in p.market.rows) flows.push(p.market.rows[c].prod + p.market.rows[c].cons);
     flows.sort(function (a, b) { return a - b; });
     var flow = flows.length ? flows[Math.floor(flows.length * 0.75)] : 10;
+    /* The shelves a new trade adds have to be counted before the warehouses
+     * widen them. Fitted while she was already open, a good she had never
+     * sold was multiplied by a base nobody had written down, and its shelf
+     * came out as no number at all (found 2026-12-26). */
+    if (p._baseCaps && ts.some(function (ty) { return p._trades.indexOf(ty) < 0; })) {
+      for (var bc in p._baseCaps) if (p.market.rows[bc]) p.market.rows[bc].cap = p._baseCaps[bc];
+      p._baseCaps = null;
+    }
     ts.forEach(function (ty) {
       if (p._trades.indexOf(ty) >= 0) return;
+      if (Eco.WORKS && Eco.WORKS[ty]) {
+        /* A works fitted later brings its appetite with it: it is the line,
+         * not the floor space, that says how much. */
+        Eco.worksMade(sys, p, ownShare(), ty);
+        p._trades.push(ty);
+        added = true;
+        return;
+      }
       var role = Eco.ROLE_BY_ID[ROLE_FOR[ty]];
       /* A '-' entry is something the trade EATS (a shipyard's alloys,
        * 2026-11-02); a second trade adds what it makes, not its appetite. */
@@ -1104,7 +1208,7 @@
     });
     var nm = typeName(st, t);
     portsOf(sys, st).forEach(function (q) { if (q.market) q.market.roleName = nm; });
-    if (added && st.books) st.books.trade = grossOf(p);
+    if (added && st.books) { st.books.trade = grossOf(p); noteWorks(st, p, null); }
   }
   function sellStock(st, port, t) {
     var Eco = global.Economy;

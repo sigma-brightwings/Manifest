@@ -489,7 +489,8 @@
                 'restricted arms': 'arms', 'medical supplies': 'medical', medicine: 'medical',
                 medicines: 'medical', 'rare metals': 'rare', 'luxury goods': 'luxuries',
                 luxuries: 'luxuries', 'ai cores': 'aicores', 'gene therapies': 'genetech',
-                'fusion cells': 'fusion', 'military fuel': 'milfuel', machinery: 'farmmach', microchips: 'chips' };
+                'fusion cells': 'fusion', 'military fuel': 'milfuel', machinery: 'farmmach', microchips: 'chips',
+                'rocket motors': 'motors', 'ship parts': 'shipparts', munitions: 'munitions' };
 
   var PEOPLE = /refugee|fleeing|evacuee|evacuating|slave|children|families|survivors|civilians|colonists|passengers/;
 

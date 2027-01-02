@@ -50,8 +50,8 @@ for (var s = 0; s < gal.stars.length; s++) {
   /* And without the sea terminals (2026-12-29), for the resorts' and the
    * fab's reason: they are ports built last, off cities the twilight pass
    * moves, so which cities have one differs between these two builds. */
-  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true, noBuoy: true, noSeaTerminals: true }));
-  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true, noBuoy: true, noSeaTerminals: true }));
+  var a = Gen.generateSystem(st.seed, optsFor(st, { noResorts: true, noFab: true, noWorks: true, noBuoy: true, noSeaTerminals: true }));
+  var b = Gen.generateSystem(st.seed, optsFor(st, { noTwilight: true, noResorts: true, noFab: true, noWorks: true, noBuoy: true, noSeaTerminals: true }));
 
   /* Everything the old generator made is still there, same id, same name,
    * same orbit — the twilight ports only ever ADD ids, after the last. */

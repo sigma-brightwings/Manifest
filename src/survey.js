@@ -1838,6 +1838,7 @@
    * invoice saying where it went. */
   var ROLE_FIELD = {
     shipyard: 2.3, mining: 1.5, reprocessing: 1.9, milfuel: 2.2, fab: 2.0,
+    foundry: 2.2, powdermill: 0.8, partsworks: 1.8, arsenal: 1.9,
     refinery: 1.9, industrial: 1.7, farm: 0.8, orbital: 1.0, colony: 1.1
   };
   function sourceField(port) {

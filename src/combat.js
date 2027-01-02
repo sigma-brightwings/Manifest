@@ -6111,6 +6111,14 @@
     return spec.purse;
   }
 
+  /* Cargo of hers that will not arrive because of you. */
+  function toldOfWar(G, sys, spec, man, t, hooks) {
+    var ST = global.ShipTrade;
+    if (!ST || !ST.lostCargo || !G) return;
+    var w = ST.lostCargo(G, sys, spec, (man || []).map(function (m) { return { cid: m.cid, qty: m.qty || m.tonnes || 0 }; }), t);
+    if (w && hooks && hooks.say) hooks.say(w, 7);
+  }
+
   /* A KILL BY A SHIP ON YOUR WING IS YOURS (2026-12-28, Follow me stage
    * 2). `by` used to mean only "somebody else's kill": nothing in your
    * journal, no crime, no friend blaming you, no credit. A follower is
@@ -6189,6 +6197,12 @@
       }
     }
 
+    /* Your kill: her port goes without the whole hold (ShipTrade.lostCargo,
+     * 2026-12-26). A kill by a ship on your wing is yours too, and nothing
+     * else books it: aggression.js is asked only about somebody else's. A
+     * pirate's kill is booked there. */
+    if (!by || wing) toldOfWar(G, sys, spec, holdOf(sys, spec), t, hooks);
+
     /* A destroyed victim never files its report. This one line is the
      * user's whole witness doctrine: silence the call and there is no
      * response, however dark the deed. */
@@ -6216,6 +6230,12 @@
       sys._ships = null;
       if (hooks && hooks.sound && at && G.ship && G.ship.pos && V.dist(at, G.ship.pos) < WITNESS_RANGE) hooks.sound('explosion');
       return;
+    }
+    /* A raider that was coming for a side's supply line (supply.js), yours
+     * or your wing's kill: the raid is off, and you are told. */
+    if (global.Supply && G.galaxy && G.here) {
+      var off = global.Supply.fought(G.galaxy, G, G.here, spec, t);
+      if (off && hooks && hooks.say) hooks.say(global.Supply.word(G.galaxy, off), 8);
     }
     /* Helping a victim (aggression.js): before the crime and the credit. */
     if (global.Aggression && global.Aggression.onPlayerKill) global.Aggression.onPlayerKill(sys, G, spec, t, hooks);
@@ -10406,7 +10426,7 @@
        * shooting it used to disagree about what it had aboard, because only
        * the death path ever invented a manifest. */
       var man = holdOf(sys, spec);
-      var gave = 0, cargoLoot = 0;
+      var gave = 0, cargoLoot = 0, gone = [];
       for (var i = 0; i < man.length && gave < 2; i++) {
         var amount = man[i] && (man[i].qty || man[i].tonnes) || 0;
         if (!(amount > 0)) continue;
@@ -10422,6 +10442,7 @@
                      vel: spec.live ? spec.live.vel : contactState.vel,
                      fwd: { x: 0.3, y: 0.7, z: 0.2 } };
         global.Sim.dropCanister(sys, fake, man[i].cid, taken, t);
+        gone.push({ cid: man[i].cid, qty: taken });
         /* WRITTEN BACK. What it dumped is off the manifest, so a second
          * demand takes a third of what is LEFT and the ship runs dry after a
          * few — and so that killing it afterwards spills the remainder
@@ -10435,6 +10456,7 @@
         cargoLoot += taken * Math.max(0, ecoC ? ecoC.base : 0);
       }
       chargeLoot(G, sys, t, spec, cargoLoot, hooks);
+      toldOfWar(G, sys, spec, gone, t, hooks);
       /* Empty lines are dropped rather than left as zeroes, so "running
        * empty" is a real answer instead of a list of nothings. */
       for (var z = man.length - 1; z >= 0; z--) {

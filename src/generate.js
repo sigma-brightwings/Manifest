@@ -1050,12 +1050,28 @@
       if (Eco.buildPortMarket) {
         Eco.buildPortMarket(p, world, sys, new RNG(sys.seed + '|' + tag + '-market|' + p.id));
         if (p.forceRole === 'fab') Eco.chipsMade(sys, p);
+        if (Eco.worksMade) Eco.worksMade(sys, p);            // a foundry, powder mill, parts works or arsenal
         Eco.chipsBought(p);
         if (Eco.signature) Eco.signature(p.market.rows);
+        if (Eco.worksWanted) Eco.worksWanted(p);
       }
       dressPort(sys, p, new RNG(sys.seed + '|' + tag + '-dress|' + p.id));
       p.livery = 'civ';
       if (p.forceRole === 'fab') { stampLivery(sys, p); Eco.feedOnContract(p); Eco.nearSupplyOf(sys, 'chips'); }
+      else if (Eco.WORKS && Eco.WORKS[p.forceRole]) {
+        stampLivery(sys, p); Eco.feedOnContract(p);
+        /* Alloys were on the board before any foundry was, so their prices
+         * in the ports already here stay where they were. */
+        if (Eco.WORKS[p.forceRole].makes !== 'alloys') Eco.nearSupplyOf(sys, Eco.WORKS[p.forceRole].makes);
+      }
+      /* A sea terminal is built after the works, so it has not heard that
+       * what they make is made here. */
+      else if (p.seaTerminal && Eco.WORKS) {
+        sys.ports.forEach(function (w) {
+          var W = w.forceRole && Eco.WORKS[w.forceRole];
+          if (W && W.makes !== 'alloys') Eco.nearSupplyOf(sys, W.makes, p);
+        });
+      }
       growToLeast(p);
     });
     var Ap = appealLib();
@@ -1066,6 +1082,9 @@
         if (r.cls === 'shuttle' && r.local && a && a.score >= SHUTTLE_SEATS_FROM && !r.souls) {
           r.souls = Math.max(2, Math.round(SHUTTLE_SEATS * a.score));
         }
+        /* The seats were filled before this port was built (fillLinerSeats), and
+         * a liner with nobody aboard is not one. */
+        if (r.cls === 'liner' && !r.souls) r.souls = Math.max(12, Math.round(r.size * SOULS_PER_SIZE));
       });
     });
   }
@@ -1324,6 +1343,111 @@
     return st;
   }
 
+  /* ---- THE WORKS (2026-12-26) ---------------------------------------------
+   * The foundry, the powder mill, the parts works and the arsenal, whose
+   * recipes are in economy.js (WORKS). There are four, and not one, so
+   * that owning the chain means hauling between places. Built the way the fab
+   * was and for its reason: each is a port of its own, made last, with an id
+   * and a stream of its own, so nothing that was there before moves.
+   *
+   * WHERE each one stands is what it does:
+   *
+   *   foundry     on the ground of an airless moon or rock, beside a mine
+   *               there. Half the ore is waste, so it is left where it was
+   *               dug; and slag has to float off the melt, so there has to
+   *               be some weight. Zero g will not do.
+   *   powder mill alone in orbit over a world with no other port at all,
+   *               because one day it will go up.
+   *   parts works in orbit over the world with the shipyard: people at
+   *               machine tools, next door to who buys.
+   *   arsenal     over the world the garrison is based at, or failing a
+   *               garrison the shipyard's, where the Syndicate holds the sky.
+   *
+   * HOW MANY: Economy.TUNE.worksShare, the share of the systems that COULD
+   * have one which do, set so that each is something you go and find
+   * (tools/measure-works.cjs has the counts). */
+  var WORKS_NAMES = {
+    foundry:    { pre: ['Cinder', 'Ironside', 'Redheart', 'Slagfall', 'Anvil', 'Crucible', 'Hearth', 'Bellmetal'], suf: ['Foundry', 'Smelter', 'Castings', 'Melt'] },
+    powdermill: { pre: ['Farpost', 'Quietside', 'Longfuse', 'Lonely', 'Tinder', 'Saltpetre', 'Flint', 'Outlier'], suf: ['Powder Mill', 'Magazine', 'Propellant', 'Motor Works'] },
+    partsworks: { pre: ['Bearing', 'Truegauge', 'Millwright', 'Keystone', 'Fairlead', 'Spindle', 'Journeyman', 'Capstan'], suf: ['Parts Works', 'Machine Shop', 'Fittings', 'Components'] },
+    arsenal:    { pre: ['Bulwark', 'Garrison', 'Palisade', 'Broadside', 'Vigil', 'Redoubt', 'Ordnance', 'Sentry'], suf: ['Arsenal', 'Armoury', 'Munitions', 'Ordnance Works'] }
+  };
+  var WORKS_TAG = { foundry: 'fdy', powdermill: 'pwd', partsworks: 'prt', arsenal: 'ars' };
+  function attachWorks(sys, opts) {
+    if (sys.empty || !(sys.ports || []).length || !Eco.WORKS || !Eco.worksMade) return [];
+    var dark = sys.blackSites || [];
+    /* A black site is no part of this answer, for the fab's reason; nor is a
+     * fab or another works, so each stands where it would without the rest. */
+    function known(c) { return isStation(c) && dark.indexOf(c) < 0 && !(c.forceRole && !c.fleet); }
+    var ports = sys.ports.filter(known);
+    function roleOver(role) {
+      var best = null;
+      ports.forEach(function (p) {
+        var w = p.parentBody;
+        if (!p.market || p.market.role !== role || !w || !w.orbit) return;
+        if (!best || (w.economy && best.economy && w.economy.dev > best.economy.dev)) best = w;
+      });
+      return best;
+    }
+    function airless(b) { return !b.atmosphere && (b.kind === 'moon' || b.kind === 'planet') && b.type !== 'gasGiant' && b.type !== 'iceGiant'; }
+    function siteOf(role) {
+      if (role === 'foundry') {
+        var ore = null, most = 0;
+        ports.forEach(function (p) {
+          var w = p.parentBody, r = p.market && p.market.rows.ores;
+          if (!r || !w || !airless(w) || surfaceGravity(w) > MAX_SURFACE_G || !(r.prod > most)) return;
+          most = r.prod; ore = w;
+        });
+        return ore;
+      }
+      if (role === 'powdermill') {
+        /* The least of the empty worlds there is room over, and never one a
+         * port of any kind stands on. */
+        var worlds = sys.bodies.filter(function (b) {
+          return (b.kind === 'moon' || b.kind === 'planet') && b.orbit && b.economy && !b.habitable &&
+                 !(b.children || []).some(isStation);
+        });
+        return worlds.length ? worlds[RNG.hashString('powdersite|' + sys.seed) % worlds.length] : null;
+      }
+      if (role === 'partsworks') return roleOver('shipyard');
+      var navy = (sys.patrols || []).filter(function (p) { return p.kind === 'navy' && !p.passing; })[0];
+      if (navy) {
+        var held = ports.filter(function (p) { return p.faction === navy.faction && p.parentBody && p.parentBody.orbit; });
+        held.sort(function (a, b) { return ((b.market && b.market.pop) || 0) - ((a.market && a.market.pop) || 0) || (a.id < b.id ? -1 : 1); });
+        if (held.length) return held[0].parentBody;
+      }
+      return sys.heldBy === 'syndicate' || navy ? roleOver('shipyard') : null;
+    }
+    var made = [];
+    Object.keys(Eco.WORKS).forEach(function (role) {
+      var share = Eco.TUNE.worksShare[role];
+      if (!((RNG.hashString('works|' + role + '|' + sys.seed) % 1000) / 1000 < share)) return;
+      var world = siteOf(role);
+      if (!world) return;
+      var rng = new RNG(sys.seed + '|works|' + role + '|' + world.id), st;
+      if (role === 'foundry') {
+        var n = (world.children || []).filter(function (c) { return known(c) && c.surface; }).length;
+        st = makeSurfacePort(world, rng, n, null, false);
+      } else {
+        /* Clear of every orbital already up there, the ones built late too. */
+        var up = (world.children || []).filter(function (c) { return isStation(c) && dark.indexOf(c) < 0 && c.orbit && !c.surface; });
+        st = makeStation(world, sys.byId[world.orbit.parent] || sys.root, rng, up.map(function (c) { return c.orbit.a; }));
+      }
+      if (!st) return;
+      var nm = WORKS_NAMES[role];
+      st.id = world.id + WORKS_TAG[role];
+      st.name = rng.pick(nm.pre) + ' ' + rng.pick(nm.suf);
+      st.forceRole = role;
+      var own = (world.children || []).filter(known).concat(ports).filter(function (c) { return c.faction; })[0];
+      settleLatePorts(sys, world, [st], 'works-' + role, own ? own.faction : null, {});
+      /* The navy's own arsenal at a warship yard is no more on the sheets
+       * than the berths round it (buildBlackSites, which has been by). */
+      if (opts && opts.restricted && !opts.noBlackSites) quietBerth(st);
+      made.push(st);
+    });
+    return made;
+  }
+
   /* THE FTL LINK BUOY (2026-12-29, stage 1 of the link buoy and radio
    * routing design). Every claimed system has one: the body of the star's
    * uplink, which until now was a rule with no place (comsats.js UPLINK).
@@ -1387,6 +1511,9 @@
     for (var i = 0; i < ports.length; i++) {
       var p = ports[i];
       if (!p.market || p.classified || p.dug || p.playerStation || p.fleet || p.market.role === 'carrier') continue;
+      /* Nor a works (2026-12-26): one can be the only civil port a system has,
+       * and the buoy stands where it would without it. */
+      if (Eco.WORKS && Eco.WORKS[p.market.role]) continue;
       /* Nor a sea terminal (2026-12-31). The buoy is hung over the main
        * port's world BEFORE the terminals are added, and a terminal is
        * always a highport: where a system had no highport of its own, the
@@ -1986,6 +2113,9 @@
      * near list price (Economy.signature, 2026-11-02). Last of the market
      * passes, because every pass above rewrites rows. No draws. */
     if (Eco.applySignatures) Eco.applySignatures(sys);
+    /* Who buys motors, ship parts and munitions, after the signatures so no
+     * price that was here before moves (Economy.worksWanted). */
+    if (Eco.worksWanted) (sys.ports || []).forEach(function (p) { if ((sys.blackSites || []).indexOf(p) < 0) Eco.worksWanted(p); });
     /* Off-screen raids (aggression.js): last, reading the pirates and the
      * timetable, drawing nothing. */
     attachRaids(sys);
@@ -2007,6 +2137,9 @@
     attachResortPads(sys, opts);
     /* And the microchip fab (2026-12-25), last for the resorts' reason. */
     if (!opts.noFab) attachFab(sys);
+    /* And the four works that eat what it makes and what the mines dig
+     * (2026-12-26), after it for the same reason again. */
+    if (!opts.noWorks) attachWorks(sys, opts);
     /* The FTL link buoy (2026-12-29). HERE because every port exists by now,
      * the fab last of them, so the main port it stands over is settled; and
      * before the three passes below, which take the ports with markets and
@@ -2499,6 +2632,8 @@
       out.push({ text: 'MILFUEL WORKS — WASTE & ISOTOPES ACCEPTED', kind: 'role' });
     } else if (role && role.chipFab) {
       out.push({ text: 'MICROCHIPS — ZERO-G FABS', kind: 'role' });
+    } else if (role && role.sign) {
+      out.push({ text: role.sign, kind: 'role' });
     } else {
       var exp = biggestExport(port);
       if (exp) out.push({ text: exp.toUpperCase() + ' — BULK RATES', kind: 'role' });
@@ -5890,6 +6025,10 @@
     var cands = [];
     for (var c0 = 0; c0 < routes.length; c0++) {
       var rc = routes[c0];
+      /* The works' ships (2026-12-26) take no roll: one more here would hand
+       * every escort after it a different name and a different ship. */
+      var lp = rc.latePort && sys.byId[rc.latePort];
+      if (lp && Eco.WORKS && Eco.WORKS[lp.forceRole]) continue;
       if (rc.runner || (rc.cls === 'liner' && !rc.runner)) cands.push({ r: rc, roll: er.next() });
     }
     cands.sort(function (a, b) { return (a.r.runner ? 1 : 0) - (b.r.runner ? 1 : 0); });
@@ -6026,7 +6165,7 @@
   function buildWorkers(sys, base) {
     sys.workers = [];
     sys.sites = [];
-    var ports = (sys.ports || []).filter(function (p) { return p.market; });
+    var ports = (sys.ports || []).filter(function (p) { return p.market && !(Eco.WORKS && Eco.WORKS[p.forceRole]); });
     if (!ports.length) return;
     var wr = base.fork('workers');
     var root = sys.root, used = {}, n = 0;
@@ -6663,6 +6802,12 @@
     return best;
   }
 
+  function quietBerth(pt) {
+    if (pt.livery !== 'navy' && pt.livery !== 'syn') return;
+    pt.classified = { kind: pt.livery === 'syn' ? 'cache' : 'listening',
+                      label: pt.livery === 'syn' ? 'Syndicate berth' : 'Naval berth',
+                      unlisted: true, host: true };
+  }
   function buildBlackSites(sys, base, opts) {
     sys.blackSites = [];
     /* Existing military ports in a restricted system go quiet too: a
@@ -6670,12 +6815,7 @@
     var restricted = opts && opts.restricted ? opts.restricted : null;
     if (restricted) {
       for (var p = 0; p < (sys.ports || []).length; p++) {
-        var pt = sys.ports[p];
-        if (pt.livery === 'navy' || pt.livery === 'syn') {
-          pt.classified = { kind: pt.livery === 'syn' ? 'cache' : 'listening',
-                            label: pt.livery === 'syn' ? 'Syndicate berth' : 'Naval berth',
-                            unlisted: true, host: true };
-        }
+        quietBerth(sys.ports[p]);
       }
     }
 
@@ -6781,7 +6921,13 @@
     sys.traffic = sys.traffic || [];
     var pre = 'ps|' + port.id + '|';
     sys.traffic = sys.traffic.filter(function (r) { return String(r.id).indexOf(pre) !== 0; });
-    var ports = (sys.ports || []).filter(function (p) { return p !== port && p.market; });
+    /* The four works send their ships to everybody, and nobody who was here
+     * first sends any to them (2026-12-26): a station a captain founded last
+     * month would otherwise wake up with a different timetable. */
+    var isWorks = function (p) { return !!(Eco.WORKS && Eco.WORKS[p.forceRole]); };
+    var ports = (sys.ports || []).filter(function (p) {
+      return p !== port && p.market && (isWorks(port) || !isWorks(p));
+    });
     var pairs = [];
     ports.forEach(function (B) {
       /* HER OWN ORBITAL HALF FIRST (fixed 2026-11-03). Every local hop

@@ -520,7 +520,7 @@
   }
 
   /* ---- the rule settings page ---------------------------------------------- */
-  var ROLES = ['orbital', 'highport', 'refinery', 'shipyard', 'agri', 'mining', 'reprocessing', 'milfuel', 'carrier', 'fab'];
+  var ROLES = ['orbital', 'highport', 'refinery', 'shipyard', 'agri', 'mining', 'reprocessing', 'milfuel', 'carrier', 'fab', 'foundry', 'powdermill', 'partsworks', 'arsenal'];
   function ensureRules(G) {
     var d = G.designer;
     if (d.rules) return d.rules;

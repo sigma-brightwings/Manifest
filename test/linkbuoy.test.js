@@ -121,7 +121,7 @@ Object.keys(MEASURED).forEach(function (seed) {
 check('no buoy shares an orbit with a station of its world: the nearest is tens of kilometres clear', nearest > 50, nearest.toFixed(1) + ' km, ' + nearestAt);
 /* Wars.summaries builds with its own options and no restriction, so Belolm's buoy would stand
  * over another world there. It reads nothing of a buoy, so it builds without one. */
-check('the wars build every star without a buoy', /noFab: true, noBuoy: true \}/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'wars.js'), 'utf8')));
+check('the wars build every star without a buoy', /noFab: true, noWorks: true, noBuoy: true \}/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'wars.js'), 'utf8')));
 
 console.log('\n--- its own stream, its own switch ---');
 var home = kaw.home, hs = kawSys[home.id], hb = hs.buoy;

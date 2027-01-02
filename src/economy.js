@@ -283,6 +283,51 @@
       blurb: "Wafers grown and cut where nothing weighs anything, sealed in dry gas. Every computer, robot and mind on the market starts as a crate of these." }
   ];
 
+  /* ---- THE WORKS (2026-12-26) --------------------------------------------
+   * Decided with Astra: ship parts and munitions are made at real works, and
+   * a late-game player can own every step of the chain.
+   * Four of them, and the microchip fab feeds two:
+   *
+   *   ore + hydrogen --(foundry)------> structural alloys
+   *   chemicals + alloys --(powder mill)--> rocket motors
+   *   alloys + rare metals + chips --(parts works)--> ship parts
+   *   motors + alloys + chips --(arsenal)--> munitions
+   *
+   * `feed` is tonnes to the tonne made and `perDay` the tonnes a works of
+   * ordinary size makes (worksMade spreads it a quarter either way).
+   *
+   * PRICED OFF THE RECIPE, NOT TYPED IN: what goes into a tonne, at list,
+   * times WORKS_MARGIN. 2.2 is the fuel chain's own multiple (ENRICH_MARGIN)
+   * and it was measured again here rather than borrowed: over 180 systems, a
+   * works buying at one real port and selling at another loses money in 26 to
+   * 37 cases of a hundred at 1.4, 0.6 to 4.6 at 2.0, and 0.1 to 1.6 at 2.2.
+   * The foundry makes a good that was already on the board, so it has no
+   * price of its own to set: alloys are worth just under three times the ore
+   * they are smelted from. */
+  var WORKS_MARGIN = 2.2;
+  var WORKS = {
+    foundry:    { makes: 'alloys',    perDay: 20, feed: { ores: 2, hydrogen: 0.05 }, piped: 'ores' },
+    powdermill: { makes: 'motors',    perDay: 8,  feed: { chemicals: 0.8, alloys: 0.2 } },
+    partsworks: { makes: 'shipparts', perDay: 6,  feed: { alloys: 0.85, rare: 0.10, chips: 0.05 } },
+    arsenal:    { makes: 'munitions', perDay: 4,  feed: { motors: 0.6, alloys: 0.35, chips: 0.05 } }
+  };
+  function worksPrice(role) {
+    var f = WORKS[role].feed, cr = 0;
+    for (var id in f) for (var i = 0; i < COMMODITIES.length; i++) if (COMMODITIES[i].id === id) cr += f[id] * COMMODITIES[i].base;
+    return Math.round(cr * WORKS_MARGIN / 10) * 10;
+  }
+  /* Appended last, in the order they are made (the arsenal's price needs the
+   * motors'), and they enter a market only through worksMade and worksWanted,
+   * which draw nothing. The shelves are short and capped for the chips'
+   * reason: a works sells its run ahead, and what is left on the dock is for
+   * whoever turns up. */
+  COMMODITIES.push({ id: 'motors', name: 'Rocket motors', tier: 2, base: worksPrice('powdermill'), cat: 'industrial', shelfDays: 6, shelfMax: 60,
+    blurb: "Solid propellant cast in steel tubes, with the fuses packed separately. Mines take the charges and arsenals take the motors. Everybody else takes a wide berth." });
+  COMMODITIES.push({ id: 'shipparts', name: 'Ship parts', tier: 3, base: worksPrice('partsworks'), cat: 'industrial', shelfDays: 8, shelfMax: 60,
+    blurb: "Valves, bearings, actuators and the boards that run them, in foam. A yard without them can build you a hull and nothing that moves." });
+  COMMODITIES.push({ id: 'munitions', name: 'Munitions', tier: 3, base: worksPrice('arsenal'), cat: 'industrial', shelfDays: 6, shelfMax: 24,
+    blurb: "Seekers and rockets by the tonne crate, wholesale. Navies buy them for their magazines. Open one yourself and it fills a rack." });
+
   var BY_ID = {};
   for (var ci = 0; ci < COMMODITIES.length; ci++) BY_ID[COMMODITIES[ci].id] = COMMODITIES[ci];
 
@@ -427,7 +472,7 @@
    * narrowed get their premium back. 700, the top of the range that left
    * every mid-game number where it was. */
   var NEAR_HI = 700;
-  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.397, chipFull: 0.35, chipFloor: 0.35 };
+  var TUNE = { ref: VALUE_REF, slope: VALUE_SLOPE, kmin: VALUE_KMIN, nearSupply: NEAR_SUPPLY, nearRef: VALUE_REF, nearHi: NEAR_HI, fabShare: 0.397, worksShare: { foundry: 0.35, powdermill: 0.6, partsworks: 0.5, arsenal: 1 }, chipFull: 0.35, chipFloor: 0.35 };
   /* The share of an import premium a near-supplied good keeps: all of it
    * up to nearRef, NEAR_SUPPLY from nearHi, falling with log value between.
    * nearHi at or under nearRef is the old hard cut. */
@@ -580,7 +625,14 @@
       bias: ['medical', 'computers', 'alloys'], fleet: true },
     /* A MICROCHIP FAB (2026-12-25). Never picked by pickRole: generate.js
      * attachFab builds one, last, as a station of its own. */
-    { id: 'fab',          name: 'Microchip fab', bias: [], chipFab: true }
+    { id: 'fab',          name: 'Microchip fab', bias: [], chipFab: true },
+    /* THE WORKS (2026-12-26, WORKS above). Never picked by pickRole either:
+     * generate.js attachWorks builds them, and so does a captain with the
+     * right crates (stations.js). `sign` is the board outside. */
+    { id: 'foundry',      name: 'Foundry',      bias: [], works: true, sign: 'STRUCTURAL ALLOYS — ORE BOUGHT' },
+    { id: 'powdermill',   name: 'Powder mill',  bias: [], works: true, sign: 'ROCKET MOTORS — NO NAKED FLAME' },
+    { id: 'partsworks',   name: 'Parts works',  bias: [], works: true, sign: 'SHIP PARTS — TRADE COUNTER' },
+    { id: 'arsenal',      name: 'Arsenal',      bias: [], works: true, sign: 'MUNITIONS — LICENSED MAKERS' }
   ];
 
   var ROLE_BY_ID = {};
@@ -958,9 +1010,10 @@
     r.nearSupply = true;
   }
   /* The same, for one good whose only maker here was built after that pass
-   * had run (the microchip fab). */
-  function nearSupplyOf(sys, cid) {
-    ((sys && sys.ports) || []).forEach(function (p) {
+   * had run (the microchip fab). `only`: for that one port, when it is the
+   * port that came late and not the maker (a sea terminal). */
+  function nearSupplyOf(sys, cid, only) {
+    (only ? [only] : (sys && sys.ports) || []).forEach(function (p) {
       var r = p.market && p.market.rows[cid];
       if (r && r.importer && !r.nearSupply) softenNear(r, BY_ID[cid]);
     });
@@ -1463,7 +1516,7 @@
    * factories near them use. The first shares tried (0.12, 0.10, 0.35, and
    * a fab at a seventh of this) had the factories eating twenty-four times
    * what was made. */
-  var CHIPS_IN = { computers: 0.05, robotics: 0.04, aicores: 0.12 };
+  var CHIPS_IN = { computers: 0.05, robotics: 0.04, aicores: 0.12, shipparts: WORKS.partsworks.feed.chips, munitions: WORKS.arsenal.feed.chips };
   var FAB_RATE = [0.75, 1.25];
   var FAB_FEED = { rare: 0.5, chemicals: 1.5, water: 4 };
 
@@ -1510,15 +1563,33 @@
    * reads it differs after a reload and with where the player has been.
    * The fleet's Trade order (fleettrade.js) must not, and asks bare; every
    * other caller passes nothing and gets what it always got. */
-  function chipPace(port, t, bare) {
-    var m = port && port.market, r = m && m.rows.chips;
+  function chipPace(port, t, bare) { return feedPace(port, 'chips', t, bare); }
+  function feedPace(port, feed, t, bare) {
+    var m = port && port.market, r = m && m.rows[feed];
     if (!r || !(r.cap > 0) || !(r.cons > 0)) return 1;
-    var e = bare ? null : (m.ledger && m.ledger.chips), sum = 0;
+    var e = bare ? null : (m.ledger && m.ledger[feed]), sum = 0;
     for (var d = 0; d < CHIP_DAYS; d++) {
       var at = t - (d + 0.5) * DAY;
-      sum += clamp(analyticStock(port, 'chips', at) + (e && at >= e.t0 ? ledgerAt(m, 'chips', at) : 0), 0, r.cap);
+      sum += clamp(analyticStock(port, feed, at) + (e && at >= e.t0 ? ledgerAt(m, feed, at) : 0), 0, r.cap);
     }
     return paceOf(sum / CHIP_DAYS / r.cap);
+  }
+  /* AND AN ARSENAL SHORT OF MOTORS SLOWS THE SAME WAY (2026-12-26). Chips and
+   * motors are the two feeds only another works makes, so they are the two a
+   * war, a pirate or a neighbour can cut off; ore and alloys come from too
+   * many places for one empty dock to stop anybody. A good that needs both
+   * runs at the pace of whichever is shorter. */
+  var SLOWED_BY = { chips: CHIPS_IN, motors: { munitions: WORKS.arsenal.feed.motors } };
+  function isPaced(cid) { return !!(CHIPS_IN[cid] || SLOWED_BY.motors[cid]); }
+  /* { pace, short }: the share of full output, and the feed it is short of. */
+  function outputPace(port, cid, t, bare) {
+    var out = { pace: 1, short: null };
+    for (var f in SLOWED_BY) {
+      if (!SLOWED_BY[f][cid]) continue;
+      var p = feedPace(port, f, t, bare);
+      if (p < out.pace) { out.pace = p; out.short = f; }
+    }
+    return out;
   }
   function paceOf(fill) { return TUNE.chipFloor + (1 - TUNE.chipFloor) * clamp(fill / TUNE.chipFull, 0, 1); }
 
@@ -1540,8 +1611,72 @@
   /* Bought on contract, not at spot: the milfuel factory's rule, and set
    * last, because the signature would push a major import past it. */
   function feedOnContract(port) {
-    var m = port && port.market;
-    for (var f in FAB_FEED) if (m && m.rows[f] && m.rows[f].local > FEED_LOCAL_MAX) m.rows[f].local = FEED_LOCAL_MAX;
+    var m = port && port.market, w = m && WORKS[m.role], feed = w ? w.feed : FAB_FEED;
+    for (var f in feed) if (m && m.rows[f] && m.rows[f].local > FEED_LOCAL_MAX) m.rows[f].local = FEED_LOCAL_MAX;
+    if (!w) return;
+    /* A works has less between its feed and its price than a fab or a fuel
+     * plant, so its contracts are tighter: a standing order at a tenth over
+     * list, with the store kept a third full. On spot terms three foundries
+     * in four and one powder mill in eight lost money at their own desks
+     * (tools/measure-works.cjs, 240 systems). The foundry's ore does better
+     * still, because it never boards a ship: it comes down a conveyor from
+     * the mine next door at what the mine sells it for. Chips and motors are
+     * left to run short, since that is what running short of them means. */
+    for (var g in feed) {
+      var r = m.rows[g];
+      if (!r || SLOWED_BY[g]) continue;
+      if (g === w.piped) { r.local = Math.min(r.local, PIPED_LOCAL); r.base = Math.max(r.base, 0.6); r.importer = false; }
+      else { r.local = Math.min(r.local, WORKS_FEED_MAX); r.base = Math.max(r.base, 0.35); }
+    }
+  }
+  var WORKS_FEED_MAX = 1.10, PIPED_LOCAL = 0.85;
+
+  /* ---- what the works make, and who wants it ------------------------------
+   * worksMade runs over a works once its own market is built, as chipsMade
+   * does over a fab, and draws nothing. Its size is its own and not the
+   * world's: a powder mill stands over a rock nobody lives on, and a market
+   * scaled by that rock's people would make a barrel a week. Chips are left
+   * to chipsBought, which adds up everything in the port that uses them. */
+  function worksMade(sys, port, share, asRole) {
+    var m = port && port.market, role = asRole || (m && m.role), w = m && m.rows && WORKS[role];
+    if (!w) return 0;
+    var u = (RNG.hashString('worksrate|' + ((sys && sys.seed) || '?') + '|' + marketKey(port)) % 1000) / 1000;
+    /* `share`: the part of the line that sells here, where the rest is its
+     * owner's (works.js). `asRole`: a line fitted to a station that was
+     * something else first; chips come with it then, since chipsBought has
+     * already been and gone. */
+    var made = w.perDay * (0.75 + 0.5 * u) * (share === undefined ? 1 : share);
+    addRow(m, w.makes, made, 0);
+    for (var f in w.feed) if (f !== 'chips' || asRole) addRow(m, f, 0, made * w.feed[f]);
+    m.worksBy = m.worksBy || {};
+    m.worksBy[role] = made;
+    return made;
+  }
+  /* WHO BUYS IT, tonnes a day by what the port is. Mines blast with the
+   * charges that come with the motors; yards, big ports and carriers fit
+   * parts; carriers, licensed factories and yards fill magazines.
+   *
+   * RUN AFTER THE SIGNATURES, and that is the point: a row added before them
+   * would take the place of a port's major import and move the price of
+   * everything it already traded. Added after, no old price anywhere moves
+   * by a credit, and these sell at a minor import's terms. */
+  var WORKS_WANTED = {
+    motors:    { mining: [0.3, 0.8] },
+    shipparts: { shipyard: [1.5, 3.0], carrier: [1.0, 2.0], highport: [0.3, 0.8] },
+    munitions: { carrier: [1.0, 2.0], milfuel: [0.5, 1.0], shipyard: [0.3, 0.8] }
+  };
+  function worksWanted(port) {
+    var m = port && port.market, n = 0;
+    if (!m || !m.rows) return 0;
+    for (var cid in WORKS_WANTED) {
+      var q = WORKS_WANTED[cid][m.role];
+      if (!q || m.rows[cid]) continue;
+      var u = (RNG.hashString('workswant|' + cid + '|' + marketKey(port)) % 1000) / 1000;
+      var row = addRow(m, cid, 0, q[0] + (q[1] - q[0]) * u);
+      row.local = MINOR_IM_LOCAL; row.base = 0.36;
+      n++;
+    }
+    return n;
   }
 
   function licenseMilitaryFuel(sys) {
@@ -1998,6 +2133,47 @@
     return less;
   }
 
+  /* ---- WHAT A WAR EATS (2026-12-26) -----------------------------------------
+   * Decided with Astra: a war consumes fuel and the goods ships and stations
+   * are built from, so those get dearer and scarcer.
+   *
+   * warfront.js writes the wars that touch a system on its markets; this is
+   * what they do there. `take` is the share of the shelf gone to the fleet
+   * over the contested star itself, and `bid` how far over the ordinary price
+   * the quartermasters go for what is left. The bid is there because a port
+   * that only imports a thing has an empty shelf already: taking half of a
+   * third of a shelf moves its price by a sixth, which is not a war.
+   *
+   * The jump fuel is taken lightly and bid up lightly. A pilot who cannot
+   * leave a war zone has been stranded, not inconvenienced.
+   *
+   * It comes on over the first fortnight and takes ninety days to wear off
+   * after the last shot, because fleets are rebuilt when a war is over. */
+  var WAR_EATS = {
+    munitions: { take: 0.70, bid: 0.60 }, motors:  { take: 0.60, bid: 0.45 },
+    shipparts: { take: 0.60, bid: 0.50 }, alloys:  { take: 0.50, bid: 0.35 },
+    milfuel:   { take: 0.50, bid: 0.25 }, fissile: { take: 0.40, bid: 0.25 },
+    chips:     { take: 0.35, bid: 0.20 }, hydrogen: { take: 0.25, bid: 0.20 }
+  };
+  var WAR_ON = 14 * DAY, WAR_OFF = 90 * DAY;
+  /* How hard the wars press on this port at t, 0 to 1. For one good where it
+   * is named: a side whose line of it has run dry (supply.js) goes for it
+   * half as hard again, up to what the contested star itself feels. */
+  function warLevel(port, t, cid) {
+    var l = port && port.market && port.market.wars, x = 0;
+    if (!l) return 0;
+    for (var i = 0; i < l.length; i++) {
+      var w = l[i];
+      if (t <= w.t0) continue;
+      var on = clamp((Math.min(t, w.t1) - w.t0) / WAR_ON, 0, 1);
+      if (t > w.t1) on *= clamp(1 - (t - w.t1) / WAR_OFF, 0, 1);
+      var near = w.near, iv = cid && w.dry && w.dry[cid];
+      if (iv) for (var k = 0; k < iv.length; k++) if (t >= iv[k][0] && t < iv[k][1]) { near = Math.min(1, near * 1.5); break; }
+      x = Math.max(x, on * near);
+    }
+    return x;
+  }
+
   /* `bare`: see chipPace. The one term of the closed form that was not
    * closed is the factories' pace, which reads the unsaved ledger. */
   function analyticStock(port, cid, t, bare) {
@@ -2008,8 +2184,9 @@
     /* The shelf is what was lately made here and what was lately brought.
      * Factories running slow leave the first part of it short, so there is
      * less to buy and it costs more (chipPace). */
-    if (CHIPS_IN[cid] && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - chipPace(port, t, bare));
+    if (isPaced(cid) && row.prod > 0) lvl *= 1 - row.prod / (row.prod + row.cons) * (1 - outputPace(port, cid, t, bare).pace);
     var stock = lvl * row.cap + scheduledDeliveries(mkt, cid, t) - shortfalls(mkt, cid, t);
+    if (mkt.wars && WAR_EATS[cid]) stock = clamp(stock, 0, row.cap) * (1 - WAR_EATS[cid].take * warLevel(port, t, cid));
     return clamp(stock, 0, row.cap);
   }
 
@@ -2043,9 +2220,9 @@
   function price(port, cid, t) {
     var row = port.market.rows[cid];
     if (!row) return null;
-    var q = quote(port, cid, stock(port, cid, t));
+    var q = quote(port, cid, stock(port, cid, t), t);
     /* For the market screen: how fast the factories behind this row run. */
-    if (CHIPS_IN[cid] && row.prod > 0) q.pace = chipPace(port, t);
+    if (isPaced(cid) && row.prod > 0) { var op = outputPace(port, cid, t); q.pace = op.pace; q.short = op.short; }
     return q;
   }
 
@@ -2072,12 +2249,12 @@
     if (!row) return null;
     var e = mkt.ledger && mkt.ledger[cid];
     var mine = e && t >= e.t0 ? ledgerAt(mkt, cid, t) : 0;
-    return quote(port, cid, clamp(analyticStock(port, cid, t) + mine, 0, row.cap));
+    return quote(port, cid, clamp(analyticStock(port, cid, t) + mine, 0, row.cap), t);
   }
 
   /* The quote for a given amount on the shelf. One function, so the
    * present (price) and the past (priceAt) cannot price stock two ways. */
-  function quote(port, cid, st) {
+  function quote(port, cid, st, t) {
     var mkt = port.market;
     var row = mkt.rows[cid];
     var com = BY_ID[cid];
@@ -2090,6 +2267,8 @@
     var kx = structureFor(com);
     if (kx !== 1) shape = Math.pow(shape, kx);
     var mid = com.base * shape;
+    var war = mkt.wars && WAR_EATS[cid] ? warLevel(port, t, cid) : 0;
+    if (war) mid *= 1 + WAR_EATS[cid].bid * war;
 
     /* ---- the asymmetry ---------------------------------------------------
      * A PORT SELLS ONLY WHAT IT MAKES. It will buy anything.
@@ -2128,6 +2307,8 @@
       exporter: row.exporter, importer: row.importer,
       /* 'major' | 'minor' | 'essential' | null — the port's signature. */
       sig: row.sig || null,
+      /* The share of the shelf the war has taken, for the market screen. */
+      war: war ? WAR_EATS[cid].take * war : 0,
       tradeable: sells, accepts: true
     };
   }
@@ -2362,11 +2543,11 @@
    * each } (`cr` the whole lot, negative for waste the port pays you to
    * take), or null when the port will not deal in it at all. */
   var LOT_SLICES = 16;
-  function lotAt(port, cid, st0, qty, side) {
+  function lotAt(port, cid, st0, qty, side, t) {
     var row = port.market.rows[cid];
     var n = Math.max(1, Math.min(LOT_SLICES, Math.ceil(qty))), sl = qty / n, st = st0, tot = 0;
     for (var i = 0; i < n; i++) {
-      var qo = quote(port, cid, clamp(st, 0, row.cap));
+      var qo = quote(port, cid, clamp(st, 0, row.cap), t);
       var each = side > 0 ? qo.buy : qo.sell;
       if (each === null || each === undefined) return null;
       tot += each * sl;
@@ -2378,18 +2559,18 @@
     var row = port && port.market && port.market.rows[cid];
     if (!row || !(qty > 0)) return null;
     var st = stock(port, cid, t);
-    var cr = lotAt(port, cid, st, qty, side);
+    var cr = lotAt(port, cid, st, qty, side, t);
     if (cr === null) return null;
     if (side > 0 && maxCr !== undefined && cr > maxCr) {
       /* Whole tonnes, largest that fits: the curve is monotone, so halve
        * the gap until it closes. */
       var lo = 0, hi = Math.floor(qty);
       while (hi - lo > 1) {
-        var mid = (lo + hi) >> 1, c = lotAt(port, cid, st, mid, side);
+        var mid = (lo + hi) >> 1, c = lotAt(port, cid, st, mid, side, t);
         if (c !== null && c <= maxCr) lo = mid; else hi = mid;
       }
       qty = lo;
-      cr = qty > 0 ? lotAt(port, cid, st, qty, side) : 0;
+      cr = qty > 0 ? lotAt(port, cid, st, qty, side, t) : 0;
     }
     return { qty: qty, cr: cr, each: qty > 0 ? cr / qty : 0 };
   }
@@ -2451,12 +2632,17 @@
     }
     var days = dt / DAY;
     /* Hour by hour the factory answers to the shelf in front of it. */
-    var chips = mkt.rows.chips, pace = 1;
-    if (chips && chips.cons > 0 && chips.cap > 0) pace = paceOf(mkt.live.chips / chips.cap);
+    var paces = {}, feedId;
+    for (feedId in SLOWED_BY) {
+      var fr = mkt.rows[feedId];
+      paces[feedId] = fr && fr.cons > 0 && fr.cap > 0 ? paceOf(mkt.live[feedId] / fr.cap) : 1;
+    }
     for (var i = 0; i < mkt.order.length; i++) {
       var cid = mkt.order[i];
       var row = mkt.rows[cid];
-      var net = (row.prod * (CHIPS_IN[cid] ? pace : 1) - row.cons * (cid === 'chips' ? pace : 1)) * days;
+      var pace = 1;
+      for (feedId in SLOWED_BY) if (SLOWED_BY[feedId][cid]) pace = Math.min(pace, paces[feedId]);
+      var net = (row.prod * pace - row.cons * (paces[cid] === undefined ? 1 : paces[cid])) * days;
       /* Pull gently toward the analytic baseline as well as applying the
        * raw flow. Without this a live port would wander away from its
        * closed form over a long dock and then snap when it went dormant;
@@ -2737,6 +2923,9 @@
     siteFleetCarrier: siteFleetCarrier,
     chipsUsed: chipsUsed, chipPace: chipPace, chipsBought: chipsBought, chipsMade: chipsMade, feedOnContract: feedOnContract,
     CHIPS_IN: CHIPS_IN, FAB_FEED: FAB_FEED, nearSupplyOf: nearSupplyOf,
+    WORKS: WORKS, WORKS_MARGIN: WORKS_MARGIN, WORKS_WANTED: WORKS_WANTED, worksMade: worksMade, worksWanted: worksWanted,
+    WAR_EATS: WAR_EATS, warLevel: warLevel,
+    feedPace: feedPace, outputPace: outputPace,
     /* The chain, exported so the tests can assert the ladder rather than
      * restating the numbers in it — a test that quotes 6,370 fails the day
      * somebody legitimately retunes the margin, which is the opposite of

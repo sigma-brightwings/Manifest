@@ -451,12 +451,14 @@
   /* A lot of `qty` tonnes, priced slice by slice as it moves the shelf:
    * what it costs to buy (side +1) or fetches to sell (side -1). With
    * `depth` false the whole lot is priced at the top of the book, which is
-   * how a firm that does not price its own size gets it wrong. */
-  function lotValue(port, cid, stock0, qty, side, depth, mul) {
+   * how a firm that does not price its own size gets it wrong.
+   * `t` is when, for what a war bids over the ordinary price (economy.js
+   * WAR_EATS); left out, the price is the peacetime one. */
+  function lotValue(port, cid, stock0, qty, side, depth, mul, t) {
     var E = Eco(), row = port.market.rows[cid], tot = 0, m = mul || 1;
     var n = depth ? SLICES : 1, sl = qty / n, st = stock0;
     for (var i = 0; i < n; i++) {
-      var q = E.quoteStock(port, cid, clamp(st, 0, row.cap));
+      var q = E.quoteStock(port, cid, clamp(st, 0, row.cap), t);
       var each = side > 0 ? q.buy : q.sell;
       if (each === null || each === undefined) return null;
       tot += each * sl;
@@ -564,7 +566,7 @@
       var cid = goods[gi];
       var stA = believedStock(G, c, starA, A, cid, td, td, 0, true);
       if (!(stA >= 2)) continue;
-      var askTop = E.quoteStock(A, cid, stA).buy;
+      var askTop = E.quoteStock(A, cid, stA, td).buy;
       if (askTop === null) continue;
       var errA = 1;
       for (var di = 0; di < dests.length; di++) {
@@ -585,7 +587,7 @@
         var turn = turnFor(d, P.pace), tA = td + turn + travel;
         var stB = believedStock(G, c, d.star, B, cid, td, tA, d.ly);
         if (stB === null) continue;
-        var buyV = lotValue(A, cid, stA, qty, +1, depth, P.mul), sellV = lotValue(B, cid, stB, qty, -1, depth, P.mul);
+        var buyV = lotValue(A, cid, stA, qty, +1, depth, P.mul, td), sellV = lotValue(B, cid, stB, qty, -1, depth, P.mul, tA);
         if (buyV === null || sellV === null) continue;
         buyV *= errA * (1 - edge);
         sellV *= clerkError(c, d.star, B, cid, td) * (1 + edge);
@@ -605,7 +607,7 @@
   }
 
   function hydrogenAsk(port, t) {
-    var E = Eco(), q = port.market && port.market.rows[E.FUEL_ID] ? E.quoteStock(port, E.FUEL_ID, E.analyticStock(port, E.FUEL_ID, t)) : null;
+    var E = Eco(), q = port.market && port.market.rows[E.FUEL_ID] ? E.quoteStock(port, E.FUEL_ID, E.analyticStock(port, E.FUEL_ID, t), t) : null;
     return q && q.buy ? q.buy : E.BY_ID[E.FUEL_ID].base;
   }
 
@@ -657,7 +659,7 @@
     if (side > 0) qty = Math.min(qty, Math.floor(st - 0.5));
     if (!(qty > 0)) return null;
     var mul = side > 0 ? (1 - P.edge) : (1 + P.edge);
-    var v = lotValue(port, cid, st, qty, side, true, P.mul);
+    var v = lotValue(port, cid, st, qty, side, true, P.mul, t);
     if (v === null) return null;
     /* NEVER PAST THE CASH. Priced first, committed after: if the slices
      * through the shelf come to more than the account holds, the lot is
@@ -665,7 +667,7 @@
     if (maxCr !== undefined) {
       while (qty > 0 && v * mul > maxCr) {
         qty = Math.floor(qty * Math.min(0.95, maxCr / (v * mul)));
-        v = qty > 0 ? lotValue(port, cid, st, qty, side, true, P.mul) : 0;
+        v = qty > 0 ? lotValue(port, cid, st, qty, side, true, P.mul, t) : 0;
       }
       if (!(qty > 0)) return null;
     }
@@ -1014,6 +1016,11 @@
     var FT = global.FleetTrade;
     var cs = (G && G.firms && Array.isArray(G.firms.contracts)) ? G.firms.contracts : [];
     if (!G || (!cs.length && !(FT && FT.any(G)))) return out;
+    /* Which wars there are is worked out a little at a time after a load
+     * (warfront.js tick), and a run booked before that is done would be
+     * booked at peacetime prices: another career than the one that was
+     * never saved. So the first booking that falls due finishes it. */
+    var warsAsked = false;
     var F = FleetM();
     var n = 0;
     while (n++ < BOOK_MAX) {
@@ -1038,6 +1045,7 @@
         }
       }
       if (bestT === Infinity) break;
+      if (!warsAsked) { warsAsked = true; if (global.Warfront && global.Warfront.settle) global.Warfront.settle(G); }
       if (bestRec && !bestRec.trade) FT.step(G, bestRec, bestT, out);
       else if (bestRec) {
         var con = contractById(G, bestRec.trade.contract);
@@ -1260,8 +1268,8 @@
           var past = believedStock(G, c, w.star, w.p, cid, t - HORIZON, t - HORIZON, w.ly);
           then = now + (now - past);
         }
-        var bidNow = E.quoteStock(w.p, cid, clamp(now, 0, w.p.market.rows[cid].cap)).sell;
-        var bidThen = E.quoteStock(w.p, cid, clamp(then, 0, w.p.market.rows[cid].cap)).sell;
+        var bidNow = E.quoteStock(w.p, cid, clamp(now, 0, w.p.market.rows[cid].cap), t).sell;
+        var bidThen = E.quoteStock(w.p, cid, clamp(then, 0, w.p.market.rows[cid].cap), t + HORIZON).sell;
         var rise = bidThen - bidNow;
         if (!best || rise > best.rise) best = { w: w, now: bidNow, then: bidThen, rise: rise };
       });
