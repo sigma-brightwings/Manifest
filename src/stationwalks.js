@@ -11,6 +11,16 @@
  *   ring     a loop you can walk right round, the concourse and the cargo
  *            hall in the middle of it
  *   cradle   four arms that meet at the concourse
+ *   refinery two rows of berths that face each other across a big cargo
+ *            hall, the concourse at one end of it, the bar and the crew hall
+ *            at the other
+ *   yard     a long gallery with every bay down one side of it, and windows
+ *            and the rooms down the other
+ *   fab, skimmer
+ *            a horseshoe: the concourse in the bend, two legs of berths with
+ *            windows on the court between them
+ *   ground   a straight corridor with its bays staggered, the cargo hall and
+ *            the concourse at the end the road comes to
  *
  * and asked that the walk be made more of: a berth is reached on foot, and
  * there are places along the way. So a berth's door opens on a flight of
@@ -50,7 +60,12 @@
   var PLACES = {
     spine: ['lounge', 'noodles', 'lockers', 'workshop', 'pods', 'garden'],
     ring: ['garden', 'lounge', 'noodles', 'lounge', 'pods', 'garden'],
-    cradle: ['workshop', 'lockers', 'lounge', 'noodles', 'workshop', 'pods']
+    cradle: ['workshop', 'lockers', 'lounge', 'noodles', 'workshop', 'pods'],
+    refinery: ['lockers', 'noodles', 'workshop', 'pods', 'lounge', 'lockers'],
+    yard: ['workshop', 'noodles', 'lockers', 'lounge', 'workshop', 'pods'],
+    fab: ['garden', 'lounge', 'noodles', 'pods', 'lounge'],
+    skimmer: ['lounge', 'lockers', 'noodles', 'workshop', 'pods'],
+    ground: ['garden', 'noodles', 'lockers', 'garden', 'workshop', 'pods']
   };
   var PLACE_NAME = { lounge: 'Viewing lounge', noodles: 'Noodle counter', lockers: 'Lockers', workshop: 'Workshop', pods: 'Sleeping pods', garden: 'Garden' };
   var PLACE_L = 11, PLACE_D = 7.6, PLACE_H = 3.8;
@@ -58,8 +73,8 @@
   /* The kind of station a model is: what main.js hands walk.js as `shape`.
    * Null is the one deck there was, which the rest still have. */
   function shapeOf(model) {
-    var m = /^(spine|ring|cradle)-/.exec(model || '');
-    return m ? m[1] : null;
+    var m = /^(spine|ring|cradle|refinery|yard|fab|skimmer|pad|runway|mountain)-/.exec(model || '');
+    return m ? /^(pad|runway|mountain)$/.test(m[1]) ? 'ground' : m[1] : null;
   }
 
   /* `c`: { shape, bays, dims(i) -> { w, d, h }, room(...), door(...),
@@ -69,8 +84,8 @@
     var out = { walks: [], back: null }, n = c.bays.length, nPlace = 0;
     var berths = [];
 
-    function hall(id, x0, x1, z0, z1, label) {
-      var r = c.room(id, 'corridor', x0, x1, z0, z1, H, label);
+    function hall(id, x0, x1, z0, z1, label, h) {
+      var r = c.room(id, 'corridor', x0, x1, z0, z1, h || H, label);
       r.walk = c.shape;
       out.walks.push(r);
       return r;
@@ -88,7 +103,7 @@
       if (foot) {
         var st = c.room('stair' + i, 'stair', Math.min(wall, x), Math.max(wall, x), dz - STAIR.half, dz + STAIR.half, STAIR.rise + STAIR.headTop, 'Stairs  \u00B7  berth ' + (i + 1));
         st.berth = i; st.side = side;
-        br.level = STAIR.rise; br.stair = st;
+        br.level = STAIR.rise; br.stair = st; br.walkW = cor.x1 - cor.x0; br.walkH = cor.y1;
         br.hall = c.door(cor, st, 'x', wall, dz, 2 * STAIR.half - 0.1, 2.6);
         c.berthDoor(br, st, dz);
         place(cor, wall, side, br.z0, dz - STAIR.half, br.z1, dz + STAIR.half);
@@ -112,6 +127,13 @@
       r.what = what; r.open = side < 0 ? 'z1' : 'z0'; nPlace++;
       c.door(cor, r, 'z', wall, x, PLACE_L - 2.4, 3.0);
     }
+    /* And off one that runs along z, its middle at `z`. */
+    function placeZ(cor, side, z) {
+      var what = PLACES[c.shape][nPlace % PLACES[c.shape].length], wall = side < 0 ? cor.x0 : cor.x1;
+      var r = c.room('place' + nPlace, 'place', side < 0 ? wall - PLACE_D : wall, side < 0 ? wall : wall + PLACE_D, z - PLACE_L / 2, z + PLACE_L / 2, PLACE_H, PLACE_NAME[what]);
+      r.what = what; r.open = side < 0 ? 'x1' : 'x0'; nPlace++;
+      c.door(cor, r, 'x', wall, z, PLACE_L - 2.4, 3.0);
+    }
     /* Bays in a row along a corridor, from z = `z` going `dir`. Gives where
      * the last ends. */
     function row(list, cor, wall, side, z, dir) {
@@ -122,6 +144,21 @@
       });
       return z;
     }
+    /* Which bay goes where, the shortest walk first: each row is where it
+     * starts and which way it runs, and every bay, those with air in them
+     * before those without, goes on whichever row puts its middle nearest to
+     * `from`. Gives the rows their `list` and their `end`. */
+    function spread(rows, from) {
+      rows.forEach(function (r) { r.list = []; r.end = r.z; });
+      air.concat(vac).forEach(function (i) {
+        var d = c.dims(i).d, best = null, bd = 0;
+        rows.forEach(function (r) { var far = Math.abs(r.end + r.dir * d / 2 - from); if (!best || far < bd - 1e-6) { best = r; bd = far; } });
+        best.list.push(i); best.end += best.dir * (d + GAP);
+      });
+    }
+    function low(rows, z) { return Math.min.apply(null, [z].concat(rows.map(function (r) { return r.end; }))) - 1; }
+    function high(rows, z) { return Math.max.apply(null, [z].concat(rows.map(function (r) { return r.end; }))) + 1; }
+    function fill(r, cor) { row(r.list, cor, r.side < 0 ? cor.x0 : cor.x1, r.side, r.z, r.dir); }
     function span(list) { return list.reduce(function (s, i) { return s + c.dims(i).d + GAP; }, 0); }
     /* The berths with no air in them, then the rest: where a plan has a place
      * for the big one it goes there. */
@@ -242,22 +279,123 @@
       if (eEnd !== wEnd) hang(eEnd, eArm, armE, 1, A, true);
       row(nw4, nArm, -v, -1, nn, 1); row(ne4, nArm, v, 1, ne, 1);
       row(sw4, sArm, -v, -1, ss, -1); row(se4, sArm, v, 1, sse, -1);
+    } else if (c.shape === 'refinery') {
+      /* The hall is x -13..13, z -30..28, with a wide way down each side of
+       * it; the concourse is off its south end, z -50..-30, between the two.
+       * The back rooms are behind its north-east corner, so the east way
+       * starts below them. */
+      var q = 13, rw6 = 6, RH = 6;
+      var rr = [{ side: -1, z: -37, dir: 1 }, { side: -1, z: -40 - lob, dir: -1 }, { side: 1, z: -3, dir: -1 }];
+      spread(rr, -40);
+      var wv = out.main = hall('spine', -q - rw6, -q, low([rr[1]], -54 - lob), high([rr[0]], 29), 'West way', RH);
+      var ev = hall('walk-e', q, q + rw6, low([rr[2]], -52), -2, 'East way', RH);
+      out.cargo = c.room('cargo', 'cargohall', -q, q, -30, 28.8, 9, 'Cargo hall');
+      out.conc = c.room('concourse', 'concourse', -q, q, -50, -30, 6, 'Concourse');
+      c.door(out.conc, out.cargo, 'z', -30, -11.5, 2.2, 2.8);
+      c.door(wv, out.conc, 'x', -q, -48, 2.6, 2.8); c.door(out.conc, ev, 'x', q, -48, 2.6, 2.8);
+      c.door(wv, out.cargo, 'x', -q, -8, 4.4, 3.4); c.door(wv, out.cargo, 'x', -q, 20, 4.4, 3.4);
+      c.door(out.cargo, ev, 'x', q, -12, 4.4, 3.4);
+      /* The bar and the crew hall, off the far end. */
+      var nk = hall('nook', -1, 1.8, 28.8, 46, 'The far end');
+      c.door(out.cargo, nk, 'z', 28.8, 0.4, 2.4, 3.0);
+      out.bar = c.room('bar', 'bar', -q, -1, 31, 43, 3.6, 'The bar');
+      c.door(out.bar, nk, 'x', -1, 37, 2.4, 2.4);
+      out.hall = c.room('crewhall', 'crewhall', -6, 4, 46, 56, 3.4, 'Crew hall');
+      c.door(nk, out.hall, 'z', 46, 0.4, 2.0, 2.4);
+      out.lobby = c.room('lifts', 'liftlobby', -q - rw6 - 6, -q - rw6, -38.5 - lob, -38.5, 3.6, 'Berth lifts');
+      c.door(out.lobby, wv, 'x', -q - rw6, -38.5 - lob / 2, 2.6, 2.6);
+      out.back = { ox: q - 8, X: q, S: 0, H: 26, out: out.cargo };
+      fill(rr[0], wv); fill(rr[1], wv); fill(rr[2], ev);
+    } else if (c.shape === 'yard') {
+      /* The gallery is x -6..0, the bays all on its west wall; z = 0 is the
+       * middle of the concourse. */
+      var gl = lob / 2 + 1.5, yr = [{ side: -1, z: gl, dir: 1 }, { side: -1, z: -gl, dir: -1 }];
+      spread(yr, 0);
+      var gal = out.main = hall('spine', -6, 0, low(yr, -14), high(yr, 44), 'The gallery', 5.6);
+      out.conc = c.room('concourse', 'concourse', 12, 38, -10, 10, 6, 'Concourse');
+      var into = hall('spoke', 0, 12, -9.4, -5.4, 'To the concourse');
+      c.door(gal, into, 'x', 0, -7.4, 3.6, 3.4);
+      c.door(into, out.conc, 'x', 12, -7.4, 3.2, 3.2);
+      out.bar = c.room('bar', 'bar', 0.0, 12, -2, 10, 3.6, 'The bar');
+      c.door(out.bar, out.conc, 'x', 12, 4, 2.4, 2.4);
+      out.hall = c.room('crewhall', 'crewhall', 38, 48, -7, 3, 3.4, 'Crew hall');
+      c.door(out.conc, out.hall, 'x', 38, -2, 2.0, 2.4);
+      out.cargo = c.room('cargo', 'cargohall', 0, 24, 12, 30, 9, 'Cargo hall');
+      c.door(gal, out.cargo, 'x', 0, 21, 4.4, 3.6);
+      out.lobby = c.room('lifts', 'liftlobby', -12, -6, -lob / 2, lob / 2, 3.6, 'Berth lifts');
+      c.door(out.lobby, gal, 'x', -6, 0, 2.6, 2.6);
+      out.back = { ox: 12, X: 24, S: 12, H: 38, out: gal };
+      fill(yr[0], gal); fill(yr[1], gal);
+      /* Off the far wall too, where there is no bay to walk to. */
+      placeZ(gal, 1, -26); if (gal.z1 > 90) placeZ(gal, 1, 76);
+      if (gal.z0 < -120) placeZ(gal, 1, -104);
+    } else if (c.shape === 'fab' || c.shape === 'skimmer') {
+      /* The bend is z -4.4..0, the legs go south from it, the concourse is
+       * north of it with the cargo hall behind. */
+      var hr = [{ side: -1, z: 0, dir: -1 }, { side: 1, z: 0, dir: -1 }], e0 = 18;
+      spread(hr, 0);
+      var legW = out.main = hall('spine', -e0 - W, -e0, low([hr[0]], -40), 0, 'West leg');
+      var legE = hall('walk-e', e0, e0 + W, low([hr[1]], -40), 0, 'East leg');
+      var bend = hall('bend', -e0, e0, -W, 0, 'The bend');
+      c.door(legW, bend, 'x', -e0, -W / 2, W - 0.4, 3.4); c.door(bend, legE, 'x', e0, -W / 2, W - 0.4, 3.4);
+      out.conc = c.room('concourse', 'concourse', -13, 13, 0, 20, 6, 'Concourse');
+      c.door(bend, out.conc, 'z', 0, 0, 4.4, 3.4);
+      out.bar = c.room('bar', 'bar', -25, -13, 4, 16, 3.6, 'The bar');
+      c.door(out.conc, out.bar, 'x', -13, 10, 2.4, 2.4);
+      out.hall = c.room('crewhall', 'crewhall', 13, 23, 3, 13, 3.4, 'Crew hall');
+      c.door(out.conc, out.hall, 'x', 13, 8, 2.0, 2.4);
+      var pass = hall('spoke-n', -12.9, -10.1, 20, 24, 'Spoke');
+      c.door(out.conc, pass, 'z', 20, -11.5, 2.2, 2.6);
+      out.cargo = c.room('cargo', 'cargohall', -13, 13, 24, 52.8, 9, 'Cargo hall');
+      c.door(pass, out.cargo, 'z', 24, -11.5, 2.2, 2.6);
+      out.lobby = c.room('lifts', 'liftlobby', -19, -13, 30, 30 + lob, 3.6, 'Berth lifts');
+      c.door(out.lobby, out.cargo, 'x', -13, 30 + lob / 2, 2.6, 2.6);
+      out.back = { ox: 5, X: 13, S: 24, H: 50, out: out.cargo };
+      fill(hr[0], legW); fill(hr[1], legE);
+    } else if (c.shape === 'ground') {
+      /* South from the cargo hall, whose south wall is z = 0. The east row
+       * starts a third of a bay on, so no two doors face. */
+      var first = c.dims(air.length ? air[0] : 0).d, gr = [{ side: -1, z: -2, dir: -1 }, { side: 1, z: -2 - Math.round(Math.min(26, first / 3)), dir: -1 }];
+      /* The heavy pads last: they are the deepest and the furthest out. */
+      air.sort(function (a, b) { return (c.bays[a].heavy ? 1 : 0) - (c.bays[b].heavy ? 1 : 0) || a - b; });
+      spread(gr, 0);
+      var gc = out.main = hall('spine', -W / 2, W / 2, low(gr, -30), 0, 'The long walk');
+      out.cargo = c.room('cargo', 'cargohall', -12, 12, 0, 18, 9, 'Cargo hall');
+      c.door(gc, out.cargo, 'z', 0, 0, W - 0.4, 3.0);
+      out.conc = c.room('concourse', 'concourse', -13, 13, 18, 38, 6, 'Concourse');
+      c.door(out.cargo, out.conc, 'z', 18, 0, 4.4, 3.2);
+      out.bar = c.room('bar', 'bar', -25, -13, 22, 34, 3.6, 'The bar');
+      c.door(out.conc, out.bar, 'x', -13, 28, 2.4, 2.4);
+      out.hall = c.room('crewhall', 'crewhall', 13, 23, 21, 31, 3.4, 'Crew hall');
+      c.door(out.conc, out.hall, 'x', 13, 26, 2.0, 2.4);
+      out.lobby = c.room('lifts', 'liftlobby', -18, -12, 9 - lob / 2, 9 + lob / 2, 3.6, 'Berth lifts');
+      c.door(out.lobby, out.cargo, 'x', -12, 9, 2.6, 2.6);
+      out.back = { ox: 0, X: 12, S: 0, H: 38, out: out.conc };
+      fill(gr[0], gc); fill(gr[1], gc);
     }
     out.berths = berths;
     return out;
   }
 
-  /* WINDOWS: a lounge's back wall, and the outer walls of a ring's two cross
-   * walks, where no bay is in the way. walk.js flatView draws them. */
+  /* WINDOWS: a lounge's back wall, and the long walls with nothing behind
+   * them: a ring's two cross walks, a yard's gallery across from its bays, the
+   * inside of a horseshoe. walk.js flatView draws them. */
+  var LOOK = { ring: { 'walk-s': 'z0', 'walk-n': 'z1' }, yard: { spine: 'x1' }, fab: { spine: 'x1', 'walk-e': 'x0', bend: 'z0' }, skimmer: { spine: 'x1', 'walk-e': 'x0', bend: 'z0' } };
   function windows(plan) {
     plan.rooms.forEach(function (r) {
       var side = null, ends, y0 = 0.9, y1 = 3.0;
       if (r.kind === 'place' && r.what === 'lounge') side = { x0: 'x1', x1: 'x0', z0: 'z1', z1: 'z0' }[r.open];
-      else if (r.walk === 'ring' && (r.id === 'walk-s' || r.id === 'walk-n')) { side = r.id === 'walk-s' ? 'z0' : 'z1'; y0 = 0.7; y1 = 3.2; }
+      else if (LOOK[r.walk] && LOOK[r.walk][r.id]) { side = LOOK[r.walk][r.id]; y0 = 0.7; y1 = 3.2; }
       if (!side) return;
       var ax = side[0] === 'x' ? 'z' : 'x', at = r[side], lo = r[ax + '0'] + 0.8, hi = r[ax + '1'] - 0.8, cuts = [], spans = [];
       plan.doors.forEach(function (d) {
         if ((d.a === r.id || d.b === r.id) && d.axis !== ax && Math.abs(d.at - at) < 1e-6) cuts.push([d[ax + '0'] - 1.2, d[ax + '1'] + 1.2]);
+      });
+      /* Nor through the wall of a room on the other side. */
+      plan.rooms.forEach(function (b) {
+        if (b === r || r.kind === 'place') return;
+        var out = side[1] === '1' ? 1 : -1, gap = (b[side[0] + (out > 0 ? '0' : '1')] - at) * out;
+        if (gap > -0.1 && gap < 3 && b[ax + '1'] > r[ax + '0'] && b[ax + '0'] < r[ax + '1']) cuts.push([b[ax + '0'] - 0.6, b[ax + '1'] + 0.6]);
       });
       cuts.sort(function (a, b) { return a[0] - b[0]; }).concat([[hi, hi]]).forEach(function (c) {
         /* In lengths with wall between them. */
@@ -268,7 +406,7 @@
         }
         lo = Math.max(lo, c[1]);
       });
-      if (spans.length) r.view = { flat: true, side: side, spans: spans, y0: y0, y1: y1, planet: r.kind === 'place' ? null : 'z1' };
+      if (spans.length) r.view = { flat: true, side: side, spans: spans, y0: y0, y1: y1, planet: r.walk === 'ring' ? 'z1' : null };
     });
   }
 

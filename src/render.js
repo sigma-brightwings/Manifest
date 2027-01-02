@@ -17441,6 +17441,13 @@
   function drawStationInterior(ctx, cam, frame, radiusKm, sunDir, role, tint) {
     if (role && role.indexOf('crawler:') === 0) return false;     // her hangar is in her hull
     if (drawPortPart(ctx, cam, frame, radiusKm, sunDir, role, 'interior', tint)) return true;
+    /* THE OLD HALL IS FOR A STATION WITH NO MODEL (2027-01-02, Astra's
+     * playtest: a wall the ship goes through on docking at a ring). A model
+     * whose rooms are all in its shell names no `interior`, and had the
+     * procedural hall drawn in the middle of it as well: at a ring, across
+     * the shaft every ship goes down to her berth. */
+    var art = libPort(role);
+    if (art && art.shell && art.shell.f && art.shell.f.length) return false;
     var mesh = accented(stationMeshes().hall);
     if (!mesh || !mesh.f.length) return false;
     if (gpuWorld() && global.GLWorld.queueMesh(cam, frame, mesh, radiusKm, sunDir)) return true;

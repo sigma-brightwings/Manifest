@@ -91,8 +91,13 @@
         flat(a - len / 2, a + len / 2, W / 2 - w / 2, W / 2 + w / 2, H - 0.125, off ? '#2a2c2e' : (look.fixture || col), { lit: !off, bias: -0.05 });
       }
     }
+    /* Something standing off a wall: `d` of it, and solid to look at. */
+    function slab(P, u0, v0, u1, v1, d, col) {
+      var a = P(u0, 0, 0.01), b = P(u1, 0, d);
+      K.box(Math.min(a[0], b[0]), v0, Math.min(a[2], b[2]), Math.max(a[0], b[0]), v1, Math.max(a[2], b[2]), col, { under: 0.5 });
+    }
     var narrow = W < 3.4;
-    T.grime(K, rng, room, Math.round(L / (plan.shape === 'ring' ? 9 : 3)), '#25292d');
+    T.grime(K, rng, room, Math.round(L / ({ ring: 9, fab: 20, skimmer: 6, ground: 5 }[plan.shape] || 3)), '#25292d');
 
     if (plan.shape === 'ring') {
       /* WHERE THE PASSENGERS ARE: a runner down the middle, light along both
@@ -139,6 +144,98 @@
               wallPlate(K, P, u, 0.3, u + 1.7, 2.1, 0.05, '#2b2f33', { bias: -0.03 });
               for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) wallPlate(K, P, u + 0.06 + i * 0.41, 0.38 + j * 0.42, u + 0.42 + i * 0.41, 0.7 + j * 0.42, 0.07, rng.pick(['#3a5a7a', '#8a6a2a', '#5a5f64', '#7a3a2a']), { bias: -0.04 });
             }
+          }
+        });
+      });
+    } else if (plan.shape === 'refinery') {
+      /* WHERE THE PIPES GO: grating down the middle with a light under it, lines
+       * along both walls from knee height to the roof, a valve every so often. */
+      lamps(6, Math.min(2.6, W * 0.5), '#ffd9a0', 0.4);
+      flat(0, L, W * 0.3, W * 0.7, 0.004, '#2c2a27');
+      for (var gr = 0.3; gr < L - 0.3; gr += 0.6) flat(gr, gr + 0.34, W * 0.31, W * 0.69, 0.006, '#6a655c', { bias: -0.014 });
+      [[W * 0.29, W * 0.3], [W * 0.7, W * 0.71]].forEach(function (c) { flat(0, L, c[0], c[1], 0.007, '#ff9a3a', { lit: true, bias: -0.02 }); });
+      sides.forEach(function (s, si) {
+        var P = wallPoint(room, s), LW = wallLen(room, s);
+        [[H - 0.5, 0.2, '#b5541f'], [H - 0.98, 0.14, '#8f968f'], [H - 1.32, 0.09, '#3c6a78']].forEach(function (r) {
+          var a = P(0, r[0] - r[1], 0.06), b = P(LW, r[0] + r[1], 0.06 + r[1] * 2);
+          K.box(Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2]), Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2]), r[2], { under: 0.5 });
+        });
+        D.wallSpans(plan, room, s).forEach(function (sp) {
+          if (sp[1] - sp[0] < 3) return;
+          [[0.45, 0.09, '#d9a521'], [0.72, 0.07, '#3c6a78']].forEach(function (r) { slab(P, sp[0] + 0.5, r[0] - r[1], sp[1] - 0.5, r[0] + r[1], 0.06 + r[1], r[2], { bias: -0.02 }); });
+          for (var u = sp[0] + 1.6; u + 1.4 < sp[1]; u += 9) {
+            var k = rng.next();
+            slab(P, u - 0.05, 0.3, u + 0.05, H - 1.4, 0.12, '#8f968f', { bias: -0.03 });
+            slab(P, u - 0.28, 1.2, u + 0.28, 1.76, 0.18, '#a5341c', { bias: -0.04 }); slab(P, u - 0.13, 1.35, u + 0.13, 1.61, 0.19, '#2b2724', { bias: -0.05 });
+            if (k < 0.6) { wallPlate(K, P, u + 0.6, 1.3, u + 1.3, 2.1, 0.07, '#2b2f33', { bias: -0.03 }); for (var g3 = 0; g3 < 3; g3++) wallPlate(K, P, u + 0.68 + g3 * 0.2, 1.45, u + 0.82 + g3 * 0.2, 1.5 + rng.range(0.1, 0.5), 0.08, rng.pick(['#5aff9c', '#ffb43f', '#3ff0ff']), { lit: true, bias: -0.04 }); }
+          }
+        });
+      });
+    } else if (plan.shape === 'yard') {
+      /* THE GALLERY: a rail for the plate carts down the bays' side, a way to
+       * walk down the windows' side, frames overhead like a hull's. */
+      lamps(8, Math.min(3, W * 0.45), '#e8f0ff', 0.4);
+      [0.24, 0.42].forEach(function (c) { flat(0, L, W * c - 0.05, W * c + 0.05, 0.006, '#aab4bc', { bias: -0.014 }); flat(0, L, W * c + 0.07, W * c + 0.14, 0.005, '#1b1d1f', { bias: -0.012 }); });
+      flat(0, L, W * 0.52, W * 0.54, 0.005, '#d9a521'); flat(0, L, W * 0.55, W * 0.95, 0.004, '#5d5245');
+      for (var f2 = 0.6; f2 < L - 0.6; f2 += 6) {
+        box(f2, f2 + 0.3, 0, W, H - 0.5, H - 0.12, '#7f8b96', { under: 0.5 });
+        [[0, 0.16], [W - 0.16, W]].forEach(function (c) { box(f2, f2 + 0.3, c[0], c[1], H - 1.5, H - 0.12, '#7f8b96', { under: 0.5 }); });
+      }
+      sides.forEach(function (s) {
+        var P = wallPoint(room, s);
+        if (room.view && room.view.side === s) return;
+        D.wallSpans(plan, room, s).forEach(function (sp) {
+          for (var u = sp[0] + 0.8; u + 3.2 < sp[1]; u += 8) {
+            var k = rng.next();
+            /* Plate against the wall, or the drawing of what is being built. */
+            if (k < 0.5) for (var i = 0; i < 4; i++) wallPlate(K, P, u + i * 0.18, 0.05, u + 2.2 + i * 0.18, 1.9 - i * 0.16, 0.05 + i * 0.05, i % 2 ? '#8b5a36' : '#8b97a2', { bias: -0.03 - i * 0.01 });
+            else if (k < 0.85) {
+              wallPlate(K, P, u, 1.1, u + 2.8, 2.7, 0.04, '#173a5e', { bias: -0.03 });
+              [[0.3, 1.8, 2.5, 1.84], [0.5, 1.5, 2.1, 1.54], [0.5, 2.1, 2.1, 2.14], [0.48, 1.5, 0.52, 2.14], [2.08, 1.5, 2.12, 2.14], [1.2, 1.3, 1.24, 2.4]].forEach(function (q) { wallPlate(K, P, u + q[0], q[1], u + q[2], q[3], 0.045, '#bfe0ff', { bias: -0.04 }); });
+            }
+          }
+        });
+      });
+    } else if (plan.shape === 'fab' || plan.shape === 'skimmer') {
+      var clean = plan.shape === 'fab', glow = clean ? '#f4fbff' : '#d8ffee', edge = clean ? '#3ff0ff' : '#5aff9c';
+      /* One line of light down the middle, and a rail at the hand. A fab is as
+       * white as what it makes needs; a skimmer's is ducted, for the gas. */
+      for (var lg = 0; lg < L - 0.2; lg += 5) { var o2 = dead(); flat(lg, Math.min(L, lg + 4.8), W / 2 - 0.22, W / 2 + 0.22, H - 0.03, o2 ? '#2a2c2e' : (look.fixture || glow), { lit: !o2, bias: -0.05 }); }
+      for (var tl = 0; tl < L - 0.1; tl += 1.5) flat(tl, tl + 0.03, 0, W, 0.004, clean ? '#7e868c' : '#39444a');
+      [[0.12, 0.18], [W - 0.18, W - 0.12]].forEach(function (c) { flat(0, L, c[0], c[1], 0.006, edge, { lit: true, bias: -0.02 }); });
+      if (!clean) [[0.1, 0.75], [W - 0.75, W - 0.1]].forEach(function (c) {
+        box(0, L, c[0], c[1], H - 0.72, H - 0.08, '#8fa9b0', { under: 0.5 });
+        for (var bd = 1; bd < L - 0.2; bd += 3) box(bd, bd + 0.14, c[0] - 0.04, c[1] + 0.04, H - 0.77, H - 0.04, '#5f767d', { under: 0.5 });
+      });
+      sides.forEach(function (s) {
+        var P = wallPoint(room, s);
+        if (room.view && room.view.side === s) return;
+        D.wallSpans(plan, room, s).forEach(function (sp) {
+          if (sp[1] - sp[0] < 1.5) return;
+          slab(P, sp[0] + 0.1, 0.98, sp[1] - 0.1, 1.06, 0.09, '#9aa4aa', { bias: -0.03 });
+          for (var u = sp[0] + 0.6; u + 1.9 < sp[1]; u += 7) {
+            var k = rng.next();
+            if (clean && k < 0.55) { wallPlate(K, P, u, 1.3, u + 1.8, 2.5, 0.03, '#10222c', { bias: -0.03 }); for (var w3 = 0; w3 < 12; w3++) wallPlate(K, P, u + 0.1 + (w3 % 4) * 0.42, 1.38 + Math.floor(w3 / 4) * 0.36, u + 0.44 + (w3 % 4) * 0.42, 1.66 + Math.floor(w3 / 4) * 0.36, 0.04, rng.pick(['#3ff0ff', '#2a8fb0', '#c59bff', '#1d5a72']), { lit: true, bias: -0.04 }); }
+            else if (!clean && k < 0.6) for (var i2 = 0; i2 < 3; i2++) { slab(P, u + i2 * 0.5, 0.06, u + 0.38 + i2 * 0.5, 1.6, 0.34, rng.pick(['#d8dfe2', '#6a94a4', '#c8b878']), { bias: -0.03 }); slab(P, u + 0.12 + i2 * 0.5, 1.6, u + 0.26 + i2 * 0.5, 1.78, 0.22, '#5a5f64', { bias: -0.03 }); }
+          }
+        });
+      });
+    } else if (plan.shape === 'ground') {
+      /* A PORT WITH A TOWN OUTSIDE IT: tile, planters against the walls, warm
+       * lamps, and a way marked down each side for who keeps left. */
+      lamps(4.5, Math.min(1.4, W * 0.34), '#ffe9c4', 0.5);
+      for (var tg = 0; tg < L - 0.01; tg += 1.2) flat(tg, tg + 0.04, 0, W, 0.004, '#5d564c');
+      for (var tc = 1; tc < W; tc += 1.2) flat(0, L, tc, tc + 0.04, 0.004, '#5d564c');
+      flat(0, L, W / 2 - 0.05, W / 2 + 0.05, 0.006, '#5fb8c9', { bias: -0.014 });
+      sides.forEach(function (s) {
+        var P = wallPoint(room, s);
+        D.wallSpans(plan, room, s).forEach(function (sp) {
+          if (sp[1] - sp[0] < 1.5) return;
+          wallPlate(K, P, sp[0], 0, sp[1], 0.9, 0.03, '#7a6a55', { bias: -0.015 }); wallPlate(K, P, sp[0], 0.9, sp[1], 0.97, 0.05, '#c8a85a', { bias: -0.02 });
+          for (var u = sp[0] + 1; u + 1.8 < sp[1]; u += 11) {
+            if (rng.next() > 0.6) continue;
+            slab(P, u, 0, u + 1.6, 0.5, 0.34, '#5d564c', { bias: -0.03 });
+            for (var lf = 0; lf < 7; lf++) { var lu = u + 0.1 + lf * 0.2; slab(P, lu, 0.5, lu + 0.16, 0.5 + rng.range(0.25, 0.75), rng.range(0.12, 0.3), rng.pick(['#3f6b3a', '#4f7a3a', '#5a7b32']), { bias: -0.03 }); }
           }
         });
       });

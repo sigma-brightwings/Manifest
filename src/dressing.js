@@ -1415,7 +1415,7 @@
     if (room.id === 'service-n') {
       var sx = plan.backX || 0;
       hangingSign(K, sx + 11, cz, 'x', -1, 'REACTOR >', '^ DATA', 0.24, col, null, H);
-      hangingSign(K, sx + 3.4, cz, 'x', 1, '< REACTOR', sx ? '^ WAY OUT' : '^ CONCOURSE', 0.24, col, null, H);
+      if (sx + 3.4 > room.x0 + 1) hangingSign(K, sx + 3.4, cz, 'x', 1, '< REACTOR', sx ? '^ WAY OUT' : '^ CONCOURSE', 0.24, col, null, H);
     }
     return { quads: K.quads, solids: solids, seats: [], noStrip: true };
   }

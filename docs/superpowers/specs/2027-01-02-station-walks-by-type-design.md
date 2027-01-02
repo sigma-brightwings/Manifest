@@ -17,12 +17,20 @@ plate in every hall.
 | Spine | One long straight corridor. Concourse half way along, cargo hall opposite, bar and crew hall off them, heavy berth at the far end | built |
 | Ring | A squared loop, walkable all the way round, concourse and cargo in the middle on spokes, berths outside it | built |
 | Cradle | Four arms that meet at the concourse, with bar, crew hall and cargo beside it | built |
-| Refinery | Two rows of berths facing across a big cargo hall | next |
-| Shipyard | A gallery with every bay down one side | next |
-| Fab, skimmer | A horseshoe, concourse in the bend | next |
-| Ground ports | A straight corridor with staggered bays | next |
+| Refinery | Two wide ways of berths facing across a big cargo hall, the concourse at one end of it, bar and crew hall at the other | built |
+| Shipyard | A gallery with every bay down one side, windows and the rooms down the other | built |
+| Fab, skimmer | A horseshoe, concourse in the bend, windows on the court between its legs | built |
+| Ground ports | A straight corridor with staggered bays, cargo hall and concourse at the end | built |
 
-Until a type is built its stations keep the plan they have, to the byte.
+Carriers, farms, comet stations and underground ports have no shape here and
+keep the plan they had, to the byte.
+
+Corridors differ in width, height, light and what is on the walls: 6 m and 6 m
+high at a refinery, 6 m and 5.6 at a yard, 4.4 and 4.8 elsewhere.
+
+Each row of bays is filled so that the next bay goes where its door is nearest
+the concourse, bays with air before those without (a ground port's heavy pads
+last). So the long walk is to the berths with the fewest callers.
 
 - Every berth is reached on foot, through its own door and down a flight of
   stairs to the corridor. The lift panels stay as a shortcut; none has to be
@@ -62,8 +70,19 @@ ride with it.
 Limits: a ring's heavy bay is the head of its lift shaft and has no room for
 any. A few bays with a wall close by have less than the rest.
 
+## The door, where the station's own walls are in the way
+
+A berth's door and stair are stood in the station model, which was not made
+for them. From the bay, the shaft is cut out of the model, its inside and the
+other berths' fittings (main.js stairWell, queueBayFittings). At a ground port
+the cut starts a metre in front of the door, as its hangar's wall can stand
+there. Only the berth you are at has its flight drawn, and a neighbour whose
+door is on the same spot (a city pad's) has its door left out while you are
+there.
+
 ## Tests
 
-`test/stationwalks.test.js`: every room and berth of the built shapes can be
-walked to, and nothing overlaps. `test/berthworks.test.js`: every berth of 18
+`test/stationwalks.test.js`, on 36 models (`test/data/station-bays.json`,
+measured in the running game): every room and berth with air can be walked to,
+nothing overlaps, and nothing of the bay's fittings is across a stair. `test/berthworks.test.js`: every berth of 18
 designs, and every ship in and out, in steps of 6 m or less near a bay.

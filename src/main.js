@@ -19803,14 +19803,32 @@
   function queueBayFittings(ctx, cam, plan) {
     if (!glLive() || !plan || !plan.bays || !global.Walk.bayMesh) return;
     var W = global.Walk, M = Render.M;
+    var at = bayView(plan), mine = at.world ? plan.bays[at.k] : null, FM = mine && mine.stair ? bayFrame(plan, at.k) : null;
+    /* Where berth `br`'s door stands, in the world. */
+    function doorAt(F, br) { return V.add(F.pos, V.scale(V.add(V.scale(F.right, br.door.at), V.scale(F.fwd, (br.door.z0 + br.door.z1) / 2)), M)); }
+    /* TWO DOORS ON ONE SPOT (2027-01-02). A city pad's berths are back to back
+     * with their locks in the same place, and the other's leaves and walls
+     * stood across this one's stair. At this berth, that lock is not drawn;
+     * the ship on its stand still is. */
+    function inMyWay(k, F) {
+      if (!FM || k === at.k || !plan.bays[k].door) return false;
+      var d = V.sub(doorAt(F, plan.bays[k]), doorAt(FM, mine));
+      return Math.abs(V.dot(d, FM.right)) < 5 * M && Math.abs(V.dot(d, FM.fwd)) < 5 * M && Math.abs(V.dot(d, FM.up)) < 3 * M;
+    }
+    /* And what is left of the others is cut where this one's stair goes down,
+     * as the station is (stairWell): a neighbour's gangway can cross it. */
+    var port = dockedPort(), well = port && Render.setCutaway ? stairWell(port) : null;
     Render.setIndoors(true);
     for (var k = 0; k < plan.bays.length; k++) {
       var F = bayFrame(plan, k);
       if (!F) continue;
       walkSurface(true);
-      var bm = W.bayMesh(plan, k), lm = W.liveMesh(plan, k);
+      var hid = inMyWay(k, F), bm = hid ? null : W.bayMesh(plan, k, !at.world || at.k !== k), lm = hid ? null : W.liveMesh(plan, k);
+      var holed = well && k !== at.k;
+      if (holed) Render.setCutaway({ box: well });
       if (bm) global.GLWorld.queueMesh(cam, F, bm, M, F.up, 0);
       if (lm) global.GLWorld.queueMesh(cam, F, lm, M, F.up, 0);
+      if (holed) Render.setCutaway(null);
       walkSurface(false);
       var br = plan.bays[k], o = br.occ, dt = dockTubeMesh(br);
       if (dt) global.GLWorld.queueMesh(cam, F, dt, M, F.up, 0);
@@ -20339,7 +20357,17 @@
     var ships = walkShips();
     var key = port.id + '|' + (port.livery || 'civ') + '|' + (s.hullId || '') + '|' + ships.map(function (x) { return x.id + x.size; }).join(',') +
               (port.seaPlatform ? '|pad' : '|berth') + currentBerth();
-    if (hangarCache && hangarCache.key === key) { syncBerths(hangarCache.plan); return hangarCache.plan; }
+    /* A DECK LAID OUT BEFORE THE STATION WAS READ (2027-01-02). In a page the
+     * model's geometry can arrive after the game has started, so a game that
+     * opens berthed asked an unread station for its bays, got the plain
+     * boxes, and was held to them - wrong count, no stairs - until she flew.
+     * So whether it has arrived is part of the answer; but nobody has the
+     * floor changed under them, so a deck being walked is kept until they
+     * are back aboard. */
+    var model = Render.portModelFor ? Render.portModelFor(port) : null, PG = global.PortGeo;
+    var read = !model || !PG || !PG.loaded || !(global.PortLib && global.PortLib[model]) || PG.loaded(model);
+    var stood = hangarCache && G.walk && (G.walk.plan === hangarCache.plan || G.walk.deck === hangarCache.plan);
+    if (hangarCache && hangarCache.key === key && (hangarCache.read === read || stood)) { syncBerths(hangarCache.plan); return hangarCache.plan; }
     var hs = hangarSpec(s);
     if (!hs) return null;
     /* THE PORT'S OWN BERTH (2026-12-21, bayOpts): the room is the berth
@@ -20373,7 +20401,7 @@
     if (!plan.hangar) return null;
     armHangar(plan);
     armBayFloor(plan);
-    hangarCache = { key: key, plan: plan };
+    hangarCache = { key: key, plan: plan, read: read };
     return plan;
   }
   /* The berth's floor as a box in her cockpit's metres: { box: [x0, z0,
@@ -23440,7 +23468,11 @@
    * plate and the station's deck are solid, and the flight is under both, so
    * on foot in that berth, the shaft is cut out of them (the renderer's own
    * cut box, as a ship's ramp well is). From the stair itself nothing is cut:
-   * the bay is seen through the door and the flight is drawn over it. */
+   * the bay is seen through the door and the flight is drawn over it.
+   * As high as the doorway, not only the floor: a ground port's hangar can
+   * have a wall of its own a metre behind the door, across the flight, or
+   * just in front of it, across the doorway. In front, only where a gangway
+   * is the floor: a bare stand's plate would have a hole at the door. */
   function stairWell(port) {
     var w = G.walk, p = w && w.plan;
     if (!p || !p.shape || p.portId !== port.id || !stationWalkGpu()) return null;
@@ -23448,7 +23480,7 @@
     if (!F) return null;
     var M = Render.M, d = br.door, zc = (d.z0 + d.z1) / 2, into = br.side < 0 ? 1 : -1, ST = global.StationWalks.STAIR;
     return { origin: V.add(F.pos, V.scale(V.add(V.scale(F.right, d.at), V.scale(F.fwd, zc)), M)), a: V.scale(F.right, into), b: F.fwd, u: F.up,
-             aMin: 0.02 * M, aMax: (ST.len + global.StationWalks.W + 0.2) * M, bHalf: ST.half * M, zMin: -(ST.rise + 0.3) * M, zMax: 0.02 * M };
+             aMin: (br.gangway && br.gangway.length ? -1 : 0.02) * M, aMax: (ST.len + (br.walkW || global.StationWalks.W) + 0.2) * M, bHalf: ST.half * M, zMin: -(ST.rise + 0.3) * M, zMax: (d.h + 0.1) * M };
   }
   /* On the fab floor, the dock through the lift head's window: the station
    * drawn from your eye, as in a bay, and the floor over it. Only in the
@@ -29062,8 +29094,11 @@
            * mesh, already drawn as the model. */
           if (indoors && !b.seaPlatform && (b.surface ||
                           Render.insideInterior(cam, frame, b.radius, model))) {
+            /* Cut where a berth's stair goes down, as the shell is. */
+            if (wellCut) Render.setCutaway({ box: wellCut });
             Render.drawStationInterior(ctx, cam, frame, b.radius, sun,
                                        model, b.color);
+            if (wellCut) Render.setCutaway(null);
           }
           if (roomLit) Render.setIndoors(false);
           Render.setAccent(null);
