@@ -89,7 +89,7 @@ var ROOT = path.join(__dirname, '..');
 var GROUPS = {
   core: [
     'tools/lint-globals.js', 'test/packed.test.js', 'test/packed-browser.test.js',
-    'test/self.test.js', 'test/release.test.js', 'test/physics.test.js',
+    'test/self.test.js', 'test/release.test.js', 'test/changes.test.js', 'test/physics.test.js',
     'test/nodes.test.js', 'test/galaxy.test.js', 'test/universe-pin.test.js', 'test/weather.test.js', 'test/winds.test.js', 'test/climate.test.js', 'test/precip.test.js',
     'test/blacksites.test.js', 'test/intel.test.js', 'test/perfskips.test.js', 'test/glquiet.test.js',
     'test/orbitline.test.js', 'test/heading.test.js', 'test/airdata.test.js',

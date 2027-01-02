@@ -24,6 +24,7 @@
     "pack": "node tools/pack.cjs pack",
     "unpack": "node tools/pack.cjs unpack",
     "plans": "node tools/bake-plans.js",
+    "changelog": "node tools/changelog.js",
     "test": "node tools/run-tests.js",
     "test:list": "node tools/run-tests.js --list",
     "test:fast": "node tools/run-tests.js --jobs auto",

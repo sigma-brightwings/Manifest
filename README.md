@@ -364,6 +364,8 @@ has to be looked at.
   debris, mining, and the police
 - `CHANGELOG.md` — what changed in each alpha, and whether your save
   survives it
+- `changes/` — one note per change not yet released, folded into the
+  changelog at release (`changes/README.md`)
 - `FLIGHT-CARD.md` — the controls
 
 ## Licence
