@@ -1,8 +1,8 @@
 /* stationwalks.test.js - the walk from a berth to the concourse, by the kind
  * of station (2027-01-02, src/stationwalks.js).
  *
- * On the berths of the thirteen spine, ring and cradle models as the running
- * game measures them (test/fixtures/station-bays.json: main.js walkBerths).
+ * On the berths of thirty-six station models, orbital and ground, as the
+ * running game measures them (test/data/station-bays.json: main.js walkBerths).
  *
  *     node test/stationwalks.test.js
  */
@@ -10,7 +10,7 @@
 global.window = global;
 var path = require('path'), ROOT = path.join(__dirname, '..');
 ['rng', 'dressing', 'stationwalks', 'walkdress', 'walk'].forEach(function (f) { require(path.join(ROOT, 'src', f + '.js')); });
-var Walk = global.Walk, SW = global.StationWalks, FIX = require('./fixtures/station-bays.json');
+var Walk = global.Walk, SW = global.StationWalks, FIX = require('./data/station-bays.json');
 var pass = 0, fail = 0;
 function ok(c, name, extra) { if (c) pass++; else fail++; console.log((c ? '  ok   ' : '  FAIL ') + name + (extra ? '   ' + extra : '')); }
 function deck(id, more) {
@@ -78,13 +78,33 @@ ids.forEach(function (id) {
   if (JSON.stringify(deck(id)) !== JSON.stringify(deck(id))) same.push(id);
   outline[id] = p;
 });
-ok(ids.length >= 12, 'every spine, ring and cradle model is laid out', ids.length + ' models');
+/* Through the bay's door and on to the head of the stair, at knee, chest and
+ * eye height, in the middle and to either hand: nothing the bay's fittings
+ * draw is across it. */
+function across(p, k) {
+  var b = p.bays[k], m = Walk.bayMesh(p, k), d = b.door, zc = (d.z0 + d.z1) / 2, into = b.side < 0 ? -1 : 1;
+  var xa = d.at + into * 1, xb = d.at - into * (SW.STAIR.top + 0.5), hit = false;
+  [-1, 0, 1].forEach(function (dz) { [0.6, 1.2, 1.7].forEach(function (y) { m.f.forEach(function (f) {
+    for (var i = 2; i < f.length && !hit; i++) {
+      var A = m.v[f[0]], B = m.v[f[i - 1]], C = m.v[f[i]], z = zc + dz * 0.9 + 0.013, yy = y + 0.007;
+      var s1 = (B[1] - A[1]) * (z - A[2]) - (B[2] - A[2]) * (yy - A[1]), s2 = (C[1] - B[1]) * (z - B[2]) - (C[2] - B[2]) * (yy - B[1]), s3 = (A[1] - C[1]) * (z - C[2]) - (A[2] - C[2]) * (yy - C[1]);
+      if (!((s1 > 0 && s2 > 0 && s3 > 0) || (s1 < 0 && s2 < 0 && s3 < 0))) continue;
+      var t = s1 + s2 + s3, x = (s2 * A[0] + s3 * B[0] + s1 * C[0]) / t;
+      hit = (x - xa) * (x - xb) < 0;
+    }
+  }); }); });
+  return hit;
+}
+var walled = [];
+ids.forEach(function (id) { outline[id].bays.forEach(function (b, k) { if (b.stair && across(outline[id], k)) walled.push(id + ' ' + k); }); });
+ok(ids.length >= 36 && ids.every(function (id) { return SW.shapeOf(id); }), 'every model is laid out as its kind', ids.length + ' models');
 ok(!over.length, 'no room is in another', over.slice(0, 6).join(', '));
 ok(!off.length, 'every doorway is in both its rooms\u2019 walls', off.slice(0, 6).join(', '));
 ok(!cutoff.length, 'every room with air in it is walked to, and no airless one', cutoff.slice(0, 8).join(', '));
 ok(!missing.length, 'every counter, board, berth and back room is there', missing.slice(0, 6).join(', '));
 ok(!blocked.length, 'everything there is to use is walked up to', blocked.slice(0, 6).join(', '));
 ok(!noStair.length && !lifts.length, 'a berth is reached on foot, and its lift panel is still there', noStair.concat(lifts).slice(0, 6).join(', '));
+ok(!walled.length, 'nothing stands across the head of a berth\u2019s stair', walled.length + ': ' + walled.slice(0, 6).join(', '));
 ok(Math.min.apply(null, places) >= 2, 'there are places to pass on the way', places.join(' '));
 ok(!same.length, 'the same port is the same building every time', same.join(', '));
 

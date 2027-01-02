@@ -50,18 +50,39 @@ before they update.
   and it is the same place when you get up from the helm and walk out. No
   ship's way in or out passes through any of it. A ring's heavy bay is the
   head of its lift and has no room for any.
-- **Spine, ring and cradle stations have their own walks.** A spine has one
-  long corridor with the concourse half way along. A ring has a loop you can
-  walk all the way round, with windows. A cradle has four arms that meet at
-  the concourse. The other kinds keep the corridor they had for now.
+- **Every kind of station has its own walk.** A spine has one long corridor
+  with the concourse half way along. A ring has a loop you can walk all the way
+  round, with windows. A cradle has four arms that meet at the concourse. A
+  refinery has two wide ways with pipes on the walls, either side of a big
+  cargo hall. A shipyard has a long gallery with every bay down one side and
+  windows down the other. A fab or a skimmer is a horseshoe with the concourse
+  in the bend. A ground port is a straight, tiled corridor with its bays
+  staggered and the concourse at the end. Sea platforms, rock outposts,
+  underground ports, farms, comet stations and carriers keep what they had.
 - **Places to pass on the way.** Lounges, noodle bars, locker rooms,
   workshops, sleeping pods and gardens, with people in them.
 
 ### Changed (2027-01-02)
 
-- **At those three you walk from your ship to the concourse.** Your berth has
+- **You walk from your ship to the concourse.** Your berth has
   a door and a flight of stairs down to the corridor. The lift is still there
   if you would rather take it.
+
+- At most stations the furthest berth is nearer the concourse than it was: 133
+  m in place of 269 at a large refinery. At six of the 23 models whose walks
+  came last it is a little further, 5 to 33 m.
+
+### Fixed (2027-01-02)
+
+- **Getting up at a station that had only just loaded.** In a browser, a career
+  that opened berthed could be given the plain old deck, with the wrong number
+  of berths, until you flew away. It is laid out again once the station has
+  arrived, when you are next back aboard.
+- **Nothing stands in a ground berth's doorway.** At some ground ports a wall
+  of the hangar was in front of the door or behind it, or two berths had their
+  doors on one spot.
+- The test of the walks could not run on a fresh copy of the code, as the
+  measurements it reads had been left out.
 
 ### Saves (2027-01-02)
 

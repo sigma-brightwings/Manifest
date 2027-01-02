@@ -549,7 +549,7 @@
      * well is on the floor's own 2 m tiles (roomQuads leaves them out). */
     var rx = room('reactorhall', 'reactorhall', ox + 4, ox + 22, c.z1, c.z1 + 16, 10, 'Reactor hall',
                   { pit: [ox + 8, c.z1 + 4, ox + 16, c.z1 + 12] });
-    door(c, rx, 'z', c.z1, ox + 7, 2.4, 2.5);
+    door(c, rx, 'z', c.z1, Math.max(ox + 7, c.x0 + 1.5), 2.4, 2.5);
     /* The data center, off the long leg. */
     var dz = H - 16;
     var dc = room('datacenter', 'datacenter', e1, e1 + 12, dz, dz + 14, 4.4, 'Data center');
@@ -1707,7 +1707,12 @@
    * where the work is. */
   var WALK_PAL = {
     ring:   { floor: '#7a8088', wall: '#d2d8de', ceil: '#858e97', trim: '#8fd8ff' },
-    cradle: { floor: '#4c544d', wall: '#8b957f', ceil: '#485048', trim: '#e08a2c' }
+    cradle: { floor: '#4c544d', wall: '#8b957f', ceil: '#485048', trim: '#e08a2c' },
+    refinery: { floor: '#5a5650', wall: '#9a8f80', ceil: '#4c4842', trim: '#c8642c' },
+    yard: { floor: '#565c62', wall: '#98a4ae', ceil: '#4b525a', trim: '#d9a521' },
+    fab: { floor: '#a4abb1', wall: '#e6eaed', ceil: '#b4bbc1', trim: '#3ff0ff' },
+    skimmer: { floor: '#566268', wall: '#9db6bd', ceil: '#4f5f66', trim: '#5aff9c' },
+    ground: { floor: '#857c70', wall: '#cfc5b4', ceil: '#8c857a', trim: '#5fb8c9' }
   };
   function palFor(plan, room) {
     var base = (room.kind === 'corridor' || room.kind === 'stair') && plan && WALK_PAL[plan.shape] || PAL[room.kind] || PAL.corridor, f = FACTION_PAL[plan && plan.livery];
@@ -2572,7 +2577,7 @@
    * anywhere else it is the head of a lift (carQuads).
    * One mesh per berth, in the plan's metres; main.js draws each in the
    * frame that stands its bay on the real berth (bayFrame). */
-  function bayFitQuads(plan, br, out) {
+  function bayFitQuads(plan, br, out, shut) {
     var d = br.door;
     if (!d) return;
     var into = br.side < 0 ? -1 : 1, wx = d.at, zc = (d.z0 + d.z1) / 2, hw = (d.z1 - d.z0) / 2;
@@ -2614,10 +2619,12 @@
      * wall and deckhead in the spine's colours, its light, and the
      * corridor going on dark either way. */
     var e = 0.02;
-    if (stair) {
+    if (stair && shut) {
+      strokeText(out, function (u, v, dd) { return [wx + into * dd, v, zc + 2.9 + into * u]; }, 'LIFT', 0, 1.7, 0.5, 0.03, '#4dff7a', br.id);
+    } else if (stair) {
       /* The flight, and across the foot of it the walk it goes down to. */
       stairQuads(plan, stair, -br.level, out);
-      var hx = br.hall.at, fx = hx - into * global.StationWalks.W, y0 = -br.level, yh = y0 + BAY_SPINE_H;
+      var hx = br.hall.at, fx = hx - into * (br.walkW || global.StationWalks.W), y0 = -br.level, yh = y0 + (br.walkH || BAY_SPINE_H);
       out.push({ pts: Yq(y0 + e, hx, fx, zc - 7, zc + 7), col: pal.floor }, { pts: Yq(yh, hx, fx, zc - 7, zc + 7), col: pal.ceil });
       out.push({ pts: X(fx, y0, zc - 7, zc + 7, yh), col: shade(pal.wall, 0.85) }, { pts: X(fx + into * 0.01, y0 + 1, zc - 7, zc + 7, y0 + 1.12), col: pal.trim });
       out.push({ pts: Zq(zc - 7, hx, fx, y0, yh), col: shade(pal.wall, 0.35) }, { pts: Zq(zc + 7, hx, fx, y0, yh), col: shade(pal.wall, 0.35) });
@@ -2663,8 +2670,10 @@
     });
     /* The arm: a square trunk from the lock's back to where the station's
      * own structure is (bay.arm: a direction in the park frame, y up, and
-     * a length; main.js casts for it). */
-    var arm = br.bay && br.bay.arm;
+     * a length; main.js casts for it). Not over a stair: the trunk leaves from
+     * the middle of the lock, which is where the flight goes down, and it
+     * stood across it like a wall (every ground port's has one). */
+    var arm = !stair && br.bay && br.bay.arm;
     if (arm && arm.len > 1) {
       var T = br.park, a = [arm.dir[0] * T.cos + arm.dir[2] * T.sin, arm.dir[1], -arm.dir[0] * T.sin + arm.dir[2] * T.cos];
       var u = Math.abs(a[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
@@ -2768,12 +2777,16 @@
     var into = br.side < 0 ? -1 : 1;
     return { x: br.door.at + into * (br.bay.gate - br.bay.way.x + 1.2), z: (br.door.z0 + br.door.z1) / 2 };
   }
-  function bayMesh(plan, k) {
+  /* `shut`: without the flight behind its door. Berths can stand back to back
+   * (a city pad's do), and one's stairs go down through the next one's, so
+   * only the berth whose door is being looked through has its own drawn. */
+  function bayMesh(plan, k, shut) {
     var br = plan.bays && plan.bays[k];
     if (!br) return null;
+    var key = shut && br.stair ? k + 'shut' : k;
     plan._bayMesh = plan._bayMesh || {};
-    if (!plan._bayMesh[k]) { var q = []; bayFitQuads(plan, br, q); plan._bayMesh[k] = quadsToMesh(q); }
-    return plan._bayMesh[k].f.length ? plan._bayMesh[k] : null;
+    if (!plan._bayMesh[key]) { var q = []; bayFitQuads(plan, br, q, shut); plan._bayMesh[key] = quadsToMesh(q); }
+    return plan._bayMesh[key].f.length ? plan._bayMesh[key] : null;
   }
   /* The open part of every berth's doorway, as panes (the mesh panesFor
    * gives for a sea tube's glazing): from the spine, the bay is the world
