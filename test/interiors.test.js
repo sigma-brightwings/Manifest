@@ -366,7 +366,9 @@ console.log('--- the lifts ---');
 console.log('--- the inclined bores are whole ---');
 (function () {
   var broken = [], n = 0;
-  PLAIN.forEach(function (id) {
+  /* Only the cylinders have these, and no port is one since 2027-01-01. They
+   * are still in the library, so they are still held to it, by name. */
+  PLAIN.concat(Object.keys(HELD).filter(function (id) { return /^cylinder/.test(id) && global.PortLib[id] && PLAIN.indexOf(id) < 0; })).forEach(function (id) {
     var lib = Render.libPort(id);
     (lib.movers || []).forEach(function (m) {
       if (!m.axis || !(Math.abs(m.axis[2]) > 0.3 && Math.abs(m.axis[2]) < 0.95) || !/^armBore/.test(m.node)) return;

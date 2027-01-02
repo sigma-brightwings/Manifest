@@ -18,7 +18,7 @@
  *
  * Held here: every berth's ride, in and out, by each size of hull that is
  * sent to it, as a box from just over her gear to her full height, against
- * every OTHER berth's stand sampled to a metre and a half. The three designs
+ * every OTHER berth's stand sampled to a metre and a half. The designs
  * it happened at are walked finely, the rest at half a second. And that the
  * cure is not to have taken the stands away: nearly every mast and number
  * board is still standing, and no plate is cut to less than six tenths.
@@ -39,7 +39,8 @@ function check(name, ok, detail) {
 const HULLS = { S: { w: 0.012, h: 0.005, l: 0.025 }, C: { w: 0.020, h: 0.008, l: 0.030 }, M: { w: 0.041, h: 0.020, l: 0.070 },
                 L2: { w: 0.054, h: 0.025, l: 0.080 }, L: { w: 0.072, h: 0.069, l: 0.164 } };
 const GEAR = 0.0004;             // km: her box starts this far over the rail, which is at her gear
-const WAS = { 'spine-m': 1, 'cylinder-navy-m': 1, 'yard-s': 1 };
+/* The third was the medium navy cylinder, which no port is now (2027-01-01). */
+const WAS = { 'spine-m': 1, 'yard-s': 1 };
 
 const all = [], seen = {};
 ['kawartha', 'beaverton', 'driftwood', 'heartbeat', 'manifest', 'halden'].forEach(function (seed) {
@@ -128,7 +129,7 @@ all.forEach(function (s) {
 });
 
 console.log('standways: ' + all.length + ' station designs, ' + rides + ' rides, ' + stands + ' stands');
-check('the three designs it happened at are among them', all.filter(function (s) { return WAS[s.m]; }).length === 3);
+check('the two designs it happened at that are still flown are among them', all.filter(function (s) { return WAS[s.m]; }).length === 2);
 check('no ride goes through another berth\'s stand', rides > 200 && !hits.length, hits.slice(0, 8).join('; '));
 check('and the masts are still standing nearly everywhere', masts >= 0.85 * mastsOf, masts + ' of ' + mastsOf);
 check('and the number boards', boards >= 0.85 * stands, boards + ' of ' + stands);

@@ -2541,8 +2541,10 @@ section('on the bay\'s floor, not its lintel', function* () {
   check('no berth is off a level floor (30 in tilted bays before their pads, 40 before that)',
         bad.length === 0, bad.length + '');
   console.log('  ' + pads + ' level pads in tilted bays');
+  /* Six, all at the yards, since the cylinders were retired (2027-01-01);
+   * the other 24 of the 30 were their arm bays. */
   check('every tilted bay with no floor has a level pad, open over it and standing on struts',
-        pads >= 30 && padBad.length === 0, pads + ' pads; ' + padBad.join('; '));
+        pads >= 6 && padBad.length === 0, pads + ' pads; ' + padBad.join('; '));
 });
 
 /* ---- E: INDOORS AND BACK OUT (2026-11-04) ---------------------------------
