@@ -81,6 +81,15 @@ before they update.
 - **Nothing stands in a ground berth's doorway.** At some ground ports a wall
   of the hangar was in front of the door or behind it, or two berths had their
   doors on one spot.
+- **No wall across the way in at a ring station.** An old stand-in hall was
+  being drawn through the middle of every ring, spine, fab, farm and comet
+  station, and the navy and Syndicate yards, on top of their own rooms. At a
+  ring it lay right across the docking shaft.
+- **Docked by hand from behind, she is taken round the station.** From some
+  sides she was drawn through the rim of a ring, and now and then through part
+  of a cradle, yard, refinery or fab. The autopilot already went round.
+- **A tow hands her over in front of the doors,** not in the middle of the
+  station.
 - The test of the walks could not run on a fresh copy of the code, as the
   measurements it reads had been left out.
 

@@ -10948,6 +10948,85 @@
     return pts.length > 2 ? pts : null;         // null: the straight line was clear
   }
 
+  /* THE PULL-IN AGAINST THE STATION'S OWN WALLS (2027-01-02, Astra's
+   * playtest: a wall the ship goes through on docking at a ring).
+   *
+   * pullRoute keeps outside a sphere no wider than the hold is far out, and a
+   * ring's hold is 0.6 to 0.8 radii from its middle with the rim at 1. Flown
+   * in by hand and taken from behind, she was drawn through the rim: from up
+   * to 21 of 200 sides at the rings, and a few at cradles, yards and
+   * refineries. (The autopilot is taken only from in front of the doors, and
+   * never was.)
+   *
+   * So the way is asked of the triangles, as wide as she is. Where it is
+   * clear it is left as it was. Where it is not she goes round outside
+   * everything solid to the autopilot's own gate, and in down the line of the
+   * lamps; from in among the spokes, straight out first. Null: as it was. */
+  var PULL_LOOKS = 60;             // pieces the way is asked about in
+  function pullClear(ship, port, berth, from, via) {
+    var R = global.Render, role = R && R.portModelFor && R.portSegmentHit ? R.portModelFor(port) : null;
+    var g = role ? approachGate(port, berth) : null;
+    if (!g) return null;
+    var r = port.radius || 1, H = arrivalPath(port, berth)[0], hull = railHull(ship, port);
+    var hb = holdBack(port, berth, hull, 0, 0), wide = (Math.max(hull.w, hull.h) / 2 + 0.005) / r;
+    /* The end of the way, which every point of it is measured from. */
+    var at = { e: H.x * r + (hb ? hb.x : 0), n: H.y * r + (hb ? hb.y : 0), u: H.z * r + (hb ? hb.z : 0) + (hull.rise || 0) };
+    function loc(p) { return [(at.e + p.e) / r, (at.n + p.n) / r, (at.u + p.u) / r]; }
+    function hits(pts) {
+      var n = 0, i;
+      if (pts.length > 2) {
+        /* As it is flown, the corners cut. */
+        var way = pts.map(function (p, j) { return { e: p.e, n: p.n, u: p.u, c: j && j < pts.length - 1 ? PULL_CORNER_KM : 0 }; });
+        for (pts = [], i = 0; i <= PULL_LOOKS; i++) pts.push(alongRoute(way, i / PULL_LOOKS));
+      }
+      for (i = 1; i < pts.length; i++) {
+        var a = loc(pts[i - 1]), b = loc(pts[i]), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]);
+        if (!(l > 1e-9)) continue;
+        var k = Math.abs(d[2]) < 0.9 * l ? [0, 0, 1] : [1, 0, 0];
+        var s = [d[1] * k[2] - d[2] * k[1], d[2] * k[0] - d[0] * k[2], d[0] * k[1] - d[1] * k[0]], sl = Math.hypot(s[0], s[1], s[2]);
+        s = s.map(function (x) { return x / sl * wide; });
+        var q = [(d[1] * s[2] - d[2] * s[1]) / l, (d[2] * s[0] - d[0] * s[2]) / l, (d[0] * s[1] - d[1] * s[0]) / l];
+        [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (o) {
+          var off = [0, 1, 2].map(function (j) { return s[j] * o[0] + q[j] * o[1]; });
+          if (R.portSegmentHit(role, [a[0] + off[0], a[1] + off[1], a[2] + off[2]],
+                               [b[0] + off[0], b[1] + off[1], b[2] + off[2]], { open: 0, inner: 0 })) n++;
+        });
+      }
+      return n;
+    }
+    var end = { e: 0, n: 0, u: 0 }, was = hits(via || [from, end]);
+    if (!was) return null;
+    var G = { e: g.gate.x * r - at.e, n: g.gate.y * r - at.n, u: g.gate.z * r - at.u }, keep = g.keepR * r;
+    /* From a point, round to the gate and in. */
+    function round(p) {
+      var w = pullRoute({ e: p.e - G.e, n: p.n - G.n, u: p.u - G.u }, { e: -at.e - G.e, n: -at.n - G.n, u: -at.u - G.u }, keep);
+      var out = w ? w.map(function (x) { return { e: x.e + G.e, n: x.n + G.n, u: x.u + G.u }; }) : [p, G];
+      out[0] = p;
+      return out.concat([end]);
+    }
+    /* Out of the keep sphere the way `d` points, then round. */
+    function outThen(d) {
+      var c = { e: at.e + from.e, n: at.n + from.n, u: at.u + from.u }, b = c.e * d.e + c.n * d.n + c.u * d.u;
+      var c2 = c.e * c.e + c.n * c.n + c.u * c.u, k = keep * 1.05;
+      if (c2 >= k * k) return null;
+      var t = -b + Math.sqrt(b * b + k * k - c2);
+      return [from].concat(round({ e: from.e + d.e * t, n: from.n + d.n * t, u: from.u + d.u * t }));
+    }
+    var me = { e: at.e + from.e, n: at.n + from.n, u: at.u + from.u }, ml = Math.sqrt(me.e * me.e + me.n * me.n + me.u * me.u);
+    var ways = [round(from)], best = null, least = was;
+    if (ml > 1e-6) ways.push(outThen({ e: me.e / ml, n: me.n / ml, u: me.u / ml }));
+    ways.push(outThen({ e: g.out.x, n: g.out.y, u: g.out.z }), outThen({ e: -g.out.x, n: -g.out.y, u: -g.out.z }));
+    for (var i = 0; i < ways.length && least; i++) {
+      var h = ways[i] ? hits(ways[i]) : Infinity;
+      if (h < least) { least = h; best = ways[i]; }
+    }
+    if (!best) return null;
+    for (var j = 1, len = 0; j < best.length; j++) {
+      len += Math.sqrt(Math.pow(best[j].e - best[j - 1].e, 2) + Math.pow(best[j].n - best[j - 1].n, 2) + Math.pow(best[j].u - best[j - 1].u, 2));
+    }
+    return { via: best, len: len };
+  }
+
   /* A point `u` (0..1) of the way along a corner list, by length. */
   /* A CORNER TAKES HER A MOMENT (2026-12-25). A way through a station is
    * straight lines, and she went round where two of them meet in one frame:
@@ -11365,6 +11444,13 @@
       ship.pos = V.clone(st.pos);
       ship.vel = V.clone(st.vel);
       tow.handedOff = true;
+      /* IN FRONT OF THE DOORS at a station (2027-01-02): its middle is inside
+       * it, and the pull-in from there went out through the walls. */
+      var tg = approachGate(port, assignBerth(ship, port)), tb = tg ? portBasis(port, sys, t) : null;
+      if (tb) {
+        var tr = port.radius || 1;
+        ship.pos = V.add(st.pos, fromPortFrame(tb, { e: tg.gate.x * tr, n: tg.gate.y * tr, u: tg.gate.z * tr }));
+      }
       if (!beginArrival(ship, port, sys, t)) {
         /* No modelled approach at this port — dock directly rather than
          * leave the hull parked on top of a station with no way in. */
@@ -11434,6 +11520,11 @@
       var holdLoc = arrivalPath(port, berth)[0];
       var rr = port.radius || 1;
       via = pullRoute(from, { e: -holdLoc.x * rr, n: -holdLoc.y * rr, u: -holdLoc.z * rr }, rr);
+      var clearWay = pullClear(ship, port, berth, from, via);
+      if (clearWay) {
+        via = clearWay.via;
+        lead = Math.max(ARRIVAL_PULL_DUR[0], Math.min(ARRIVAL_PULL_DUR[1], clearWay.len / ARRIVAL_PULL_SPEED));
+      }
       if (via) for (var vc = 1; vc < via.length - 1; vc++) via[vc].c = PULL_CORNER_KM;
     } else if (from && port.seaPlatform && global.Gen && global.Gen.seaLayout) {
       /* Round the rig, not through the hub's derrick or a neighbour's
