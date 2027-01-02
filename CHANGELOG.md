@@ -40,6 +40,30 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, the deck, the planet and the cylinders)
+
+- **The cutaway no longer takes the deck.** With a dock opened up round your
+  ship, the floor between you and her was cut away with the walls. Her pad and
+  everything under it now stay; only what stands in the way opens.
+- **A planet no longer covers the cockpit.** In low orbit, with the nose near
+  the horizon, a world's glow could be drawn in front of the console and its
+  screens, as a black shape with stars in it. The same is fixed for stars.
+- The lit board over a berth has its number on both sides; from behind it was
+  a blank panel.
+- Halloway's prompt about the *Patience* says which ship you keep.
+
+**Saves:** unaffected.
+
+### Changed (2027-01-01, no more cylinder stations)
+
+- **The cylinder station with the arms is retired,** in all three liveries.
+  Each port that was one is now a spine, a ring or a cradle, the same one every
+  time. No other station in any seed changes.
+
+**Saves:** kept. A ship docked at a cylinder loads in a berth of the station
+that replaces it. One saved in flight close to or inside a cylinder comes back
+at the same spot, which may now be beside or inside a different building.
+
 ### Added (2027-01-01, music)
 
 - **The game has a score.** Four slow, lonely tracks made out of the

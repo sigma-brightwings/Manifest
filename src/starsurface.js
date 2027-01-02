@@ -1481,7 +1481,9 @@ void main() {
   vec3 E = composeLoops(uColor * g * g, L, false);
   E += flareFlash(ro, rd, pixAng);                 // and its skirt, off the limb
   if (max(E.r, max(E.g, E.b)) < 0.002) discard;
-  gl_FragDepth = encodeDepth(dot(uRelKm, uFwd));
+  /* On this pixel's ray, not at the star's centre, which can be behind the
+   * eye while its limb is on the screen (see the halo in gl.js FRAG_BODY). */
+  gl_FragDepth = encodeDepth(tc * uRkm * dot(rd, uFwd));
   frag = vec4(E, g) * (1.0 - uVeil);
 }
 `;
