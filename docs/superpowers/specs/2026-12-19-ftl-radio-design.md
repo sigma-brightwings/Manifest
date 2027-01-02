@@ -358,3 +358,31 @@ This overrides two lines above:
   and hull sizes; that the wait applies to orders on a live call as well;
   that she holds 5 km behind you.
 - `Radio.mailOrder` needs no window, so the fleet management room can use it.
+
+## Amended 2026-12-24 (Astra): a test of a writing model
+
+Astra said yes to a test version with a small model writing the replies, and
+gave the frame that makes it affordable: an FTL radio is still slow over
+interstellar distances, so a reply takes from a few seconds to a minute or
+more, and the set is an email terminal more than a radio. The model writes
+while the letter is under way.
+
+It answers the three reasons above for leaving a writer out, as far as a test
+can. The measurements are on a 4-thread cloud machine, not the Crawler:
+
+- **Size.** 1.1 GB on disk. Still too much to ship by default, so it is a
+  separate download and not in the package.
+- **Speed.** Hidden by the delay between systems; see the pull request for
+  the figures. Inside your own system a reply is near instant, by
+  Astra's design, so there the writing shows: the screen says "writing back"
+  until it is done, or for 45 seconds at most.
+- **Not the same words twice.** The same seed, model and build gave the same
+  letter. Another machine need not, so what is kept is the letter's text:
+  a reply is saved when it lands and never written again.
+
+*Claude's calls, open for Astra:* the rate of the delay (`LY_S` in radio.js);
+that live calls become mail for everybody while the test is on; that relays
+and the Syndicate keep the game's words; and that the model never rewords a
+fact. That was tried first and dropped: the three smallest models bent some of
+the lines while keeping the figures right, and the 1.1 GB one in use handed
+them back almost unchanged.

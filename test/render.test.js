@@ -7438,6 +7438,9 @@ console.log('--- options ---');
                             * render scale row's fourth choice, and from 50%
                             * it leaves renderScale where it is. */
                            G.renderAuto,
+                           /* And G.radioReplies (2026-12-24): how the FTL
+                            * radio answers, a test. */
+                           G.radioReplies,
                            /* And the score's two rows (2027-01-01). */
                            G.musicVolume, G.musicTrack]);
   }
