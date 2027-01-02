@@ -1120,6 +1120,44 @@ built.
   nothing in the game sets. A player's frame is what it was.
 - **Saves:** unaffected. The save version is still 6.
 
+### Added (2026-12-29, the browser version stays in full screen)
+
+- **Full screen in the browser is the game's own now, and it stays.**
+  `F11`, *Full screen* on the title card, or Options, under DISPLAY. Some
+  browsers, Edge and Firefox among them, can slide their tabs back down over
+  a page in the browser's own full screen when the mouse touches the top
+  edge. A page that asks for the
+  screen itself gets no tabs, and the game never asked.
+- **It holds until you switch it off.** Switching tabs, picking a save file
+  and reloading the page all make a browser leave full screen, and no page can
+  stop that. The next key or click goes straight back, and a line across the
+  top says so. The choice is kept for next time.
+- **`Esc` closes the game's menus without leaving full screen**, in Chrome,
+  Edge, Firefox 151 or newer and Safari 26.4 or newer. Holding `Esc` leaves,
+  and so does `F11`. An older Firefox drops full screen on `Esc` whatever a
+  page does, so there the next key or click goes back, and `F11` stays out.
+- **In full screen, `Ctrl` with a letter no longer reaches the browser.**
+  Crouching while walking forward is `Ctrl`+`W`, which closes the tab. In a
+  window it still does, and `C` crouches too.
+- The desktop build is as it was: it has its own `F11`.
+- New file `src/fullscreen.js`, `test/fullscreen.test.js`.
+
+### Fixed (2026-12-29, found on the way)
+
+- **Two browser shortcuts no longer interrupt flying**, in a window or out of
+  one. Left `Alt` with an arrow (the cursor, and the nose) went back a page,
+  out of the game. `/` and `'` opened Firefox's search bar, which then took
+  the keyboard.
+- **Every row of Options can be seen in a small window.** The last ones, the
+  key list and the missile mount keys among them, were drawn past the bottom
+  of a browser tab on a laptop. The rows close up, and past that the list
+  moves with the cursor.
+- **Options says why it refused a cockpit filter key.** The reason was worked
+  out and never drawn.
+
+**Saves**: unaffected. Full screen is kept with this browser's settings, not
+with the career.
+
 ### Changed (2026-12-29, re-entry leaves a trail)
 
 - **A ship coming in through air is lit the way a real one is, and leaves a

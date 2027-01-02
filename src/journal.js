@@ -194,6 +194,7 @@
       a.download = fileName(G);
       a.style.display = 'none';
       doc.body.appendChild(a);
+      if (global.FullScreen) global.FullScreen.picking();
       a.click();
       doc.body.removeChild(a);
       setTimeout(function () { try { global.URL.revokeObjectURL(url); } catch (e) {} }, 4000);

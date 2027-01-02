@@ -159,6 +159,7 @@ var GROUPS = {
   /* The station and ship designers (2026-12-19). */
   design: ['test/stationplans.test.js', 'test/planedit.test.js', 'test/shipplans.test.js', 'test/customhull.test.js', 'test/customdeck.test.js', 'test/yarddesign.test.js', 'test/planfixes.test.js', 'test/planrules.test.js', 'test/ruleswork.test.js', 'test/planparts.test.js', 'test/plansfs.test.js', 'test/bakeplans.test.js', 'test/launcher.test.js', 'test/offline.test.js', 'test/designer.test.js'],
   story: [
+    'test/fullscreen.test.js',
     'test/arcs.test.js', 'test/patronage.test.js', 'test/fieldwork.test.js',
     'test/guild.test.js', 'test/dawdle.test.js', 'test/poaching.test.js',
     'test/captains.test.js', 'test/captain-stories.test.js', 'test/shipai.test.js',

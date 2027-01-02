@@ -126,7 +126,10 @@ word for it. From least to most effort:
 
 1. **Download nothing.** The whole game runs in the browser at
    <https://sigma-brightwings.github.io/Manifest/play/>, sandboxed like any
-   web page. It is the same code the desktop build wraps.
+   web page. It is the same code the desktop build wraps. `F11` in the game
+   is full screen without the browser's tabs, and it stays that way until you
+   press it again (in a Firefox older than 151, `Esc` drops it and the next
+   key or click goes back).
 2. **Check that GitHub built it, not a person.** From 1.8.3 on, every
    release file is built by GitHub Actions from this public repository
    (`.github/workflows/build.yml`), after the full test suite passes. GitHub

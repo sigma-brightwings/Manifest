@@ -441,6 +441,7 @@
     var a = doc.createElement('a');
     a.href = global.URL.createObjectURL(new global.Blob([dl.text], { type: 'application/json' }));
     a.download = dl.name;
+    if (global.FullScreen) global.FullScreen.picking();
     doc.body.appendChild(a); a.click(); doc.body.removeChild(a);
   }
   function adopt(G, text, from, savedAs) {
@@ -515,6 +516,7 @@
       if (f.size > 4e6) { say(G, f.name + ' is too big to be a plan', true); return; }
       f.text().then(function (t) { adopt(G, t, f.name); });
     };
+    if (global.FullScreen) global.FullScreen.picking();
     inp.click();
     return true;
   }

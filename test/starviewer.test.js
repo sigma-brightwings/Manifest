@@ -134,8 +134,9 @@ var glSrc = fs.readFileSync(path.join(ROOT, 'src', 'gl.js'), 'utf8');
 var html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('no frame of the test page anywhere in the game', mainSrc.indexOf('starview.html#star=') < 0 && mainSrc.indexOf("createElement('iframe')") < 0);
 check('V on the galaxy map opens the star view', /key === 'v' && global\.StarViewer[\s\S]{0,160}StarViewer\.open\(/.test(mainSrc));
+/* But for the line that says the browser has taken full screen (fullscreen.js), which goes over every page. */
 check('the frame loop and the hand-cranked step both draw it, and nothing else, while it is up',
-      /StarViewer\.isOpen\(\)\) \{ global\.StarViewer\.frame\(ctx, canvas, pixelScale\(\), dt\); requestAnimationFrame\(frame\); return; \}/.test(mainSrc) &&
+      /StarViewer\.isOpen\(\)\) \{ global\.StarViewer\.frame\(ctx, canvas, pixelScale\(\), dt\); drawFullScreenNote\(\); requestAnimationFrame\(frame\); return; \}/.test(mainSrc) &&
       /G\.step = function \(dt\) \{[\s\S]{0,200}StarViewer\.frame\(/.test(mainSrc));
 check('it has the keyboard while it is up', /StarViewer\.isOpen\(\)\) \{[\s\S]{0,200}StarViewer\.key\(e\)/.test(mainSrc));
 check('the filter goes back to white light every frame', /GL\.begin = function \(bg\) \{\s*ssMode = 0;/.test(glSrc) && glSrc.indexOf('gl.uniform1i(u.uMode, ssMode)') > 0);
