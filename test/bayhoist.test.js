@@ -11,6 +11,10 @@
  *      a platform (Render.bayHoists) level with its sill and its floor; she
  *      goes down on it, with its deck under her the whole way, and comes down
  *      no other way between the door and her stand.
+ *      Later that day the spines' lower bays were turned the right way up
+ *      (test/spinebays.test.js) and the cylinders retired, so no station in
+ *      the game has such a door. That is held first. The platform is then
+ *      tried on the retired cylinders, which are the models that have them.
  *   2. She rolled 95 to 150 m past the hub lift, stopped and backed on to
  *      it. Held here: no way in turns straight back on itself.
  */
@@ -24,6 +28,18 @@ function ok(name, good, info) {
 }
 function hoistOf(id, i) { return R.berthHoist ? R.berthHoist(id, i) : null; }
 var HIGH = 0.03;       // radii from sill to floor that are a fall and not a step (Render.HOIST_DROP)
+
+/* ---- no station in the game has a high door ---------------------------- */
+var drop = [];
+Object.keys(Lib).forEach(function (id) {
+  if (!/^(spine|cylinder|skimmer|ring|fab|refinery|cradle)-/.test(id) || /-site-/.test(id) || R.PORT_HELD_BACK[id]) return;
+  ((Lib[id].anchors || {}).berths || []).forEach(function (b, i) {
+    var s = R.berthStandIn(id, i);
+    if (s && s.length >= 4 && s[2] - R.berthDeck(id, i) >= HIGH) drop.push(id + ' ' + i);
+  });
+});
+ok('no station in the game has a door high over its floor', !drop.length, drop.join(', '));
+Object.keys(R.PORT_HELD_BACK).forEach(function (id) { if (/^cylinder/.test(id)) delete R.PORT_HELD_BACK[id]; });
 
 /* ---- every model with a high door ------------------------------------- */
 var high = 0, none = [], off = [], ids = Object.keys(Lib).filter(function (id) {

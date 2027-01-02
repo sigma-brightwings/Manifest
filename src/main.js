@@ -13733,9 +13733,12 @@
    * how much air to keep under the eye. */
   var DECK_MARGIN_KM = 0.002;             // two metres of air under the eye
 
-  function keepCameraAboveDeck(port) {
-    if (!Sim.portBasis || !Sim.berthRoom || !Gen || !Gen.bayGeometry) return;
-    if (!(G.cam.dist > 0)) return;
+  /* How far over the deck of her berth she is, km, and which way is up
+   * there; null when there is no deck to ask about. One measure for the
+   * camera's floor and the cutaway's (2027-01-01), or the cut could take a
+   * deck the camera is being held above. */
+  function overHerDeck(port) {
+    if (!Sim.portBasis || !Sim.berthRoom || !Gen || !Gen.bayGeometry) return null;
     var basis = Sim.portBasis(port, G.sys, G.t);
     var g = Gen.bayGeometry(port);
     /* A PROCEDURAL BAY HAS A FLOOR TOO. berthRoom answers only for modelled
@@ -13748,10 +13751,17 @@
      * The table's own floor is the floor. */
     var room = Sim.berthRoom(port, currentBerth()) ||
                (g ? { z0: g.floorZ } : null);
-    if (!basis || !room) return;
-    var r = port.radius || 1;
+    if (!basis || !room) return null;
     var rel = V.sub(G.cam.target, basis.entrance.pos);
-    var above = V.dot(rel, basis.up) / r - g.lift - room.z0;
+    return { up: basis.up, km: V.dot(rel, basis.up) - (g.lift + room.z0) * (port.radius || 1) };
+  }
+
+  function keepCameraAboveDeck(port) {
+    if (!(G.cam.dist > 0)) return;
+    var over = overHerDeck(port);
+    if (!over) return;
+    var r = port.radius || 1;
+    var above = over.km / r;
     /* Not standing on this deck — mid-arrival, or out in the throat with
      * the floor somewhere else entirely. Nothing to defend. */
     if (!(above > 0)) return;
@@ -13783,7 +13793,7 @@
     var DECK_RISE = 0.156;                  // sin 9 degrees
     var margin = Math.max(DECK_MARGIN_KM / r, G.cam.dist * DECK_RISE / r);
     G.cam.pitch = Render.pitchAboveFloor(G.cam.yaw, G.cam.pitch, G.cam.dist,
-                                         basis.up, above * r, margin * r,
+                                         over.up, above * r, margin * r,
                                          G.cam.frame);
   }
 
@@ -13880,7 +13890,15 @@
     var outside = Sim.outsideStation ? Sim.outsideStation(port, eye, G.sys, G.t)
                 : (Sim.insideStation ? Sim.insideStation(eye, G.sys, G.t) : port) !== port;
     var rShip = shipLen() * CUT_SHIP;
+    /* Her deck is not in the way of her (gl.js uCutFloor). Only while the
+     * eye is over it too: mid-arrival there may be no deck to speak of. */
+    var over = overHerDeck(port);
+    var eyeUp = over ? V.dot(V.sub(eye, G.cam.target), over.up) : 0;
+    /* Her pad is a stand some metres up off that deck (Render.standTopKm),
+     * and it is what the first cut of this still bit into. */
+    var under = over ? over.km - (!port.surface && Render.standTopKm ? Render.standTopKm() : 0) : 0;
     return {
+      floor: under > 0 && eyeUp + under > 0 ? under : 0,
       port: port,
       room: room,
       outside: outside,
@@ -28732,7 +28750,7 @@
      * stands and with the deck's bubble on the ground's vertical. */
     if (c.surface) return { pos: c.pos, rShip: c.rShip, rEye: c.rEye, cap: c.cap, rim: CUT_RIM, up: c.up };
     var cutBasis = Sim.portBasis ? Sim.portBasis(b, G.sys, G.t) : null;
-    return { pos: G.ship.pos, rShip: c.rShip, rEye: c.rEye, rim: CUT_RIM,
+    return { pos: G.ship.pos, rShip: c.rShip, rEye: c.rEye, rim: CUT_RIM, floor: c.floor,
              up: cutBasis ? cutBasis.up : null };
   }
 

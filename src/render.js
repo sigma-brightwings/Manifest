@@ -4864,6 +4864,21 @@
    * the next size of the same building; a whole stem held back is simply
    * not in the draw. Remove a line when its art is re-exported and passes. */
   var PORT_HELD_BACK = {};
+  /* THE CYLINDER IS RETIRED (2027-01-01). Astra: "let's stop using the
+   * cylinder station with the arms - it just causes problems for the game
+   * engine". Its name stays in ORBITAL_PATTERNS, because the draw is a hash
+   * modulo the list's length: take it out and every spine, ring and cradle
+   * in every seed changes too. patternModelFor draws again for the ports
+   * that land on it, and only for those. */
+  ['', '-navy', '-syn'].forEach(function (l) {
+    ['s', 'm', 'l'].forEach(function (z) { PORT_HELD_BACK['cylinder' + l + '-' + z] = 'retired'; });
+  });
+
+  /* Whether the library has this building at all, held back or not. */
+  function stemInLibrary(stem) {
+    var lib = global.PortLib || {};
+    return ['', '-s', '-m', '-l'].some(function (z) { return !!lib[stem + z]; });
+  }
 
   function stemPresent(stem) {
     var lib = global.PortLib || {};
@@ -4915,7 +4930,7 @@
       var host = station && station.parentBody;
       if (!host || !ICY_HOSTS[host.type]) stems = null;
     }
-    var civ = (stems || []).filter(stemPresent);
+    var civ = (stems || []).filter(stemPresent), drawn = (stems || []).filter(stemInLibrary);
     /* The ice-world runway ports, until their own art is in: the ground
      * runway sites are the same kind of building, so they stand in before
      * the rest of the ground pool does. */
@@ -4931,7 +4946,12 @@
     var suf = LIVERY_SUFFIX[portLivery(station)];
     var dressed = suf ? civ.filter(function (s) { return stemPresent(s + suf); }) : [];
     var list = dressed.length ? dressed : civ;
-    var stem = pick(list, station, site) + (dressed.length ? suf : '');
+    /* First over the whole list, as it always was, and again over what is
+     * still handed out only if that landed on a retired one. */
+    var all = suf ? drawn.filter(function (s) { return stemInLibrary(s + suf); }) : [];
+    if (!all.length) all = drawn;
+    var first = all.length ? pick(all, station, site) : null;
+    var stem = (list.indexOf(first) >= 0 ? first : pick(list, station, site, 'again|')) + (dressed.length ? suf : '');
     return usableModel(stem, size) || stem;
   }
 
@@ -4971,10 +4991,10 @@
     return out;
   }
 
-  function pick(list, station, salt) {
+  function pick(list, station, salt, again) {
     if (list.length === 1) return list[0];
     var key = (station && (station.id || station.name)) || salt;
-    var h = RNG ? RNG.hashString('portmodel|' + key) : 0;
+    var h = RNG ? RNG.hashString('portmodel|' + (again || '') + key) : 0;
     return list[h % list.length];
   }
 
@@ -14045,6 +14065,13 @@
                -glyphWidth(bayNo, boardCell) / 2,
                0.75 * L + barC - GLYPH_H * boardCell / 2,
                bayNo, boardCell, DARK);
+      /* And on its back (2027-01-01): she is parked nose to it, so from
+       * behind her it was a blank lit panel. Turned half round, f and r
+       * both, so it reads the right way. */
+      pushText(m, o, [-f[0], -f[1], -f[2]], [-r[0], -r[1], -r[2]], u, -(sgA + 0.03 * L),
+               -glyphWidth(bayNo, boardCell) / 2,
+               0.75 * L + barC - GLYPH_H * boardCell / 2,
+               bayNo, boardCell, DARK);
     }
 
     /* ---- the bay is somewhere people work ---------------------------------
@@ -15760,8 +15787,8 @@
    * station, and nothing is where they turn to (test/spinebays.test.js).
    *
    * Spines only. The cylinders' arm A has its doors high up too, but there it
-   * is the whole arm that is rolled over, hub end and all, and its bays keep
-   * the platforms below. */
+   * is the whole arm that is rolled over, hub end and all. They were retired
+   * the same day (PORT_HELD_BACK). */
   var TURN_MARGIN = 0.045;         // radii: the room's hull and what is bolted to it
   var TURN_LIP = 0.012;            // radii: and the wall its door is in, with what is on the back of it
   function turnBays(lib) {
@@ -15865,7 +15892,8 @@
    * model's is not it gets none (Sim.bayHoist then leaves the way as it was).
    *
    * (Later the same day the spines' lower bays were turned the right way up,
-   * turnBays, so it is the cylinders that still have these.)
+   * turnBays, and the cylinders were retired, so no station in the game has
+   * a high door now. This stays for a model that brings one.)
    *
    * At the foot its deck is HOIST_PROUD over the floor and the slab is down
    * in it, as the sunk lifts are (liftRecesses), so she rolls off level. */
