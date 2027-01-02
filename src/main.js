@@ -11358,6 +11358,7 @@
             }
             if (G.walk.ship) { rampWalk(); rideLift(); stepWalk(); }
             else if (G.walk.plan.hangar) hangarWalk();
+            if (G.walk && !G.walk.ship) stairWalk();
             /* Off the end of the ramp into open space, the walk is over
              * (startEva): the suit has the keys from here. */
             if (G.walk) {
@@ -19786,10 +19787,13 @@
       for (var i = 0; i < plan.bays.length; i++) {
         var d = plan.bays[i].door;
         /* Behind a lift's doors is its car (walk.js carQuads), not the bay. */
-        if (plan.bays[i].bay.link === 'lift') continue;
+        if (plan.bays[i].bay.link === 'lift' && !plan.bays[i].stair) continue;
+        /* On a berth's own stair, it is that one. */
+        if (here.kind === 'stair' && here.berth !== i) continue;
         if (d && d.open > 0.02) { plan._viewK = i; return { k: i, inBay: false, world: true }; }
       }
     }
+    if (here && here.kind === 'stair') plan._viewK = here.berth;
     var k = typeof plan._viewK === 'number' ? plan._viewK : plan.mineAt;
     return { k: k, inBay: false, world: false };
   }
@@ -19967,12 +19971,22 @@
     if (!p || !p.bays || w.ride || !stationWalkGpu()) return false;
     for (var i = 0; i < p.bays.length; i++) {
       var br = p.bays[i], d = br.door;
-      if (!d || d.shut || br.bay.link !== 'lift' || Math.abs(w.x - d.at) > 0.55 || w.z < d.z0 || w.z > d.z1) continue;
+      if (!d || d.shut || br.stair || br.bay.link !== 'lift' || Math.abs(w.x - d.at) > 0.55 || w.z < d.z0 || w.z > d.z1) continue;
       var into = br.side < 0 ? -1 : 1, fromBay = (w.x - d.at) * into > 0;
       startBerthLift(fromBay ? br.liftItem : br.callItem);
       return true;
     }
     return false;
+  }
+  /* ON A BERTH'S STAIR (stationwalks.js): how far over the deck your feet
+   * are. Only where it is drawn; the 2D painter has it flat. */
+  function stairWalk() {
+    var w = G.walk, p = w && w.plan;
+    if (!p || !p.shape) return;
+    p.stairsUp = stationWalkGpu();
+    var r = p.stairsUp ? global.Walk.roomAt(p, w.x, w.z) : null;
+    if (r && r.kind === 'stair') w.dy = global.StationWalks.stairFloor(Math.abs(w.x - (r.side < 0 ? r.x0 : r.x1)));
+    else if (!(r && r.bay)) w.dy = 0;
   }
   /* ---- THE FLOOR OF A MICROCHIP FAB (2026-12-26, fabfloor.js) ----------------
    * Astra asked for the inside of the fab and picked floating in it. It is a
@@ -20104,7 +20118,7 @@
       ships: bo ? bo.ships : walkShips(),
       others: bo ? bo.others : walkOthers(port),
       berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, fab: isFab(port),
-      sea: seaWalkSpec(port), view: !port.surface && !port.seaPlatform
+      sea: seaWalkSpec(port), view: !port.surface && !port.seaPlatform, shape: walkShape(port, bo)
     });
     armBayFloor(plan);
     syncBerths(plan, true);
@@ -20142,6 +20156,11 @@
    * (armHangar, off render.js outsidePlan) and you crouch where it is low
    * enough to need it (hangarWalk). */
   var hangarCache = null;
+  /* Which plan the deck is laid out to: the kind of station it is
+   * (stationwalks.js), where the port has berths of its own to lay out. */
+  function walkShape(port, bo) {
+    return bo && bo.berths && global.StationWalks && Render.portModelFor ? global.StationWalks.shapeOf(Render.portModelFor(port)) : null;
+  }
   /* For the station's outfitter ads at a port with no yard of its own:
    * the nearest port in the system that has one (2026-10-31). */
   function outfitterFor(port) {
@@ -20349,7 +20368,7 @@
       livery: port.livery || 'civ', outfitter: outfitterFor(port),
       ships: bo ? bo.ships : ships, others: bo ? bo.others : walkOthers(port),
       berths: bo ? bo.berths : null, berth: bo ? bo.berth : 0, sea: seaWalkSpec(port), fab: isFab(port),
-      view: !port.surface && !port.seaPlatform
+      view: !port.surface && !port.seaPlatform, shape: walkShape(port, bo)
     });
     if (!plan.hangar) return null;
     armHangar(plan);
@@ -20434,7 +20453,13 @@
     /* The fab floor, up in the hub (fabFrame). */
     if (p && p.fab) { var ff = fabFrame(p); if (ff) return ff; }
     /* A station's own bays: the frame of the bay in view (bayFrame). */
-    if (p && p.bays) { var bf = bayFrame(p, bayView(p).k); if (bf) return bf; }
+    if (p && p.bays) {
+      var bv = bayView(p), bf = bayFrame(p, bv.k), lv = p.bays[bv.k] && p.bays[bv.k].level;
+      /* A berth at the head of a stair is over the deck: from anywhere but
+       * in it, the deck is hung that far under it. */
+      if (bf && lv && !bv.inBay) bf = { pos: V.addScaled(bf.pos, bf.up, -lv * Render.M), right: bf.right, up: bf.up, fwd: bf.fwd };
+      if (bf) return bf;
+    }
     if (p && p.hangar && berthHangar()) return hangarFrame(p.hangar);
     var s = G.ship;
     return { pos: s.pos, right: s.right, up: s.up, fwd: s.fwd };
@@ -23390,8 +23415,9 @@
     if (!stationWalkGpu() || G.walk.plan.sea || G.walk.plan.fab || !global.GLWorld.queueWindows || !global.Walk.panesFor) return false;
     var p = dockedPort();
     if (!p || p.surface || p.seaPlatform) return false;
-    var here = global.Walk.roomAt(G.walk.plan, G.walk.x, G.walk.z);
-    return !!(here && here.view);
+    /* A berth's open door comes first: one world is drawn, and it is the bay. */
+    if (G.walk.plan.shape && G.walk.plan.bays && bayView(G.walk.plan).world) return false;
+    return !!global.Walk.viewRoom(G.walk.plan, G.walk.x, G.walk.z);
   }
   /* The deck and the world through its glass, either kind. */
   function walkWorld() { return seaWalkWorld() || barViewWorld(); }
@@ -23409,6 +23435,20 @@
     var p = dockedPort();
     if (!p || p.seaPlatform || G.walk.plan.portId !== p.id) return false;
     return bayView(G.walk.plan).world;
+  }
+  /* THE WELL A BERTH'S STAIR GOES DOWN THROUGH (stationwalks.js). The stand's
+   * plate and the station's deck are solid, and the flight is under both, so
+   * on foot in that berth, the shaft is cut out of them (the renderer's own
+   * cut box, as a ship's ramp well is). From the stair itself nothing is cut:
+   * the bay is seen through the door and the flight is drawn over it. */
+  function stairWell(port) {
+    var w = G.walk, p = w && w.plan;
+    if (!p || !p.shape || p.portId !== port.id || !stationWalkGpu()) return null;
+    var bv = bayView(p), br = p.bays && p.bays[bv.k], F = bv.inBay && br && br.stair ? bayFrame(p, bv.k) : null;
+    if (!F) return null;
+    var M = Render.M, d = br.door, zc = (d.z0 + d.z1) / 2, into = br.side < 0 ? 1 : -1, ST = global.StationWalks.STAIR;
+    return { origin: V.add(F.pos, V.scale(V.add(V.scale(F.right, d.at), V.scale(F.fwd, zc)), M)), a: V.scale(F.right, into), b: F.fwd, u: F.up,
+             aMin: 0.02 * M, aMax: (ST.len + global.StationWalks.W + 0.2) * M, bHalf: ST.half * M, zMin: -(ST.rise + 0.3) * M, zMax: 0.02 * M };
   }
   /* On the fab floor, the dock through the lift head's window: the station
    * drawn from your eye, as in a bay, and the floor over it. Only in the
@@ -23450,8 +23490,8 @@
   function barSkyFrame(F) {
     var plan = G.walk && G.walk.plan, p = dockedPort(), host = p && p.parentBody;
     if (!plan || !host || host.kind === 'star' || !(host.radius > 0) || !global.Walk.viewSky) return null;
-    var room = global.Walk.roomAt(plan, G.walk.x, G.walk.z);
-    if (!room || !room.view) return null;
+    var room = global.Walk.viewRoom(plan, G.walk.x, G.walk.z);
+    if (!room) return null;
     var ss = Sim.bodyState(p, G.sys, G.t), hs = Sim.bodyState(host, G.sys, G.t);
     var to = V.sub(hs.pos, ss.pos), d = V.len(to);
     if (!(d > host.radius)) return null;
@@ -28940,8 +28980,11 @@
            * are lit as a room already. A sea platform has no street. */
           var street = gcut && !roomLit && !b.seaPlatform && Render.setBayLit ? streetKm(b, frame) : null;
           if (street !== null) Render.setBayLit(street);
+          var wellCut = stairWell(b);
+          if (wellCut) Render.setCutaway({ box: wellCut });
           Render.drawStationModel(ctx, cam, frame, b.seaPlatform ? Render.SEA_MESH_SCALE : b.radius, sun, model, b.color,
                                   stationDoors(b), indoors ? shipSection(b) : null);
+          if (wellCut) Render.setCutaway(null);
           if (street !== null) Render.setBayLit(null);
           /* Where it has been shot (scars.js): from outside only. */
           if (!indoors && b.scars && b.scars.length) drawPortScars(ctx, cam, frame, b);

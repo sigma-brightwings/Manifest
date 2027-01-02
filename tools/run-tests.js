@@ -127,7 +127,10 @@ var GROUPS = {
   transfer: ['test/transfer.test.js', 'test/lanes.test.js', 'test/streams.test.js', 'test/padrelease.test.js', 'test/railrelease.test.js', 'test/baylane.test.js', 'test/lockfloor.test.js', 'test/handfly.test.js', 'test/stationburn.test.js', 'test/landguide.test.js', 'test/reentry.test.js', 'test/airstep.test.js', 'test/reentryplay.test.js', 'test/descent.test.js', 'test/descentplay.test.js', 'test/landguideplay.test.js', 'test/landkeys.test.js', 'test/walltouch.test.js', 'test/liftcarry.test.js',
              'test/approachgate.test.js', 'test/autodockgate.test.js', 'test/porteviction.test.js',
               /* On its own line: the long one above is edited by every branch at once. */
-              'test/standways.test.js'],
+              'test/standways.test.js',
+              /* The works round a berth, by what the station does, and the walk
+               * outside it (2027-01-02). */
+              'test/berthworks.test.js', 'test/stationwalks.test.js'],
   combat: [
     'test/throttle.test.js',
     'test/mounts.test.js',

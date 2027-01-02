@@ -801,6 +801,16 @@
       people.push(person(key + '|factor', nameFrom('firm|' + firm.key), 'pilot', 'civ', 'factor', fextra));
     }
 
+    /* ALONG THE WALK (stationwalks.js): somebody at the noodle counter, and a
+     * few people sitting about in the rest. By the port's own key. */
+    roomsOfKind(plan, 'place').forEach(function (r, i) {
+      var n = r.what === 'workshop' ? 1 : r.what === 'noodles' ? 2 : 1 + (draw(key, r.id) < 0.5 ? 1 : 0);
+      for (var j = 0; j < n; j++) {
+        var b = r.what === 'workshop' ? 'engineer' : r.what === 'lockers' ? 'loadmaster' : ['pilot', 'engineer', 'loadmaster', 'medic'][Math.floor(draw(key, r.id + j) * 4)];
+        people.push(person(key + '|' + r.id + j, staffName(r.id + j), b, 'civ', b, { room: r.id, sitting: r.what !== 'workshop' }));
+      }
+    });
+
     /* BEHIND THE SHOPS (walk.js backRooms, 2026-12-24): one person on shift
      * in each of the two rooms that run the place, beside its console. Last
      * on the list and drawn off their own keys, so nobody else moved. */
@@ -1307,6 +1317,11 @@
     var o = { x: p.x, z: p.z, y: sc.floorY || 0, yaw: p.yaw, sink: 0, lean: 0 };
     /* Up in a raised cockpit, or on its stair (shipdeck.js RAISED). */
     var SDn = global.ShipDeck;
+    /* On the stair up to a berth (stationwalks.js), once it is drawn as one. */
+    if (sc.plan && sc.plan.stairsUp) {
+      var stair = roomAt(sc.plan, p.x, p.z);
+      if (stair && stair.kind === 'stair') o.y += global.StationWalks.stairFloor(Math.abs(p.x - (stair.side < 0 ? stair.x0 : stair.x1)));
+    }
     if (sc.kind === 'ship' && sc.plan && sc.plan.raised && SDn && SDn.floorAt) o.y += SDn.floorAt(sc.plan, p.x, p.z);
     o.hipL = g * 0.42 * sw; o.hipR = g * 0.42 * sw2;
     o.kneeL = g * 0.55 * Math.max(0, Math.sin(ph - 0.9)); o.kneeR = g * 0.55 * Math.max(0, Math.sin(ph + Math.PI - 0.9));

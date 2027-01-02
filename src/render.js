@@ -13787,6 +13787,101 @@
     }
     return null;
   }
+  /* THE WORKS ROUND A BERTH (berthworks.js, 2027-01-02): placed where a box of
+   * their size is clear of the station's walls, of everything on it that
+   * moves, of every ship's way (this berth's own among them) and of the next
+   * berth's stand, and nearer to this stand than to that one.
+   *
+   * COSTED: 20 to 90 ms a berth on a cloud core, once, when the station's ways
+   * become known; so it is done a berth at a time (standsOf). */
+  function berthWorks(role, k, berth, st, ways, radiusKm, sorted, rides) {
+    var BW = global.BerthWorks, kind = BW && BW.kindOf(role);
+    if (!kind) return null;
+    var U = 0.001 / radiusKm, o = st.o, f = st.f, r = st.r;
+    function at(a, b, c) { return [o[0] + (f[0] * a + r[0] * b) * U, o[1] + (f[1] * a + r[1] * b) * U, o[2] + c * U]; }
+    /* What moves, as the boxes it is in on its way. */
+    var movers = [];
+    var pd = portDoors(role), ride = null;
+    ((pd && pd.leaves) || []).forEach(function (lf) {
+      if (!lf.mesh || !lf.mesh.v || !lf.axis || !(lf.travel > 0)) return;
+      /* Where the berth is a yard's carriage its works are on it, and go up
+       * and down the slope with it: what matters then is the slope's walls. */
+      if (rides && lf.node === rides) { ride = lf; return; }
+      var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      /* By its faces: a leaf's mesh has the whole model's points in it. */
+      lf.mesh.f.forEach(function (t) { t.forEach(function (n) { var q = lf.mesh.v[n]; for (var i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i]); } }); });
+      for (var s = 0; s <= 8; s++) movers.push([0, 1, 2].map(function (i) { return lo[i] + lf.axis[i] * lf.travel * s / 8; }).concat([0, 1, 2].map(function (i) { return hi[i] + lf.axis[i] * lf.travel * s / 8; })));
+    });
+    /* The other stands: where each is, and the way it lies. */
+    var others = [];
+    sorted.forEach(function (b, j) {
+      if (j === k || !b.mid) return;
+      var by = LAID[role + '#' + j + '#' + radiusKm.toFixed(4)] || null, sIn = berthStandIn(role, j), dk = berthDeck(role, j);
+      var q = [b.mid[0] + (sIn ? sIn[0] : 0) + (by ? by.x : 0) - o[0], b.mid[1] + (sIn ? sIn[1] : 0) + (by ? by.y : 0) - o[1], (dk === null || dk === undefined ? b.mid[2] : dk) + (by ? by.z : 0) - o[2]];
+      if (Math.abs(q[2]) > 75 * U) return;
+      var n = b.normal || [1, 0, 0], l = Math.hypot(n[0], n[1]), g = l > 0.3 ? [n[0] / l, n[1] / l] : [0, 1];
+      others.push({ a: (q[0] * f[0] + q[1] * f[1]) / U, b: (q[0] * r[0] + q[1] * r[1]) / U, ca: g[0] * f[0] + g[1] * f[1], cb: g[0] * r[0] + g[1] * r[1] });
+    });
+    /* The ships' ways near here, a point every 4 m in the stand's metres. They
+     * are kept every half second (waysOf), in which a ship coming down onto
+     * her stand goes 20 m: a bridge stood between two of them. */
+    var near = [], FAR = 190;
+    for (var wi = 0; wi < ways.length; wi++) {
+      var w0 = ways[wi], w1 = ways[wi + 1] && ways[wi + 1][5] === w0[5] ? ways[wi + 1] : w0;
+      var s0 = [w0, w1].map(function (w) { var x = w[0] - o[0], y = w[1] - o[1]; return [(x * f[0] + y * f[1]) / U, (x * r[0] + y * r[1]) / U, (w[2] - o[2]) / U]; });
+      if ([0, 1, 2].some(function (i) { return Math.min(s0[0][i], s0[1][i]) > FAR || Math.max(s0[0][i], s0[1][i]) < -FAR; })) continue;
+      var steps = Math.max(1, Math.ceil(Math.hypot(s0[1][0] - s0[0][0], s0[1][1] - s0[0][1], s0[1][2] - s0[0][2]) / 4));
+      for (var si = 0; si < steps; si++) near.push([0, 1, 2].map(function (i) { return s0[0][i] + (s0[1][i] - s0[0][i]) * si / steps; }).concat([w0[4] / U, Math.max(w0[6], w1[6]) / U]));
+    }
+    function clear(a0, b0, c0, a1, b1, c1) {
+      var ca = (a0 + a1) / 2, cb = (b0 + b1) / 2, ha = (a1 - a0) / 2, hb = (b1 - b0) / 2, i, big = Math.hypot(ha, hb);
+      for (i = 0; i < others.length; i++) {
+        var q = others[i], da = ca - q.a, db = cb - q.b;
+        if (Math.hypot(ca, cb) + big > Math.hypot(da, db)) { if (big < 30) return false; }
+        var la = Math.abs(da * q.ca + db * q.cb), lb = Math.abs(da * q.cb - db * q.ca), c = Math.abs(q.ca), s = Math.abs(q.cb);
+        if (la < 59 + ha * c + hb * s && lb < 40 + ha * s + hb * c) return false;
+      }
+      /* Ships: each point of a way, against the box. */
+      for (i = 0; i < near.length; i++) {
+        var w = near[i];
+        if (w[2] > c1 + 4 || w[2] + w[3] + 4 < c0) continue;
+        var ga = Math.max(0, Math.abs(w[0] - ca) - ha), gb = Math.max(0, Math.abs(w[1] - cb) - hb);
+        if (ga * ga + gb * gb < w[4] * w[4]) return false;
+      }
+      var M = 1.2, P = [], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      [[a0 - M, b0 - M], [a1 + M, b0 - M], [a1 + M, b1 + M], [a0 - M, b1 + M]].forEach(function (q) { [c0, c1 + M].forEach(function (c) { var p = at(q[0], q[1], c); P.push(p); for (var j = 0; j < 3; j++) { lo[j] = Math.min(lo[j], p[j]); hi[j] = Math.max(hi[j], p[j]); } }); });
+      for (i = 0; i < movers.length; i++) {
+        var v = movers[i];
+        if (lo[0] < v[3] && hi[0] > v[0] && lo[1] < v[4] && hi[1] > v[1] && lo[2] < v[5] && hi[2] > v[2]) return false;
+      }
+      /* Walls: along its edges, its diagonals, and up through it. */
+      var lines = [], cs = [c0 + 0.1, (c0 + c1) / 2, c1 + M];
+      cs.forEach(function (c) {
+        lines.push([a0 - M, b0 - M, c, a1 + M, b0 - M, c], [a0 - M, b1 + M, c, a1 + M, b1 + M, c], [a0 - M, b0 - M, c, a0 - M, b1 + M, c], [a1 + M, b0 - M, c, a1 + M, b1 + M, c], [a0 - M, b0 - M, c, a1 + M, b1 + M, c], [a0 - M, b1 + M, c, a1 + M, b0 - M, c]);
+      });
+      [a0, ca, a1].forEach(function (a) { [b0, cb, b1].forEach(function (b) { lines.push([a, b, c0, a, b, c1 + M]); }); });
+      for (i = 0; i < lines.length; i++) { var q2 = lines[i]; if (portSegmentHit(role, at(q2[0], q2[1], q2[2]), at(q2[3], q2[4], q2[5]))) return false; }
+      for (var sl = 1; ride && sl <= 8; sl++) {
+        var d = ride.axis.map(function (x) { return x * ride.travel * sl / 8; });
+        for (i = 0; i < lines.length; i++) {
+          q2 = lines[i];
+          var h2 = portSegmentHit(role, at(q2[0], q2[1], q2[2]).map(function (x, j) { return x + d[j]; }), at(q2[3], q2[4], q2[5]).map(function (x, j) { return x + d[j]; }));
+          if (h2 && !h2.part) return false;
+        }
+      }
+      return true;
+    }
+    var got = BW.build(kind, {
+      halfA: (st.a + st.kerb) / U, halfB: (st.b + st.kerb) / U, berth: berth, clear: clear,
+      floorAt: function (a, b) {
+        var h = portSegmentHit(role, at(a, b, -0.6), at(a, b, -70));
+        return h && (ride || !h.part) ? 0.6 + h.t * 69.4 : null;
+      },
+      skip: function (side, a) { return !!(st.way && st.way.side === side && Math.abs(st.way.at - a) < 11 + 8); }
+    });
+    if (!got.f.length) return null;
+    return { v: got.v.map(function (q) { return at(q[0], q[1], q[2]); }), f: got.f, c: got.c, noAccent: true, pieces: got.pieces };
+  }
   function berthDressing(role, berth, radiusKm) {
     if (!(radiusKm > 0)) return null;
     /* Where the bay's berth is to one side of the way through it (Sim.layBy,
@@ -14252,6 +14347,9 @@
     /* Not livery — see accented(). The stand keeps its floodlit grey and
      * its yellow hazard bars at a dock of any colour. */
     m.noAccent = true;
+    /* And what the station does, round it (berthworks.js), once the ways past
+     * are known. */
+    m.works = ways && !padOf && !steep && m.stand ? berthWorks(role, k, berth, m.stand, ways, radiusKm, sorted, m.rides) : null;
 
     DRESS[key] = m;
     DRESS_KEYS.push(key);
@@ -14465,6 +14563,7 @@
         if (STAND_SEC[key] !== section) continue;
       }
       paintPart(ctx, cam, standFrame(dm, frame, doors, model, radiusKm), dm, radiusKm, sunDir, tint);
+      if (dm.works) paintPart(ctx, cam, standFrame(dm, frame, doors, model, radiusKm), dm.works, radiusKm, sunDir, tint);
     }
   }
   function drawStationModel(ctx, cam, frame, radiusKm, sunDir, model, tint, doors, section) {
@@ -14520,6 +14619,7 @@
         if (myStand) {
           var standAt = standFrame(myStand, frame, doors, model, radiusKm);
           paintPart(ctx, cam, standAt, myStand, radiusKm, sunDir, tint);
+          if (myStand.works) paintPart(ctx, cam, standAt, myStand.works, radiusKm, sunDir, tint);
           /* And whatever is on the hoardings this minute. */
           var nowS = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
           paintPart(ctx, cam, standAt, berthAds(model, mine, radiusKm, adSlot(nowS)),
@@ -14536,6 +14636,7 @@
          * outside, and the hull, parked on a pad that was not being drawn,
          * hung six metres over a bare deck. */
         if (myStand) paintPart(ctx, cam, standFrame(myStand, frame, doors, model, radiusKm), myStand, radiusKm, sunDir, tint);
+        if (myStand && myStand.works) paintPart(ctx, cam, standFrame(myStand, frame, doors, model, radiusKm), myStand.works, radiusKm, sunDir, tint);
         /* AND EVERY OTHER BERTH HAS ITS STAND TOO (2026-12-21). Astra:
          * "These berths spawn in around the ship once it is moved on rail
          * to its destination ... station's other berths aren't marked
