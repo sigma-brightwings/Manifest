@@ -1473,6 +1473,9 @@
       var got = thickenSheets(out[k]);
       if (got) { out[k] = got; out.sheetsThickened += got.thickened; }
     });
+    /* The spines' lower bays turned the right way up (turnBays, 2027-01-01):
+     * first, as everything after this measures the floors it makes. */
+    if (/^spine-/.test(role)) turnBays(out);
     /* A level pad in every tilted bay that has no floor (levelPads,
      * 2026-11-04): appended to the shell before anything reads it, so it is
      * drawn, collided with and routed round like the rest of the model. */
@@ -15766,6 +15769,110 @@
     lib.solidShell = same ? lib.shell : (lib.solidShell ? append(lib.solidShell) : lib.shell);
   }
 
+  /* ---- THE SPINES' LOWER BAYS, RIGHT WAY UP (2027-01-01) ----------------
+   *
+   * Astra found the ships' corridor at a spine station meeting its bay well
+   * off the bay's floor. Measured: at the upper bays the corridor's floor and
+   * the bay's are one; at the lower ones it was the CEILINGS that were one,
+   * and the floor was 0.12 to 0.19 radii down the wall. The art has the lower
+   * rooms upside down: the landing square and the line of lamps from it to
+   * the door are on the roof. A hull stands +z up whatever room it is in, so
+   * she was stood on the ceiling side.
+   *
+   * So each such room is turned half round on the line through the middle of
+   * its own door. The doorway falls on itself, so the corridor is not
+   * touched; the marked floor comes level with it; and the room stands up
+   * beside the hub where it hung down. It is a turn and not a mirror, so the
+   * art's lettering still reads. The rooms share no face with the rest of the
+   * station, and nothing is where they turn to (test/spinebays.test.js).
+   *
+   * Spines only. The cylinders' arm A has its doors high up too, but there it
+   * is the whole arm that is rolled over, hub end and all. They were retired
+   * the same day (PORT_HELD_BACK). */
+  var TURN_MARGIN = 0.045;         // radii: the room's hull and what is bolted to it
+  var TURN_LIP = 0.012;            // radii: and the wall its door is in, with what is on the back of it
+  function turnBays(lib) {
+    var A = lib.anchors, mb = A && A.berths, turned = 0;
+    if (!mb || !lib.shell) return;
+    mb.forEach(function (b) {
+      var n = b.normal;
+      if (b.kind !== 'curtain' || !n || !b.min || !b.max || Math.abs(n[2]) >= 0.3) return;
+      var nl = Math.sqrt(n[0] * n[0] + n[1] * n[1]), u = [-n[0] / nl, -n[1] / nl, 0], w = [-u[1], u[0], 0];
+      var T = padTris(lib, b.mid, 0.6), o = [b.mid[0] + u[0] * 0.05, b.mid[1] + u[1] * 0.05, b.mid[2]];
+      var to = function (d) { return padCast(T, o, d, 0.6); };
+      var down = to([0, 0, -1]), up = to([0, 0, 1]), far = to(u), l = to(w), r = to([-w[0], -w[1], 0]);
+      if (!(down > 0 && up > 0 && far > 0 && l > 0 && r > 0) || b.min[2] - (o[2] - down) < HOIST_DROP) return;
+      var zm = (b.min[2] + b.max[2]) / 2, M = TURN_MARGIN;
+      var inRoom = function (p) {
+        var x = p[0] - b.mid[0], y = p[1] - b.mid[1], a = x * u[0] + y * u[1], c = x * w[0] + y * w[1];
+        return a > -TURN_LIP && a < 0.05 + far + M && c < l + M && c > -r - M && p[2] > o[2] - down - M && p[2] < o[2] + up + M;
+      };
+      var turn = function (p) {
+        var c = (p[0] - b.mid[0]) * w[0] + (p[1] - b.mid[1]) * w[1];
+        return [p[0] - 2 * c * w[0], p[1] - 2 * c * w[1], 2 * zm - p[2]];
+      };
+      var same = lib.solidShell === lib.shell;
+      lib.shell = turnFaces(lib.shell, inRoom, turn);
+      lib.solidShell = same ? lib.shell : turnFaces(lib.solidShell, inRoom, turn);
+      /* The lamps on its hull go with it. Copies: the index is shared. */
+      var B = {};
+      for (var k in A) {
+        B[k] = k === 'berths' || !Array.isArray(A[k]) ? A[k] : A[k].map(function (q) { return turnAnchor(q, inRoom, turn); });
+      }
+      A = lib.anchors = B;
+      turned++;
+    });
+    lib.turnedBays = turned;
+  }
+  /* WHOLE PIECES ONLY. The corridor's lining runs on into the wall the door
+   * is in, and a cut by the face took the wall's front and left its back. So
+   * a connected piece goes when all of it is the room's, and the lining, which
+   * the turn lays on itself in any case, stays. */
+  function turnFaces(m, inRoom, turn) {
+    var v = m.v.slice(), at = {}, o = {}, par = {}, mine = new Array(m.f.length), out = [], i, j;
+    var key3 = function (p) { return Math.round(p[0] * 1e5) + '|' + Math.round(p[1] * 1e5) + '|' + Math.round(p[2] * 1e5); };
+    var find = function (x) { while (par[x] !== x) x = par[x] = par[par[x]]; return x; };
+    for (i = 0; i < m.f.length; i++) {
+      var q0 = m.f[i], n = 0;
+      for (j = 0; j < q0.length; j++) if (inRoom(m.v[q0[j]])) n++;
+      if (!n) continue;
+      if (n < q0.length) { for (j = 0; j < q0.length; j++) out.push(key3(m.v[q0[j]])); continue; }
+      var first = null;
+      for (j = 0; j < q0.length; j++) {
+        var k3 = key3(m.v[q0[j]]);
+        if (par[k3] === undefined) par[k3] = k3;
+        if (first === null) first = k3; else par[find(k3)] = find(first);
+      }
+      mine[i] = first;
+    }
+    var stays = {};
+    out.forEach(function (k) { if (par[k] !== undefined) stays[find(k)] = true; });
+    var f = m.f.map(function (q, fi) {
+      if (mine[fi] === undefined || stays[find(mine[fi])]) return q;
+      return q.map(function (j) {
+        if (at[j] === undefined) { at[j] = v.length; v.push(turn(m.v[j])); }
+        return at[j];
+      });
+    });
+    for (var key in m) o[key] = m[key];
+    o.v = v; o.f = f;
+    return o;
+  }
+  function turnAnchor(q, inRoom, turn) {
+    var p = Array.isArray(q) ? q : q && q.mid;
+    if (!p || !inRoom(p)) return q;
+    if (Array.isArray(q)) return turn(q);
+    var o = {};
+    for (var k in q) o[k] = q[k];
+    o.mid = turn(q.mid);
+    if (q.min && q.max) {
+      var s = turn(q.min), t = turn(q.max);
+      o.min = s.map(function (x, i) { return Math.min(x, t[i]); });
+      o.max = s.map(function (x, i) { return Math.max(x, t[i]); });
+    }
+    return o;
+  }
+
   /* ---- A PLATFORM DOWN FROM A HIGH BAY DOOR (2027-01-01) ----------------
    *
    * Astra saw the way in at the spines go wrong inside. A curtained bay's
@@ -15783,6 +15890,10 @@
    * measured and not assumed: under every such door the column is open from
    * the sill to the floor, over more than twice this platform, and where a
    * model's is not it gets none (Sim.bayHoist then leaves the way as it was).
+   *
+   * (Later the same day the spines' lower bays were turned the right way up,
+   * turnBays, and the cylinders were retired, so no station in the game has
+   * a high door now. This stays for a model that brings one.)
    *
    * At the foot its deck is HOIST_PROUD over the floor and the slab is down
    * in it, as the sunk lifts are (liftRecesses), so she rolls off level. */

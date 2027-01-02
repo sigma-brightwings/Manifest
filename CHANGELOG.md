@@ -40,6 +40,24 @@ before they update.
 
 ## Unreleased
 
+### Fixed (2027-01-01, the spine stations' lower bays were upside down)
+
+- **The ships' corridor meets the floor of the bay.** At the spine stations'
+  lower bays it came in at the ceiling, with the floor hundreds of metres
+  below. Those rooms had come out of the model upside down, with the landing
+  square and the guide lamps on the roof. Each is now turned over about its
+  own door, so the corridor and the bay are one floor, and the square, the
+  lamps and the crates are on it.
+- It is 24 bays over the nine spine models: one at a small spine, three at a
+  medium, four at a large. The upper bays were right already.
+- **The platforms down from those doors are gone** from the spines, as there
+  is no drop left to ride. With the cylinder stations retired, no station has
+  a bay with its door high over its floor.
+- From outside, those rooms now stand up beside the hub where they hung
+  below it.
+- **Saves:** unaffected. A ship saved in one of these bays is in the same
+  berth, on the floor.
+
 ### Fixed (2027-01-01, the deck, the planet and the cylinders)
 
 - **The cutaway no longer takes the deck.** With a dock opened up round your
